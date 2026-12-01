@@ -124,6 +124,7 @@ export function MoreFeed({
   onLanguage,
   onSignIn,
   onAppAdmin,
+  onJoinMosque,
   onQibla,
   onAddMosque,
   onMessages,
@@ -146,6 +147,8 @@ export function MoreFeed({
   onLanguage: (code: LanguageCode) => void
   onSignIn: () => void
   onAppAdmin: () => void
+  /** Hidden when omitted: guests and the app owner have no code to enter. */
+  onJoinMosque?: () => void
   onQibla: () => void
   onAddMosque: () => void
   onMessages: () => void
@@ -279,6 +282,19 @@ export function MoreFeed({
           </Pressable>
         </Animated.View>
 
+        {onJoinMosque ? (
+          <Animated.View entering={FadeInDown.duration(280).delay(140)}>
+            <Pressable onPress={onJoinMosque} accessibilityRole="button" style={[styles.card, styles.adminRow, styles.joinRow]}>
+              <IconChip icon="key-outline" bg={paper.chip} fg={paper.ink} />
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>{t('join.title')}</Text>
+                <Text style={styles.rowSub}>{t('join.sub')}</Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={20} color={paper.muted} />
+            </Pressable>
+          </Animated.View>
+        ) : null}
+
         <Animated.View entering={FadeInDown.duration(280).delay(160)} style={styles.explore}>
           {(
             [
@@ -403,6 +419,7 @@ const useStyles = makeStyles(({ mode }) => {
     adminHeadText: { fontFamily: F.heavy, fontSize: 12, letterSpacing: 0.6, color: muted },
     adminRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
     rowBorder: { borderTopWidth: 1, borderTopColor: line },
+    joinRow: { marginTop: 10, marginBottom: 0 },
     rowTitle: { fontFamily: F.bold, fontSize: 15, color: ink },
     rowSub: { fontFamily: F.body, fontSize: 12.5, lineHeight: 17, color: muted, marginTop: 2 },
     banner: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, paddingLeft: 14, paddingRight: 12 },

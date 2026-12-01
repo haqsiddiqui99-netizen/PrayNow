@@ -203,6 +203,9 @@ CREATE TABLE IF NOT EXISTS mosque_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_mosque_events_mosque ON mosque_events(mosque_id);
+-- 'none', 'week', 'month' or 'year'. `weekly` stays in step for older app builds.
+ALTER TABLE mosque_events ADD COLUMN IF NOT EXISTS repeats VARCHAR(8) NOT NULL DEFAULT 'none';
+UPDATE mosque_events SET repeats = 'week' WHERE weekly = TRUE AND repeats = 'none';
 
 -- Expo push tokens per user (a user may have multiple devices)
 CREATE TABLE IF NOT EXISTS user_push_tokens (
@@ -310,6 +313,38 @@ CREATE TABLE IF NOT EXISTS mosque_corrections (
 );
 
 CREATE INDEX IF NOT EXISTS idx_mosque_corrections_mosque ON mosque_corrections(mosque_id, status, created_at DESC);
+
+-- One-time codes that make a verified person an admin of one mosque. Only a hash of the code is kept.
+CREATE TABLE IF NOT EXISTS mosque_invites (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  mosque_id     UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  code_hash     CHAR(64) NOT NULL UNIQUE,
+  for_mobile    VARCHAR(32) NOT NULL,
+  invitee_name  VARCHAR(120) NOT NULL DEFAULT '',
+  created_by    UUID REFERENCES users(id) ON DELETE SET NULL,
+  expires_at    TIMESTAMPTZ NOT NULL,
+  used_by       UUID REFERENCES users(id) ON DELETE SET NULL,
+  used_at       TIMESTAMPTZ,
+  revoked_at    TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_mosque_invites_mosque ON mosque_invites(mosque_id, created_at DESC);
+
+-- Name, address, phone or location edits by a mosque admin wait here until the app owner approves them.
+CREATE TABLE IF NOT EXISTS mosque_detail_changes (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  mosque_id     UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  requested_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+  changes       JSONB NOT NULL,
+  status        VARCHAR(16) NOT NULL DEFAULT 'pending'
+                  CHECK (status IN ('pending','approved','rejected')),
+  reviewed_by   UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at   TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_mosque_detail_changes_status ON mosque_detail_changes(status, created_at DESC);
 
 -- Funeral prayers a mosque announces at short notice; they drop off a few hours after the prayer.
 CREATE TABLE IF NOT EXISTS mosque_janaza (

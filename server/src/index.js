@@ -7,6 +7,7 @@ import publicRoutes from './routes/public.js'
 import adminRoutes from './routes/admin.js'
 import meRoutes from './routes/me.js'
 import halalRoutes from './routes/halal.js'
+import inviteRoutes from './routes/invites.js'
 import { ensureDatabaseReady } from './db/ensureReady.js'
 import { isMemoryDatabase } from './db/pool.js'
 
@@ -52,6 +53,13 @@ const deleteLimiter = rateLimit({
   skip: (req) => req.method !== 'DELETE' || (req.path !== '/' && req.path !== ''),
   message: { error: 'Too many attempts. Try again in a few minutes.' },
 })
+// Invite codes are tied to one mobile and expire, but guessing should still stop quickly.
+const redeemLimiter = rateLimit({
+  ...limitJson,
+  windowMs: 60 * 60 * 1000,
+  limit: 8,
+  message: { error: 'Too many tries. Wait an hour, or ask for a new code.' },
+})
 const halalLimiter = rateLimit({
   ...limitJson,
   windowMs: 60 * 1000,
@@ -77,6 +85,7 @@ app.use('/api/register', authLimiter)
 app.use('/api/chat', chatLimiter)
 app.use('/api/me', deleteLimiter)
 app.use('/api/halal', halalLimiter)
+app.use('/api/me/redeem-invite', redeemLimiter)
 
 app.use(express.json({ limit: '10mb' }))
 
@@ -93,6 +102,7 @@ app.use('/api', publicRoutes)
 app.use('/api', adminRoutes)
 app.use('/api', meRoutes)
 app.use('/api', halalRoutes)
+app.use('/api', inviteRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)

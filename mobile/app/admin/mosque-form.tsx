@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import { showToast } from '@/src/components/AppToast'
 import { radius } from '@/src/constants/theme'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { createAdminMosque, fetchManagerMosques, updateAdminMosque, updateAssignedMosque } from '@/src/services/api'
@@ -114,7 +115,7 @@ export default function MosqueFormScreen() {
       if (editing && id) {
         if (isAppAdmin(user)) await updateAdminMosque(id, payload)
         else {
-          await updateAssignedMosque(id, {
+          const saved = await updateAssignedMosque(id, {
             name: payload.name,
             address: payload.address,
             area: payload.area,
@@ -125,6 +126,7 @@ export default function MosqueFormScreen() {
             capacity: payload.capacity,
             timings: payload.timings,
           })
+          if (saved.pendingReview?.length) showToast(t('owner.pendingReview'), 'information-circle-outline')
         }
       } else await createAdminMosque(payload)
       router.back()

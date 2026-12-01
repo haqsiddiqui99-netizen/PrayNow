@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { login as apiLogin, register as apiRegister } from '@/src/services/api'
+import { login as apiLogin, onSessionExpired, register as apiRegister } from '@/src/services/api'
 import {
   clearAuthSession,
   getGuestSession,
@@ -18,6 +18,7 @@ interface AuthContextValue {
   register: (name: string, mobile: string, password: string) => Promise<AppUser>
   continueAsGuest: () => Promise<void>
   logout: () => Promise<void>
+  adoptSession: (token: string, user: AppUser) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -67,6 +68,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsGuest(false)
   }, [])
 
+  /** Swaps in a session the server just issued, e.g. after an invite code changes the role. */
+  const adoptSession = useCallback(async (token: string, next: AppUser) => {
+    await saveAuthSession(token, next)
+    setUser(next)
+    setIsGuest(false)
+  }, [])
+
+  // An expired or rejected token signs the user out so they can log in again.
+  useEffect(() => onSessionExpired(() => void logout()), [logout])
+
   const value = useMemo(
     () => ({
       user,
@@ -77,8 +88,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       continueAsGuest,
       logout,
+      adoptSession,
     }),
-    [user, isGuest, isReady, login, register, continueAsGuest, logout],
+    [user, isGuest, isReady, login, register, continueAsGuest, logout, adoptSession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

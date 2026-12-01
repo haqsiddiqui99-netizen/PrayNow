@@ -24,6 +24,7 @@ import {
   listCorrectionsForOwner,
 } from '../services/mosqueCorrections.js'
 import { eventFieldsFromBody, fetchEventById } from '../services/mosqueEvents.js'
+import { LOCKED_FIELDS, lockedEdits, queueDetailChange } from '../services/mosqueDetailChanges.js'
 import { fetchJanazaById, janazaFieldsFromBody } from '../services/mosqueJanaza.js'
 import { fetchNeedById, listNeeds, needFieldsFromBody } from '../services/mosqueNeeds.js'
 import {
@@ -557,7 +558,18 @@ router.put('/manager/mosques/:id', authMiddleware, requireRole('admin', 'mosque_
     const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
     if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
 
-    const b = req.body || {}
+    const b = { ...(req.body || {}) }
+    let pendingReview = []
+    if (req.user.role !== 'admin') {
+      const { rows: currentRows } = await client.query(
+        `SELECT name, address, phone, lat, lng FROM mosques WHERE id = $1`,
+        [dbId],
+      )
+      const edits = lockedEdits(currentRows[0], b)
+      pendingReview = Object.keys(edits)
+      if (pendingReview.length) await queueDetailChange(client, dbId, req.user.sub, edits)
+      for (const field of LOCKED_FIELDS) delete b[field]
+    }
     await client.query(
       `UPDATE mosques SET
          name = COALESCE($2, name),
@@ -635,7 +647,7 @@ router.put('/manager/mosques/:id', authMiddleware, requireRole('admin', 'mosque_
         console.warn('[notify] manager update fan-out failed', err instanceof Error ? err.message : err)
       }
     }
-    res.json(mosque)
+    res.json({ ...mosque, pendingReview })
   } catch (err) {
     console.error('Manager update mosque failed:', err)
     res.status(500).json({ error: err.message || 'Failed to update mosque' })
@@ -785,9 +797,9 @@ router.post('/manager/mosques/:id/events', authMiddleware, requireRole('admin', 
     if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
     const id = randomUUID()
     await client.query(
-      `INSERT INTO mosque_events (id, mosque_id, title, details, starts_at, weekly, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [id, dbId, fields.title, fields.details, fields.startsAt, fields.weekly, req.user.sub],
+      `INSERT INTO mosque_events (id, mosque_id, title, details, starts_at, weekly, repeats, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [id, dbId, fields.title, fields.details, fields.startsAt, fields.weekly, fields.repeats, req.user.sub],
     )
     const mosque = await fetchMosqueById(client, dbId)
     let notified = 0

@@ -35,8 +35,22 @@ async function authHeaders(json = true): Promise<Record<string, string>> {
   return headers
 }
 
+const sessionExpiredListeners = new Set<() => void>()
+
+/** Lets the auth layer sign the user out when the server stops accepting the saved token. */
+export function onSessionExpired(listener: () => void): () => void {
+  sessionExpiredListeners.add(listener)
+  return () => {
+    sessionExpiredListeners.delete(listener)
+  }
+}
+
 async function parseError(res: Response, fallback: string) {
   const err = (await res.json().catch(() => ({ error: fallback }))) as { error?: string }
+  if (res.status === 401 && (err.error === 'Invalid token' || err.error === 'Unauthorized')) {
+    sessionExpiredListeners.forEach((listener) => listener())
+    throw new Error('Your session expired. Please sign in again.')
+  }
   throw new Error(err.error || fallback)
 }
 
@@ -389,14 +403,18 @@ export async function createAdminMosque(body: Record<string, unknown>): Promise<
 }
 
 /** Mosque admin updates the one mosque the app admin assigned to them. */
-export async function updateAssignedMosque(mosqueId: string, body: Record<string, unknown>): Promise<Mosque> {
+/** `pendingReview` lists name, address, phone or location edits that now wait for the app owner. */
+export async function updateAssignedMosque(
+  mosqueId: string,
+  body: Record<string, unknown>,
+): Promise<Mosque & { pendingReview?: string[] }> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}`, {
     method: 'PUT',
     headers: await authHeaders(),
     body: JSON.stringify(body),
   })
   if (!res.ok) await parseError(res, 'Failed to update mosque')
-  return (await res.json()) as Mosque
+  return (await res.json()) as Mosque & { pendingReview?: string[] }
 }
 
 export async function updateAdminMosque(mosqueId: string, body: Record<string, unknown>): Promise<Mosque> {
@@ -649,7 +667,11 @@ export type MosqueEvent = {
   /** ISO time of the first (or only) session. */
   startsAt: string
   weekly: boolean
+  /** Missing on events from servers older than repeat support. */
+  repeats?: EventRepeat
 }
+
+export type EventRepeat = 'none' | 'week' | 'month' | 'year'
 
 export async function fetchUpcomingMosqueEvents(): Promise<MosqueEvent[]> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/mosque-events`)
@@ -660,7 +682,7 @@ export async function fetchUpcomingMosqueEvents(): Promise<MosqueEvent[]> {
 
 export async function createMosqueEvent(
   mosqueId: string,
-  body: { title: string; details: string; startsAt: string; weekly: boolean },
+  body: { title: string; details: string; startsAt: string; weekly: boolean; repeats: EventRepeat },
 ): Promise<{ event: MosqueEvent; notified: number }> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/events`, {
     method: 'POST',
@@ -669,6 +691,74 @@ export async function createMosqueEvent(
   })
   if (!res.ok) await parseError(res, 'Failed to add event')
   return (await res.json()) as { event: MosqueEvent; notified: number }
+}
+
+// --- Admin invite codes ---
+
+export type MosqueInvite = {
+  id: string
+  mosqueId: string
+  mosqueName: string
+  name: string
+  mobile: string
+  status: 'pending' | 'used' | 'expired' | 'revoked'
+  createdBy: string
+  usedBy: string
+  expiresAt: string
+  usedAt: string | null
+  createdAt: string
+}
+
+/** The plain code comes back only here, once. */
+export async function createMosqueInvite(
+  mosqueId: string,
+  body: { name: string; mobile: string },
+): Promise<{ code: string; invite: MosqueInvite }> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/invites`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) await parseError(res, 'Could not create the code')
+  return (await res.json()) as { code: string; invite: MosqueInvite }
+}
+
+/** One mosque's codes, or every code when `mosqueId` is omitted (app owner only). */
+export async function fetchMosqueInvites(mosqueId?: string): Promise<MosqueInvite[]> {
+  const path = mosqueId ? `/api/manager/mosques/${mosqueId}/invites` : '/api/admin/invites'
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}${path}`, { headers: await authHeaders(false) })
+  if (!res.ok) await parseError(res, 'Could not load codes')
+  const data = (await res.json()) as { invites?: MosqueInvite[] }
+  return Array.isArray(data.invites) ? data.invites : []
+}
+
+export async function revokeMosqueInvite(inviteId: string): Promise<MosqueInvite> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/invites/${inviteId}`, {
+    method: 'DELETE',
+    headers: await authHeaders(false),
+  })
+  if (!res.ok) await parseError(res, 'Could not cancel the code')
+  return ((await res.json()) as { invite: MosqueInvite }).invite
+}
+
+export async function redeemMosqueInvite(
+  code: string,
+): Promise<{ token: string; user: AppUser; mosque: { id: string; name: string } | null }> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/redeem-invite`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ code }),
+  })
+  if (!res.ok) await parseError(res, 'Could not use the code')
+  return (await res.json()) as { token: string; user: AppUser; mosque: { id: string; name: string } | null }
+}
+
+export async function removeMosqueAdmin(mosqueId: string, userId: string): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/mosques/${mosqueId}/assign/${userId}`, {
+    method: 'DELETE',
+    headers: await authHeaders(false),
+  })
+  if (!res.ok) await parseError(res, 'Could not remove the admin')
 }
 
 export async function deleteMosqueEvent(mosqueId: string, eventId: string): Promise<void> {

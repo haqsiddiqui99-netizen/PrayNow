@@ -110,6 +110,24 @@ p { margin: 0; }
 }
 
 .page-head h2 { font-size: 36px; }
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.span-all { grid-column: 1 / -1; margin: 0; }
+.invite-code {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f5efe6;
+}
+.invite-code strong { font-size: 28px; letter-spacing: 0.12em; user-select: all; }
+.invite-code a { text-decoration: none; }
+.sub-head { margin: 28px 0 10px; font-size: 22px; }
+.assigned { display: flex; align-items: baseline; gap: 8px; }
+.assigned .linkish { margin-top: 0; font-size: 13px; }
+.change-table td { vertical-align: top; }
+.change-table .was { color: #6f655c; text-decoration: line-through; }
 
 .lede { color: #5c534c; margin: 8px 0 18px; }
 

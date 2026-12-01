@@ -1,13 +1,16 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
+import { DatePickerSheet } from '@/src/components/DatePickerSheet'
 import { TimePickerField } from '@/src/components/TimePickerField'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { localeOf, useEventWhen } from '@/src/hooks/useMosqueEvents'
 import { createMosqueEvent, deleteMosqueEvent } from '@/src/services/api'
-import { eventsForMosque, loadMosqueEvents } from '@/src/services/mosqueEvents'
-import type { MosqueEvent } from '@/src/services/api'
+import { eventsForMosque, loadMosqueEvents, REPEAT_LABEL, repeatOf } from '@/src/services/mosqueEvents'
+import type { EventRepeat, MosqueEvent } from '@/src/services/api'
+
+const REPEATS: EventRepeat[] = ['none', 'week', 'month', 'year']
 
 const F = {
   medium: 'Figtree_500Medium',
@@ -16,7 +19,15 @@ const F = {
   display: 'Newsreader_600SemiBold',
 } as const
 
-const DAYS_AHEAD = 14
+const DAYS_AHEAD = 365
+
+/** Midnight, `offset` days from today. */
+function dayFrom(offset: number): Date {
+  const date = new Date()
+  date.setDate(date.getDate() + offset)
+  date.setHours(0, 0, 0, 0)
+  return date
+}
 
 function minutesOf(clock: string): number | null {
   const match = clock.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
@@ -41,9 +52,10 @@ export function MosqueEventsManager({ mosqueId }: { mosqueId: string }) {
   const [events, setEvents] = useState<MosqueEvent[]>([])
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState('')
-  const [dayOffset, setDayOffset] = useState(0)
+  const [day, setDay] = useState(() => dayFrom(0))
+  const [calendarOpen, setCalendarOpen] = useState(false)
   const [time, setTime] = useState('8:00 PM')
-  const [weekly, setWeekly] = useState(false)
+  const [repeats, setRepeats] = useState<EventRepeat>('none')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
 
@@ -57,20 +69,11 @@ export function MosqueEventsManager({ mosqueId }: { mosqueId: string }) {
 
   const mine = useMemo(() => eventsForMosque(events, mosqueId), [events, mosqueId])
 
-  const days = useMemo(() => {
-    const locale = localeOf(language)
-    return Array.from({ length: DAYS_AHEAD }, (_, offset) => {
-      const date = new Date()
-      date.setDate(date.getDate() + offset)
-      const label =
-        offset === 0
-          ? t('cal.today')
-          : offset === 1
-            ? t('cal.tomorrow')
-            : date.toLocaleDateString(locale, { weekday: 'short', day: 'numeric' })
-      return { offset, label: digits(label) }
-    })
-  }, [language, t, digits])
+  const today = dayFrom(0)
+  const maxDate = dayFrom(DAYS_AHEAD)
+  const dayOffset = Math.round((day.getTime() - today.getTime()) / 86400000)
+  const pickedLabel =
+    dayOffset > 1 ? digits(day.toLocaleDateString(localeOf(language), { weekday: 'short', day: 'numeric', month: 'short' })) : ''
 
   const add = async () => {
     const minutes = minutesOf(time)
@@ -82,10 +85,9 @@ export function MosqueEventsManager({ mosqueId }: { mosqueId: string }) {
       setNote(t('mevent.needTime'))
       return
     }
-    const start = new Date()
-    start.setDate(start.getDate() + dayOffset)
+    const start = new Date(day)
     start.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0)
-    if (!weekly && start.getTime() < Date.now()) {
+    if (repeats === 'none' && start.getTime() < Date.now()) {
       setNote(t('mevent.past'))
       return
     }
@@ -96,11 +98,12 @@ export function MosqueEventsManager({ mosqueId }: { mosqueId: string }) {
         title: title.trim(),
         details: details.trim(),
         startsAt: start.toISOString(),
-        weekly,
+        weekly: repeats === 'week',
+        repeats,
       })
       setTitle('')
       setDetails('')
-      setWeekly(false)
+      setRepeats('none')
       setNote(notified === 1 ? t('mevent.addedOne') : t('mevent.addedMany', { count: notified }))
       await refresh()
     } catch (e) {
@@ -129,7 +132,7 @@ export function MosqueEventsManager({ mosqueId }: { mosqueId: string }) {
       {mine.map(({ event, next }) => (
         <View key={event.id} style={styles.item}>
           <View style={styles.icon}>
-            <Ionicons name={event.weekly ? 'repeat' : 'calendar-outline'} size={15} color={ink} />
+            <Ionicons name={repeatOf(event) !== 'none' ? 'repeat' : 'calendar-outline'} size={15} color={ink} />
           </View>
           <View style={styles.copy}>
             <Text style={styles.name} numberOfLines={1}>
@@ -137,7 +140,7 @@ export function MosqueEventsManager({ mosqueId }: { mosqueId: string }) {
             </Text>
             <Text style={styles.when} numberOfLines={1}>
               {when(next)}
-              {event.weekly ? ` · ${t('mevent.weekly')}` : ''}
+              {repeatOf(event) !== 'none' ? ` · ${t(REPEAT_LABEL[repeatOf(event)])}` : ''}
             </Text>
           </View>
           <Pressable
@@ -169,37 +172,59 @@ export function MosqueEventsManager({ mosqueId }: { mosqueId: string }) {
       />
 
       <Text style={styles.label}>{t('mevent.day')}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        {days.map((day) => (
+      <View style={styles.chips}>
+        {[0, 1].map((offset) => (
           <Pressable
-            key={day.offset}
-            onPress={() => setDayOffset(day.offset)}
+            key={offset}
+            onPress={() => setDay(dayFrom(offset))}
             accessibilityRole="radio"
-            accessibilityState={{ selected: dayOffset === day.offset }}
-            style={[styles.chip, dayOffset === day.offset && styles.chipOn]}>
-            <Text style={[styles.chipText, dayOffset === day.offset && styles.chipTextOn]}>{day.label}</Text>
+            accessibilityState={{ selected: dayOffset === offset }}
+            style={[styles.chip, dayOffset === offset && styles.chipOn]}>
+            <Text style={[styles.chipText, dayOffset === offset && styles.chipTextOn]}>
+              {offset === 0 ? t('cal.today') : t('cal.tomorrow')}
+            </Text>
           </Pressable>
         ))}
-      </ScrollView>
+        <Pressable
+          onPress={() => setCalendarOpen(true)}
+          accessibilityRole="radio"
+          accessibilityState={{ selected: dayOffset > 1 }}
+          accessibilityLabel={pickedLabel || t('mevent.pickDate')}
+          style={[styles.chip, styles.chipIcon, dayOffset > 1 && styles.chipOn]}>
+          <Ionicons name="calendar-outline" size={15} color={dayOffset > 1 ? (dark ? '#0F1F2E' : '#FFFFFF') : ink} />
+          <Text style={[styles.chipText, dayOffset > 1 && styles.chipTextOn]}>{pickedLabel || t('mevent.pickDate')}</Text>
+        </Pressable>
+      </View>
+      <DatePickerSheet
+        visible={calendarOpen}
+        value={day}
+        title={t('mevent.pickTitle')}
+        minDate={today}
+        maxDate={maxDate}
+        onPick={(date) => {
+          setDay(date)
+          setCalendarOpen(false)
+        }}
+        onClose={() => setCalendarOpen(false)}
+      />
 
-      <View style={styles.timeRow}>
-        <View style={styles.timeField}>
-          <TimePickerField label={t('mevent.time')} value={time} onChange={setTime} layout="inline" />
-        </View>
-        <View style={styles.repeat}>
-          {[false, true].map((value) => (
-            <Pressable
-              key={String(value)}
-              onPress={() => setWeekly(value)}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: weekly === value }}
-              style={[styles.chip, weekly === value && styles.chipOn]}>
-              <Text style={[styles.chipText, weekly === value && styles.chipTextOn]}>
-                {value ? t('mevent.weekly') : t('mevent.once')}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+      <Text style={styles.label}>{t('mevent.time')}</Text>
+      <View style={styles.timeField}>
+        <TimePickerField label={t('mevent.time')} value={time} onChange={setTime} layout="inline" />
+      </View>
+
+      <Text style={styles.label}>{t('mevent.repeat')}</Text>
+      <View style={styles.chips}>
+        {REPEATS.map((value) => (
+          <Pressable
+            key={value}
+            onPress={() => setRepeats(value)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: repeats === value }}
+            style={[styles.chip, repeats === value && styles.chipOn]}>
+            <Text style={[styles.chipText, repeats === value && styles.chipTextOn]}>{t(REPEAT_LABEL[value])}</Text>
+          </Pressable>
+        ))}
       </View>
 
       <Pressable style={[styles.addBtn, busy && styles.dim]} disabled={busy} onPress={() => void add()}>
@@ -243,15 +268,14 @@ const useStyles = makeStyles(({ mode }) => {
     },
     inputMulti: { minHeight: 70, textAlignVertical: 'top' },
     label: { fontFamily: F.bold, fontSize: 11, letterSpacing: 0.7, textTransform: 'uppercase', color: muted, marginTop: 14, marginBottom: 8 },
-    chips: { gap: 8 },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chipIcon: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     chip: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999, backgroundColor: chip },
     chipOn: { backgroundColor: ink },
     chipText: { fontFamily: F.semi, fontSize: 13, color: ink },
     chipTextOn: { color: dark ? '#0F1F2E' : '#FFFFFF' },
-    timeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: 14 },
     // Row, so the inline picker's flex sizes its width instead of collapsing its height.
-    timeField: { flex: 1, minWidth: 0, flexDirection: 'row' },
-    repeat: { flexDirection: 'row', gap: 6 },
+    timeField: { flexDirection: 'row' },
     addBtn: {
       flexDirection: 'row',
       alignItems: 'center',

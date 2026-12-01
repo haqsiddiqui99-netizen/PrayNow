@@ -19,3 +19,8 @@ mobile/ios/
 *.local
 __pycache__/
 *.pyc
+
+# Mosque login credentials (contain passwords) and PIN-code lookup cache
+server/private/
+server/data/pincode-cache.json
+mosque-logins*.csv

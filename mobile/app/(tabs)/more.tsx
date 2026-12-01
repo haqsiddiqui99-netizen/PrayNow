@@ -31,6 +31,7 @@ export default function MoreScreen() {
       onLanguage={setLanguage}
       onSignIn={() => router.push('/login')}
       onAppAdmin={() => router.push('/admin')}
+      onJoinMosque={user && !isAppAdmin(user) ? () => router.push('/join-mosque') : undefined}
       onQibla={() => router.push('/(tabs)/qibla')}
       onAddMosque={() => router.push('/submit-mosque')}
       onMessages={() => router.push('/notifications')}

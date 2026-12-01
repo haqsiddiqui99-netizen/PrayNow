@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { desk, type CorrectionRow, type MosqueRequestRow } from '../api'
+import { desk, type CorrectionRow, type DetailChangeRow, type MosqueRequestRow } from '../api'
+import { DetailChangeCard } from './DetailChanges'
 
-type Queue = 'requests' | 'reports'
+type Queue = 'requests' | 'reports' | 'details'
 
 function timingLine(item: MosqueRequestRow) {
   const parts: string[] = []
@@ -25,6 +26,8 @@ export function QueuesDesk() {
   const [reportStatus, setReportStatus] = useState('pending')
   const [requests, setRequests] = useState<MosqueRequestRow[]>([])
   const [reports, setReports] = useState<CorrectionRow[]>([])
+  const [detailStatus, setDetailStatus] = useState('pending')
+  const [details, setDetails] = useState<DetailChangeRow[]>([])
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -35,6 +38,9 @@ export function QueuesDesk() {
     if (which === 'requests') {
       const data = await desk.requests(reqStatus)
       setRequests(data.requests)
+    } else if (which === 'details') {
+      const data = await desk.detailChanges(detailStatus)
+      setDetails(data.changes)
     } else {
       const data = await desk.corrections(repStatus)
       setReports(data.corrections)
@@ -54,7 +60,7 @@ export function QueuesDesk() {
     return () => {
       live = false
     }
-  }, [queue, requestStatus, reportStatus])
+  }, [queue, requestStatus, reportStatus, detailStatus])
 
   const act = async (id: string, run: () => Promise<unknown>, done: string) => {
     setActing(id)
@@ -86,10 +92,13 @@ export function QueuesDesk() {
         <button type="button" className={queue === 'reports' ? 'on' : ''} onClick={() => setQueue('reports')}>
           Corrections
         </button>
+        <button type="button" className={queue === 'details' ? 'on' : ''} onClick={() => setQueue('details')}>
+          Mosque details
+        </button>
       </div>
       {error ? <p className="error">{error}</p> : null}
       {notice ? <p className="ok">{notice}</p> : null}
-      {loading ? <p className="muted">Loadingâ¦</p> : null}
+      {loading ? <p className="muted">Loading…</p> : null}
 
       {queue === 'requests' ? (
         <>
@@ -110,14 +119,14 @@ export function QueuesDesk() {
                 </div>
                 <p>{item.address}</p>
                 <p className="muted">
-                  {[item.area, item.city].filter(Boolean).join(' Â· ')}
-                  {item.ownerName ? ` Â· ${item.ownerName}` : ''}
-                  {item.ownerMobile ? ` Â· ${item.ownerMobile}` : ''}
+                  {[item.area, item.city].filter(Boolean).join(' · ')}
+                  {item.ownerName ? ` · ${item.ownerName}` : ''}
+                  {item.ownerMobile ? ` · ${item.ownerMobile}` : ''}
                 </p>
                 {item.facilities?.length ? <p className="muted">{item.facilities.join(', ')}</p> : null}
                 {timingLine(item) ? <p className="muted">{timingLine(item)}</p> : null}
                 {item.notes ? <p>{item.notes}</p> : null}
-                <p className="muted">Sent by {item.submittedByName || 'someone'} {item.submittedByMobile ? `Â· ${item.submittedByMobile}` : ''}</p>
+                <p className="muted">Sent by {item.submittedByName || 'someone'} {item.submittedByMobile ? `· ${item.submittedByMobile}` : ''}</p>
                 {item.status === 'pending' ? (
                   <div className="actions">
                     <input
@@ -147,6 +156,32 @@ export function QueuesDesk() {
             ))}
           </div>
         </>
+      ) : queue === 'details' ? (
+        <>
+          <p className="muted">
+            Name, address, phone and location edits by mosque admins wait here. Call the mosque's listed number if a change
+            looks unusual.
+          </p>
+          <div className="seg slim">
+            {['pending', 'approved', 'rejected'].map((status) => (
+              <button key={status} type="button" className={detailStatus === status ? 'on' : ''} onClick={() => setDetailStatus(status)}>
+                {status}
+              </button>
+            ))}
+          </div>
+          <div className="stack">
+            {details.length === 0 && !loading ? <p className="muted">Nothing in this queue.</p> : null}
+            {details.map((item) => (
+              <DetailChangeCard
+                key={item.id}
+                item={item}
+                busy={acting === item.id}
+                onApprove={() => void act(item.id, () => desk.reviewDetailChange(item.id, 'approve'), 'Change approved and live.')}
+                onReject={() => void act(item.id, () => desk.reviewDetailChange(item.id, 'reject'), 'Change rejected.')}
+              />
+            ))}
+          </div>
+        </>
       ) : (
         <>
           <div className="seg slim">
@@ -166,7 +201,7 @@ export function QueuesDesk() {
                 </div>
                 <p>
                   {item.topic}
-                  {item.prayer ? ` Â· ${item.prayer}` : ''}
+                  {item.prayer ? ` · ${item.prayer}` : ''}
                 </p>
                 {item.suggestion ? <p>{item.suggestion}</p> : null}
                 {item.note ? <p className="muted">{item.note}</p> : null}

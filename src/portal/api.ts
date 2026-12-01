@@ -58,6 +58,35 @@ export type CorrectionRow = {
   createdAt: string
 }
 
+export type InviteRow = {
+  id: string
+  mosqueId: string
+  mosqueName: string
+  name: string
+  mobile: string
+  status: 'pending' | 'used' | 'expired' | 'revoked'
+  createdBy: string
+  usedBy: string
+  expiresAt: string
+  usedAt: string | null
+  createdAt: string
+}
+
+type DetailFields = { name?: string; address?: string; phone?: string; lat?: number | null; lng?: number | null }
+
+export type DetailChangeRow = {
+  id: string
+  mosqueId: string
+  city: string
+  status: string
+  requester: string
+  requesterMobile: string
+  current: DetailFields
+  changes: DetailFields
+  createdAt: string
+  reviewedAt: string | null
+}
+
 export type HalalListingRow = {
   id: string
   category: string
@@ -199,6 +228,19 @@ export const desk = {
     ),
   resolveCorrection: (id: string, status: 'fixed' | 'dismissed') =>
     request(`/api/manager/corrections/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  invites: () => request<{ invites: InviteRow[] }>('/api/admin/invites'),
+  createInvite: (mosqueId: string, body: { name: string; mobile: string }) =>
+    request<{ code: string; invite: InviteRow }>(`/api/manager/mosques/${mosqueId}/invites`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  revokeInvite: (inviteId: string) => request(`/api/manager/invites/${inviteId}`, { method: 'DELETE' }),
+  removeAdmin: (mosqueId: string, userId: string) =>
+    request(`/api/admin/mosques/${mosqueId}/assign/${userId}`, { method: 'DELETE' }),
+  detailChanges: (status: string) =>
+    request<{ changes: DetailChangeRow[] }>(`/api/admin/detail-changes?status=${encodeURIComponent(status)}`),
+  reviewDetailChange: (id: string, decision: 'approve' | 'reject') =>
+    request(`/api/admin/detail-changes/${id}/${decision}`, { method: 'POST' }),
   citySettings: () =>
     request<{
       settings: Record<string, string | number> | null

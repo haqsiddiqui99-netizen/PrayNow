@@ -14,8 +14,10 @@ import {
   createMosqueManager,
   fetchAdminUsers,
   fetchManagerMosques,
+  removeMosqueAdmin,
   type AdminUserRow,
 } from '@/src/services/api'
+import { InviteAdminPanel } from '@/src/components/InviteAdminPanel'
 import type { Mosque } from '@/src/types'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -102,9 +104,25 @@ export default function ManagersScreen() {
     }
   }
 
+  const unassign = async (person: AdminUserRow, assignment: AdminUserRow['assignments'][number]) => {
+    setError('')
+    setMessage('')
+    try {
+      await removeMosqueAdmin(assignment.mosque_id, person.id)
+      setMessage(t('owner.removed', { name: person.full_name, mosque: placeName(assignment.mosque_name) }))
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('owner.saveFail'))
+    }
+  }
+
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.lead}>{t('owner.adminsLead')}</Text>
+
+      <View style={styles.form}>
+        <InviteAdminPanel mosques={mosques.map((m) => ({ id: m.id, name: placeName(m.name) }))} />
+      </View>
 
       <Pressable style={styles.add} onPress={() => setShowForm((v) => !v)}>
         <Text style={styles.addText}>{showForm ? t('admin.cancel') : t('owner.addAdmin')}</Text>
@@ -149,13 +167,20 @@ export default function ManagersScreen() {
         <View key={u.id} style={styles.card}>
           <Text style={styles.name}>{u.full_name}</Text>
           <Text style={styles.meta}>{t('owner.mobileIs', { mobile: u.mobile || '—' })}</Text>
-          <Text style={styles.meta}>
-            {t('owner.mosquesIs', {
-              list: u.assignments?.length
-                ? u.assignments.map((a) => placeName(a.mosque_name)).join(', ')
-                : t('owner.noneAssigned'),
-            })}
-          </Text>
+          {u.assignments?.length ? (
+            u.assignments.map((a) => (
+              <View key={a.mosque_id} style={styles.assignRow}>
+                <Text style={[styles.meta, styles.assignName]} numberOfLines={1}>
+                  {placeName(a.mosque_name)}
+                </Text>
+                <Pressable hitSlop={8} onPress={() => void unassign(u, a)} accessibilityRole="button">
+                  <Text style={styles.remove}>{t('owner.remove')}</Text>
+                </Pressable>
+              </View>
+            ))
+          ) : (
+            <Text style={styles.meta}>{t('owner.mosquesIs', { list: t('owner.noneAssigned') })}</Text>
+          )}
         </View>
       ))}
     </ScrollView>
@@ -219,6 +244,9 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   name: {color: colors.textPrimary, fontWeight: '800', fontSize: 15 },
   meta: {color: colors.textMuted, fontSize: 12, marginTop: 4 },
+  assignRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  assignName: { flex: 1 },
+  remove: { color: colors.accent, fontSize: 12, fontWeight: '800', marginTop: 4 },
   error: {color: colors.accent, fontWeight: '600', marginBottom: 8 },
   ok: {color: colors.success, fontWeight: '700', marginBottom: 8 },
 }))

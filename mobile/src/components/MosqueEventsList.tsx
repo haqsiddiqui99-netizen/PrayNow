@@ -6,7 +6,7 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { useEventWhen, useMosqueEvents } from '@/src/hooks/useMosqueEvents'
 import type { MosqueEvent } from '@/src/services/api'
-import { EVENT_LEAD } from '@/src/services/mosqueEvents'
+import { EVENT_LEAD, REPEAT_LABEL, repeatOf } from '@/src/services/mosqueEvents'
 import type { Mosque } from '@/src/types'
 import { eventMessage, shareToWhatsApp } from '@/src/utils/share'
 
@@ -49,7 +49,7 @@ export function MosqueEventsList({ mosque }: { mosque: Mosque }) {
         return (
           <View key={event.id} style={styles.row}>
             <View style={styles.icon}>
-              <Ionicons name={event.weekly ? 'repeat' : 'calendar-outline'} size={15} color={ink} />
+              <Ionicons name={repeatOf(event) !== 'none' ? 'repeat' : 'calendar-outline'} size={15} color={ink} />
             </View>
             <View style={styles.copy}>
               <Text style={styles.name} numberOfLines={1}>
@@ -57,7 +57,7 @@ export function MosqueEventsList({ mosque }: { mosque: Mosque }) {
               </Text>
               <Text style={styles.when} numberOfLines={1}>
                 {when(next)}
-                {event.weekly ? ` · ${t('mevent.weekly')}` : ''}
+                {repeatOf(event) !== 'none' ? ` · ${t(REPEAT_LABEL[repeatOf(event)])}` : ''}
               </Text>
               {event.details ? (
                 <Text style={styles.details} numberOfLines={2}>

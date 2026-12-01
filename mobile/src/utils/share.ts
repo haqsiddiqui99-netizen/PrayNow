@@ -1,6 +1,7 @@
 import { Linking, Platform, Share } from 'react-native'
 import type { useLanguage } from '@/src/context/LanguageContext'
 import type { MosqueEvent, MosqueJanaza } from '@/src/services/api'
+import { REPEAT_LABEL, repeatOf } from '@/src/services/mosqueEvents'
 import type { Mosque, PrayerName } from '@/src/types'
 import { getJumaSessions } from '@/src/utils/jumaTimings'
 
@@ -90,7 +91,8 @@ export function eventMessage(
   when: string,
   mosque?: Pick<Mosque, 'name' | 'lat' | 'lng'> | null,
 ): string {
-  const lines = [event.title, event.weekly ? lang.t('share.weeklyFrom', { when }) : when]
+  const repeat = repeatOf(event)
+  const lines = [event.title, repeat === 'none' ? when : lang.t('share.repeatsFrom', { every: lang.t(REPEAT_LABEL[repeat]), when })]
   if (mosque?.name) lines.push(lang.t('share.at', { mosque: lang.placeName(mosque.name) }))
   if (event.details) lines.push('', event.details)
   if (mosque && (mosque.lat || mosque.lng)) lines.push('', `${lang.t('share.map')}: ${mapLink(mosque.lat, mosque.lng)}`)
