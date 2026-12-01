@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { login as apiLogin, onSessionExpired, register as apiRegister } from '@/src/services/api'
+import { fetchMyAdminRequest, login as apiLogin, onSessionExpired, register as apiRegister } from '@/src/services/api'
 import {
   clearAuthSession,
   getGuestSession,
@@ -68,12 +68,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsGuest(false)
   }, [])
 
-  /** Swaps in a session the server just issued, e.g. after an invite code changes the role. */
+  /** Swaps in a session the server just issued, e.g. after the owner approves an admin request. */
   const adoptSession = useCallback(async (token: string, next: AppUser) => {
     await saveAuthSession(token, next)
     setUser(next)
     setIsGuest(false)
   }, [])
+
+  // The role is baked into the token, so an approval made while the app was closed only shows after this check.
+  const everydayUserId = user?.role === 'app_user' ? user.id : null
+  useEffect(() => {
+    if (!everydayUserId) return
+    void fetchMyAdminRequest()
+      .then((result) => {
+        if (result.token && result.user) return adoptSession(result.token, result.user)
+      })
+      .catch(() => undefined)
+  }, [everydayUserId, adoptSession])
 
   // An expired or rejected token signs the user out so they can log in again.
   useEffect(() => onSessionExpired(() => void logout()), [logout])

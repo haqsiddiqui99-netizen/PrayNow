@@ -1,4 +1,5 @@
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
+import { useGoBack } from '@/src/hooks/useGoBack'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
@@ -19,7 +20,7 @@ export default function MosqueDetailScreen() {
   const styles = useStyles()
   const { colors } = useTheme()
   const { id } = useLocalSearchParams<{ id: string }>()
-  const router = useRouter()
+  const goBack = useGoBack()
   const insets = useSafeAreaInsets()
   const { t } = useLanguage()
   const [mosque, setMosque] = useState<Mosque | null>(null)
@@ -55,7 +56,7 @@ export default function MosqueDetailScreen() {
   return (
     <View style={styles.page}>
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
-        <Pressable style={styles.backRow} onPress={() => router.back()} hitSlop={8}>
+        <Pressable style={styles.backRow} onPress={goBack} hitSlop={8}>
           <Ionicons name="chevron-back" size={22} color="#fff" />
           <Text style={styles.headerTitle} numberOfLines={1}>
             {t('detail.title')}

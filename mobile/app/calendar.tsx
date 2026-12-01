@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { useRouter } from 'expo-router'
+import { useGoBack } from '@/src/hooks/useGoBack'
 import { useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -44,7 +44,7 @@ export default function CalendarScreen() {
     return keys ? { name: t(keys.name), note: t(keys.note) } : event
   }
   const { mode } = useTheme()
-  const router = useRouter()
+  const goBack = useGoBack()
   const insets = useSafeAreaInsets()
   const dark = mode === 'dark'
   const today = useMemo(() => new Date(), [])
@@ -97,7 +97,7 @@ export default function CalendarScreen() {
       style={styles.page}
       contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 28 }}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('common.back')} style={styles.back}>
+        <Pressable onPress={goBack} hitSlop={10} accessibilityLabel={t('common.back')} style={styles.back}>
           <Ionicons name="chevron-back" size={22} color={dark ? '#EAF3F0' : '#0F1F2E'} />
         </Pressable>
         <Text style={styles.headerTitle}>{t('cal.title')}</Text>

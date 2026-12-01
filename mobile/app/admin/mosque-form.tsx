@@ -129,7 +129,8 @@ export default function MosqueFormScreen() {
           if (saved.pendingReview?.length) showToast(t('owner.pendingReview'), 'information-circle-outline')
         }
       } else await createAdminMosque(payload)
-      router.back()
+      if (router.canGoBack()) router.back()
+      else router.replace('/admin')
     } catch (e) {
       setError(e instanceof Error ? e.message : t('owner.saveFail'))
     } finally {

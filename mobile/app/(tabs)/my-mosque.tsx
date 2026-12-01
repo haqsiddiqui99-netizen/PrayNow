@@ -10,7 +10,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GradientFill } from '@/src/components/GradientFill'
-import { InviteAdminPanel } from '@/src/components/InviteAdminPanel'
 import { MosqueCorrectionsManager } from '@/src/components/MosqueCorrectionsManager'
 import { MosqueEventsManager } from '@/src/components/MosqueEventsManager'
 import { MosqueJanazaManager } from '@/src/components/MosqueJanazaManager'
@@ -437,6 +436,7 @@ export default function MyMosqueTab() {
                 isPlaying={broadcast.live}
                 listeners={listeners}
                 azanTime={selectedTimes.azan}
+                countdown
                 title={broadcast.busy ? t('admin.wait') : broadcast.live ? t('admin.live') : t('admin.startAzan', { name: prayerName(selected) })}
                 icon={broadcast.live ? 'stop' : 'mic'}
                 actionLabel={broadcast.live ? t('admin.stopLive') : t('admin.startAzan', { name: prayerName(selected) })}
@@ -780,16 +780,7 @@ export default function MyMosqueTab() {
               </Pressable>
             </View>
             {featureNote ? <Text style={styles.ok}>{featureNote}</Text> : null}
-          </Panel>
-
-          <Panel>
-            <InviteAdminPanel
-              mosques={[{ id: mosque.id, name: mosque.name }]}
-              title={t('invite.coTitle')}
-              lead={t('invite.coLead')}
-            />
-          </Panel>
-        </>
+          </Panel>        </>
       ) : null}
     </ScrollView>
   )

@@ -41,9 +41,7 @@ function RootStack() {
       <Stack.Screen name="zakat" options={{ headerShown: false }} />
       <Stack.Screen name="submit-mosque" options={{ headerShown: false }} />
       <Stack.Screen name="help" options={{ headerShown: false }} />
-      <Stack.Screen name="about" options={{ headerShown: false }} />
-      <Stack.Screen name="join-mosque" options={{ headerShown: false }} />
-    </Stack>
+      <Stack.Screen name="about" options={{ headerShown: false }} />    </Stack>
   )
 }
 

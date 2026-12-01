@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import Constants from 'expo-constants'
-import { useRouter } from 'expo-router'
+import { useGoBack } from '@/src/hooks/useGoBack'
 import * as Updates from 'expo-updates'
 import { Image, Linking, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -18,7 +18,7 @@ export default function AboutScreen() {
   const { t, digits } = useLanguage()
   const { mode } = useTheme()
   const paper = paperColors(mode)
-  const router = useRouter()
+  const goBack = useGoBack()
   const insets = useSafeAreaInsets()
   const version = Constants.expoConfig?.version ?? '1.0.0'
   // Shows which over-the-air update is running, so testers can confirm a fix arrived.
@@ -34,7 +34,7 @@ export default function AboutScreen() {
       style={styles.page}
       contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 28 }}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('common.back')} style={styles.back}>
+        <Pressable onPress={goBack} hitSlop={10} accessibilityLabel={t('common.back')} style={styles.back}>
           <Ionicons name="chevron-back" size={22} color={paper.ink} />
         </Pressable>
         <Text style={styles.headerTitle}>{t('about.title')}</Text>

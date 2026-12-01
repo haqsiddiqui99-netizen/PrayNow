@@ -14,6 +14,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated'
+import { ManageMosqueCard, useManagePromptHidden } from '@/src/components/ManageMosqueCard'
 import { UserMenu } from '@/src/components/UserMenu'
 import { getSiteUrl } from '@/src/config/api'
 import { paperColors } from '@/src/constants/theme'
@@ -124,7 +125,7 @@ export function MoreFeed({
   onLanguage,
   onSignIn,
   onAppAdmin,
-  onJoinMosque,
+  managePrompt,
   onQibla,
   onAddMosque,
   onMessages,
@@ -147,8 +148,8 @@ export function MoreFeed({
   onLanguage: (code: LanguageCode) => void
   onSignIn: () => void
   onAppAdmin: () => void
-  /** Hidden when omitted: guests and the app owner have no code to enter. */
-  onJoinMosque?: () => void
+  /** Signed-in users who are not admins yet get the "Do you manage a mosque?" card. */
+  managePrompt: boolean
   onQibla: () => void
   onAddMosque: () => void
   onMessages: () => void
@@ -168,6 +169,7 @@ export function MoreFeed({
   const [alerts, setAlerts] = useState(true)
   const [langOpen, setLangOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const [manageHidden, setManageHidden] = useManagePromptHidden()
   const bearing = calculateQiblaBearing(lat, lon)
   const languageLabel = LANGUAGES.find((item) => item.code === language)?.nativeLabel ?? 'English'
   const [streak, setStreak] = useState(0)
@@ -282,19 +284,6 @@ export function MoreFeed({
           </Pressable>
         </Animated.View>
 
-        {onJoinMosque ? (
-          <Animated.View entering={FadeInDown.duration(280).delay(140)}>
-            <Pressable onPress={onJoinMosque} accessibilityRole="button" style={[styles.card, styles.adminRow, styles.joinRow]}>
-              <IconChip icon="key-outline" bg={paper.chip} fg={paper.ink} />
-              <View style={styles.flex}>
-                <Text style={styles.rowTitle}>{t('join.title')}</Text>
-                <Text style={styles.rowSub}>{t('join.sub')}</Text>
-              </View>
-              <MaterialCommunityIcons name="chevron-right" size={20} color={paper.muted} />
-            </Pressable>
-          </Animated.View>
-        ) : null}
-
         <Animated.View entering={FadeInDown.duration(280).delay(160)} style={styles.explore}>
           {(
             [
@@ -314,8 +303,21 @@ export function MoreFeed({
           ))}
         </Animated.View>
 
-        <Text style={styles.section}>{t('more.settings')}</Text>
+        {managePrompt && manageHidden === false ? (
+          <Animated.View entering={FadeInDown.duration(280).delay(180)}>
+            <ManageMosqueCard onHide={() => setManageHidden(true)} />
+          </Animated.View>
+        ) : null}
+
+        <Text style={[styles.section, managePrompt && manageHidden === false && styles.sectionAfterCard]}>{t('more.settings')}</Text>
         <Animated.View entering={FadeInDown.duration(280).delay(200)} style={styles.card}>
+          {managePrompt && manageHidden ? (
+            <Pressable onPress={() => setManageHidden(false)} accessibilityRole="button" style={[styles.settingRow, styles.rowBorderBottom]}>
+              <IconChip icon="mosque" size={36} bg={paper.chip} fg={paper.ink} />
+              <Text style={styles.settingTitle}>{t('manage.settingsRow')}</Text>
+              <MaterialCommunityIcons name="chevron-right" size={20} color={paper.muted} />
+            </Pressable>
+          ) : null}
           <View style={styles.settingRow}>
             <IconChip icon="bell-outline" size={36} bg={paper.chip} fg={paper.ink} />
             <Text style={styles.settingTitle}>{t('more.azanAlerts')}</Text>
@@ -419,7 +421,8 @@ const useStyles = makeStyles(({ mode }) => {
     adminHeadText: { fontFamily: F.heavy, fontSize: 12, letterSpacing: 0.6, color: muted },
     adminRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
     rowBorder: { borderTopWidth: 1, borderTopColor: line },
-    joinRow: { marginTop: 10, marginBottom: 0 },
+    rowBorderBottom: { borderBottomWidth: 1, borderBottomColor: line },
+    sectionAfterCard: { marginTop: 16 },
     rowTitle: { fontFamily: F.bold, fontSize: 15, color: ink },
     rowSub: { fontFamily: F.body, fontSize: 12.5, lineHeight: 17, color: muted, marginTop: 2 },
     banner: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, paddingLeft: 14, paddingRight: 12 },

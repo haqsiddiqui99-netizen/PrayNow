@@ -58,18 +58,18 @@ export type CorrectionRow = {
   createdAt: string
 }
 
-export type InviteRow = {
+export type AdminRequestRow = {
   id: string
-  mosqueId: string
-  mosqueName: string
-  name: string
-  mobile: string
-  status: 'pending' | 'used' | 'expired' | 'revoked'
-  createdBy: string
-  usedBy: string
-  expiresAt: string
-  usedAt: string | null
+  status: 'pending' | 'approved' | 'rejected'
+  roleAtMosque: 'imam' | 'committee' | 'muezzin' | 'other'
+  note: string
+  reviewNote: string
+  contactName: string
+  contactMobile: string
+  mosque: { id: string; name: string; address: string; city: string; phone: string }
+  user: { id: string; name: string; mobile: string; role: string }
   createdAt: string
+  reviewedAt: string | null
 }
 
 type DetailFields = { name?: string; address?: string; phone?: string; lat?: number | null; lng?: number | null }
@@ -228,13 +228,10 @@ export const desk = {
     ),
   resolveCorrection: (id: string, status: 'fixed' | 'dismissed') =>
     request(`/api/manager/corrections/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
-  invites: () => request<{ invites: InviteRow[] }>('/api/admin/invites'),
-  createInvite: (mosqueId: string, body: { name: string; mobile: string }) =>
-    request<{ code: string; invite: InviteRow }>(`/api/manager/mosques/${mosqueId}/invites`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  revokeInvite: (inviteId: string) => request(`/api/manager/invites/${inviteId}`, { method: 'DELETE' }),
+  adminRequests: (status: string) =>
+    request<{ requests: AdminRequestRow[] }>(`/api/admin/admin-requests?status=${encodeURIComponent(status)}`),
+  reviewAdminRequest: (id: string, decision: 'approve' | 'reject', reviewNote: string) =>
+    request(`/api/admin/admin-requests/${id}/${decision}`, { method: 'POST', body: JSON.stringify({ reviewNote }) }),
   removeAdmin: (mosqueId: string, userId: string) =>
     request(`/api/admin/mosques/${mosqueId}/assign/${userId}`, { method: 'DELETE' }),
   detailChanges: (status: string) =>

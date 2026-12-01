@@ -93,7 +93,10 @@ export default function EditTimingsScreen() {
         jumaTimings: toJumaTimingsPayload(jumaSessions),
       })
       setOk(t('admin.saved'))
-      setTimeout(() => router.back(), 600)
+      setTimeout(() => {
+        if (router.canGoBack()) router.back()
+        else router.replace(`/admin/mosque/${mosque.id}`)
+      }, 600)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('admin.timesFail'))
     } finally {

@@ -1,13 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { desk, type AccountRow, type InviteRow } from '../api'
+import { desk, type AccountRow } from '../api'
 import type { Mosque } from '../../types'
-
-const INVITE_STATUS: Record<InviteRow['status'], string> = {
-  pending: 'Waiting',
-  used: 'Used',
-  expired: 'Expired',
-  revoked: 'Cancelled',
-}
 
 function roleLabel(role: string) {
   if (role === 'admin') return 'Owner'
@@ -38,47 +31,12 @@ export function PeopleDesk() {
   const [mosqueIds, setMosqueIds] = useState<string[]>([])
   const [resetFor, setResetFor] = useState<string | null>(null)
   const [nextPassword, setNextPassword] = useState('')
-  const [invites, setInvites] = useState<InviteRow[]>([])
-  const [showInvite, setShowInvite] = useState(false)
-  const [inviteMosque, setInviteMosque] = useState('')
-  const [mosqueFilter, setMosqueFilter] = useState('')
-  const [inviteName, setInviteName] = useState('')
-  const [inviteMobile, setInviteMobile] = useState('')
-  const [issued, setIssued] = useState<{ code: string; invite: InviteRow } | null>(null)
 
   const load = async () => {
-    const [people, list, codes] = await Promise.all([desk.users(), desk.mosques(), desk.invites()])
+    const [people, list] = await Promise.all([desk.users(), desk.mosques()])
     setRows(people)
     setMosques(list)
-    setInvites(codes.invites)
   }
-
-  const mosqueChoices = useMemo(() => {
-    const q = mosqueFilter.trim().toLowerCase()
-    const list = q ? mosques.filter((m) => `${m.name} ${m.address ?? ''}`.toLowerCase().includes(q)) : mosques
-    return list.slice(0, 200)
-  }, [mosqueFilter, mosques])
-
-  const createInvite = async () => {
-    setSaving(true)
-    setError('')
-    setNotice('')
-    try {
-      const result = await desk.createInvite(inviteMosque, { name: inviteName, mobile: inviteMobile })
-      setIssued(result)
-      setInviteName('')
-      setInviteMobile('')
-      await load()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create the code')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const shareText = (result: { code: string; invite: InviteRow }) =>
-    `Assalamu alaikum ${result.invite.name}. Your PrayNow admin code for ${result.invite.mosqueName} is ${result.code}. ` +
-    `Open PrayNow, sign in with ${result.invite.mobile}, then go to More > I manage a mosque. The code works for 48 hours.`
 
   useEffect(() => {
     let live = true
@@ -130,79 +88,12 @@ export function PeopleDesk() {
           <p className="eyebrow">People</p>
           <h2>Accounts and sign-in</h2>
         </div>
-        <div className="head-actions">
-          <button type="button" className="solid" onClick={() => setShowInvite((open) => !open)}>
-            {showInvite ? 'Close' : 'Invite an admin'}
-          </button>
-          <button type="button" className="ghost dark" onClick={() => setShowForm((open) => !open)}>
-            {showForm ? 'Close' : 'New account'}
-          </button>
-        </div>
+        <button type="button" className="solid" onClick={() => setShowForm((open) => !open)}>
+          {showForm ? 'Close' : 'New account'}
+        </button>
       </header>
       {error ? <p className="error">{error}</p> : null}
       {notice ? <p className="ok">{notice}</p> : null}
-
-      {showInvite ? (
-        <form
-          className="panel form-grid"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void createInvite()
-          }}
-        >
-          <p className="muted span-all">
-            Verify the person first, for example by calling the mosque's listed number. The code works once, only for
-            their mobile number, for 48 hours. They enter it in the app under More &gt; I manage a mosque.
-          </p>
-          <label>
-            Find mosque
-            <input value={mosqueFilter} onChange={(e) => setMosqueFilter(e.target.value)} placeholder="Name or address" />
-          </label>
-          <label>
-            Mosque
-            <select value={inviteMosque} onChange={(e) => setInviteMosque(e.target.value)} required>
-              <option value="">Choose…</option>
-              {mosqueChoices.map((mosque) => (
-                <option key={mosque.id} value={mosque.id}>
-                  {mosque.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Their name
-            <input value={inviteName} onChange={(e) => setInviteName(e.target.value)} required />
-          </label>
-          <label>
-            Their mobile
-            <input
-              value={inviteMobile}
-              onChange={(e) => setInviteMobile(e.target.value.replace(/\D/g, '').slice(0, 15))}
-              required
-              minLength={10}
-              inputMode="numeric"
-            />
-          </label>
-          <button type="submit" className="solid" disabled={saving}>
-            {saving ? 'Creating…' : 'Create code'}
-          </button>
-          {issued ? (
-            <div className="invite-code span-all">
-              <div className="muted">Code for {issued.invite.name} · {issued.invite.mosqueName}</div>
-              <strong>{issued.code}</strong>
-              <div className="muted">Shown only now. Send it to them directly.</div>
-              <a
-                className="solid slim"
-                href={`https://wa.me/?text=${encodeURIComponent(shareText(issued))}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Share on WhatsApp
-              </a>
-            </div>
-          ) : null}
-        </form>
-      ) : null}
 
       {showForm ? (
         <form
@@ -389,59 +280,6 @@ export function PeopleDesk() {
                   >
                     {row.is_active ? 'Can sign in' : 'Turned off'}
                   </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <h3 className="sub-head">Admin codes</h3>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>For</th>
-              <th>Mosque</th>
-              <th>Status</th>
-              <th>Created</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {invites.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="muted">
-                  No codes yet.
-                </td>
-              </tr>
-            ) : null}
-            {invites.map((invite) => (
-              <tr key={invite.id}>
-                <td>
-                  <strong>{invite.name}</strong>
-                  <div className="muted">{invite.mobile}</div>
-                </td>
-                <td>{invite.mosqueName}</td>
-                <td>{INVITE_STATUS[invite.status]}</td>
-                <td>{when(invite.createdAt)}</td>
-                <td>
-                  {invite.status === 'pending' ? (
-                    <button
-                      type="button"
-                      className="linkish"
-                      onClick={() => {
-                        setError('')
-                        void desk
-                          .revokeInvite(invite.id)
-                          .then(() => load())
-                          .then(() => setNotice(`Code for ${invite.name} cancelled.`))
-                          .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not cancel'))
-                      }}
-                    >
-                      Cancel code
-                    </button>
-                  ) : null}
                 </td>
               </tr>
             ))}

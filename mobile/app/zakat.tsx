@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Ionicons } from '@expo/vector-icons'
-import { useRouter } from 'expo-router'
+import { useGoBack } from '@/src/hooks/useGoBack'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -56,7 +56,7 @@ export default function ZakatScreen() {
   const styles = useStyles()
   const { t, digits } = useLanguage()
   const { mode } = useTheme()
-  const router = useRouter()
+  const goBack = useGoBack()
   const insets = useSafeAreaInsets()
   const dark = mode === 'dark'
   const ink = dark ? '#EAF3F0' : '#0F1F2E'
@@ -113,7 +113,7 @@ export default function ZakatScreen() {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 28 }}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('common.back')} style={styles.back}>
+        <Pressable onPress={goBack} hitSlop={10} accessibilityLabel={t('common.back')} style={styles.back}>
           <Ionicons name="chevron-back" size={22} color={ink} />
         </Pressable>
         <Text style={styles.headerTitle}>{t('zakat.title')}</Text>

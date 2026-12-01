@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react'
-import { desk, type CorrectionRow, type DetailChangeRow, type MosqueRequestRow } from '../api'
+import { desk, type AdminRequestRow, type CorrectionRow, type DetailChangeRow, type MosqueRequestRow } from '../api'
 import { DetailChangeCard } from './DetailChanges'
 
-type Queue = 'requests' | 'reports' | 'details'
+type Queue = 'requests' | 'reports' | 'details' | 'admins'
+
+const ROLE_AT_MOSQUE: Record<AdminRequestRow['roleAtMosque'], string> = {
+  imam: 'Imam',
+  committee: 'Committee member',
+  muezzin: 'Muezzin',
+  other: 'Other',
+}
 
 function timingLine(item: MosqueRequestRow) {
   const parts: string[] = []
@@ -28,6 +35,8 @@ export function QueuesDesk() {
   const [reports, setReports] = useState<CorrectionRow[]>([])
   const [detailStatus, setDetailStatus] = useState('pending')
   const [details, setDetails] = useState<DetailChangeRow[]>([])
+  const [adminStatus, setAdminStatus] = useState('pending')
+  const [admins, setAdmins] = useState<AdminRequestRow[]>([])
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -38,6 +47,9 @@ export function QueuesDesk() {
     if (which === 'requests') {
       const data = await desk.requests(reqStatus)
       setRequests(data.requests)
+    } else if (which === 'admins') {
+      const data = await desk.adminRequests(adminStatus)
+      setAdmins(data.requests)
     } else if (which === 'details') {
       const data = await desk.detailChanges(detailStatus)
       setDetails(data.changes)
@@ -60,7 +72,7 @@ export function QueuesDesk() {
     return () => {
       live = false
     }
-  }, [queue, requestStatus, reportStatus, detailStatus])
+  }, [queue, requestStatus, reportStatus, detailStatus, adminStatus])
 
   const act = async (id: string, run: () => Promise<unknown>, done: string) => {
     setActing(id)
@@ -94,6 +106,9 @@ export function QueuesDesk() {
         </button>
         <button type="button" className={queue === 'details' ? 'on' : ''} onClick={() => setQueue('details')}>
           Mosque details
+        </button>
+        <button type="button" className={queue === 'admins' ? 'on' : ''} onClick={() => setQueue('admins')}>
+          Admin requests
         </button>
       </div>
       {error ? <p className="error">{error}</p> : null}
@@ -147,6 +162,77 @@ export function QueuesDesk() {
                       className="ghost dark slim"
                       disabled={acting === item.id}
                       onClick={() => void act(item.id, () => desk.rejectRequest(item.id, notes[item.id] || ''), 'Request rejected.')}
+                    >
+                      Reject
+                    </button>
+                  </div>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </>
+      ) : queue === 'admins' ? (
+        <>
+          <p className="muted">
+            People who said "I manage a mosque" in the app. Call the mosque's listed number to confirm before approving.
+            Approving makes them an admin of that mosque straight away.
+          </p>
+          <div className="seg slim">
+            {['pending', 'approved', 'rejected'].map((status) => (
+              <button key={status} type="button" className={adminStatus === status ? 'on' : ''} onClick={() => setAdminStatus(status)}>
+                {status}
+              </button>
+            ))}
+          </div>
+          <div className="stack">
+            {admins.length === 0 && !loading ? <p className="muted">Nothing in this queue.</p> : null}
+            {admins.map((item) => (
+              <article key={item.id} className="panel">
+                <div className="row-head">
+                  <h3>{item.contactName || item.user.name || 'Someone'}</h3>
+                  <span className="pill">{item.status}</span>
+                </div>
+                <p>
+                  <a href={`tel:${item.contactMobile}`}>{item.contactMobile || 'No mobile'}</a> ·{' '}
+                  {ROLE_AT_MOSQUE[item.roleAtMosque] ?? 'Other'} at <strong>{item.mosque.name}</strong>
+                </p>
+                {item.user.mobile && item.user.mobile !== item.contactMobile ? (
+                  <p className="muted">Signed in with {item.user.mobile}</p>
+                ) : null}
+                <p className="muted">{[item.mosque.address, item.mosque.city].filter(Boolean).join(' · ')}</p>
+                <p>
+                  {item.mosque.phone ? (
+                    <>
+                      Mosque's listed phone: <a href={`tel:${item.mosque.phone}`}>{item.mosque.phone}</a>
+                    </>
+                  ) : (
+                    <span className="muted">This mosque has no listed phone. Verify another way.</span>
+                  )}
+                </p>
+                {item.note ? <p>“{item.note}”</p> : null}
+                {item.reviewNote ? <p className="muted">Note: {item.reviewNote}</p> : null}
+                {item.status === 'pending' ? (
+                  <div className="actions">
+                    <input
+                      value={notes[item.id] || ''}
+                      onChange={(e) => setNotes((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                      placeholder="Reason (sent to them if you reject)"
+                    />
+                    <button
+                      type="button"
+                      className="solid slim"
+                      disabled={acting === item.id}
+                      onClick={() =>
+                        void act(item.id, () => desk.reviewAdminRequest(item.id, 'approve', notes[item.id] || ''), `${item.contactName || item.user.name} is now an admin of ${item.mosque.name}.`)
+                      }
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost dark slim"
+                      disabled={acting === item.id}
+                      onClick={() => void act(item.id, () => desk.reviewAdminRequest(item.id, 'reject', notes[item.id] || ''), 'Request rejected.')}
                     >
                       Reject
                     </button>

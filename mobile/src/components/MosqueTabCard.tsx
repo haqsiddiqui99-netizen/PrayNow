@@ -170,6 +170,54 @@ const WaveBar = memo(function WaveBar({
   return <Animated.View style={[btn.bar, color ? { backgroundColor: color } : null, style]} />
 })
 
+const LATE_LIMIT_S = 60 * 60
+
+/** Seconds until `clock` ("8:00 PM"), taking whichever of yesterday, today or tomorrow is within 12 hours. */
+function secondsUntil(clock: string, now: Date): number | null {
+  const match = clock.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
+  if (!match) return null
+  let hours = Number(match[1])
+  const period = match[3]?.toUpperCase()
+  if (period === 'PM' && hours !== 12) hours += 12
+  if (period === 'AM' && hours === 12) hours = 0
+  const target = new Date(now)
+  target.setHours(hours, Number(match[2]), 0, 0)
+  let diff = Math.round((target.getTime() - now.getTime()) / 1000)
+  if (diff < -12 * 3600) diff += 24 * 3600
+  else if (diff > 12 * 3600) diff -= 24 * 3600
+  return diff
+}
+
+function clockText(totalSeconds: number) {
+  const s = Math.abs(totalSeconds)
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = String(s % 60).padStart(2, '0')
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
+}
+
+/** Time left to the set azan time, then how late it is, for up to an hour. Starting early or late stays allowed. */
+function AzanCountdown({ azanTime }: { azanTime: string }) {
+  const { t, digits } = useLanguage()
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  const left = secondsUntil(azanTime, now)
+  if (left === null || left < -LATE_LIMIT_S) return null
+  const late = left < 0
+  return (
+    <View style={btn.countdown} accessibilityLabel={late ? t('live.azanLateA11y', { time: clockText(left) }) : t('live.azanInA11y', { time: clockText(left) })}>
+      <Text style={btn.countdownLabel}>{late ? t('live.azanLate') : left === 0 ? t('live.azanNow') : t('live.azanIn')}</Text>
+      <Text style={[btn.countdownTime, late && btn.countdownLate]}>
+        {late ? '+' : ''}
+        {digits(clockText(left))}
+      </Text>
+    </View>
+  )
+}
+
 export const TabLiveButton = memo(function TabLiveButton({
   isLive,
   isPlaying,
@@ -182,6 +230,7 @@ export const TabLiveButton = memo(function TabLiveButton({
   title: titleOverride,
   icon,
   actionLabel,
+  countdown = false,
 }: {
   isLive: boolean
   isPlaying: boolean
@@ -197,6 +246,8 @@ export const TabLiveButton = memo(function TabLiveButton({
   title?: string
   icon?: 'play' | 'pause' | 'mic' | 'stop'
   actionLabel?: string
+  /** Shows a countdown to `azanTime` in place of the wave while not live. */
+  countdown?: boolean
 }) {
   const { t, digits } = useLanguage()
   const { mode } = useTheme()
@@ -389,17 +440,21 @@ export const TabLiveButton = memo(function TabLiveButton({
               </View>
             )}
           </View>
-          <View style={btn.wave} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            {WAVE_HEIGHTS.map((h, i) => (
-              <WaveBar
-                key={i}
-                base={idle && !replaying ? 6 : h}
-                index={i}
-                active={(playing || replaying) && !reduce && !idle}
-                color={idle || replaying ? (dark ? '#4E5C59' : '#D2CBBF') : undefined}
-              />
-            ))}
-          </View>
+          {countdown && !playing && azanTime ? (
+            <AzanCountdown azanTime={azanTime} />
+          ) : (
+            <View style={btn.wave} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              {WAVE_HEIGHTS.map((h, i) => (
+                <WaveBar
+                  key={i}
+                  base={idle && !replaying ? 6 : h}
+                  index={i}
+                  active={(playing || replaying) && !reduce && !idle}
+                  color={idle || replaying ? (dark ? '#4E5C59' : '#D2CBBF') : undefined}
+                />
+              ))}
+            </View>
+          )}
         </View>
       </View>
     </Pressable>
@@ -487,6 +542,18 @@ const btn = StyleSheet.create({
   chipCount: { fontFamily: F.heavy, color: '#FFFFFF', fontSize: 13.5 },
   chipLabel: { fontFamily: F.semi, color: '#FFFFFF', fontSize: 12.5 },
   wave: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 26 },
+  countdown: {
+    alignItems: 'center',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: 'rgba(9,20,44,0.72)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.25)',
+  },
+  countdownLabel: { fontFamily: F.semi, fontSize: 10.5, letterSpacing: 0.4, color: 'rgba(255,255,255,0.75)' },
+  countdownTime: { fontFamily: F.heavy, fontSize: 16, color: '#FFFFFF', fontVariant: ['tabular-nums'] },
+  countdownLate: { color: '#FFD79A' },
   bar: { width: 3.5, borderRadius: 2, backgroundColor: '#FF9A3D' },
 })
 

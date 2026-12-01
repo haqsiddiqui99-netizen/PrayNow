@@ -693,64 +693,63 @@ export async function createMosqueEvent(
   return (await res.json()) as { event: MosqueEvent; notified: number }
 }
 
-// --- Admin invite codes ---
+// --- "I manage a mosque" requests ---
 
-export type MosqueInvite = {
+export type RoleAtMosque = 'imam' | 'committee' | 'muezzin' | 'other'
+
+export type AdminRequest = {
   id: string
-  mosqueId: string
-  mosqueName: string
-  name: string
-  mobile: string
-  status: 'pending' | 'used' | 'expired' | 'revoked'
-  createdBy: string
-  usedBy: string
-  expiresAt: string
-  usedAt: string | null
+  status: 'pending' | 'approved' | 'rejected'
+  roleAtMosque: RoleAtMosque
+  note: string
+  reviewNote: string
+  contactName: string
+  contactMobile: string
+  mosque: { id: string; name: string; address: string; city: string; phone: string }
+  user: { id: string; name: string; mobile: string; role: string }
   createdAt: string
+  reviewedAt: string | null
 }
 
-/** The plain code comes back only here, once. */
-export async function createMosqueInvite(
-  mosqueId: string,
-  body: { name: string; mobile: string },
-): Promise<{ code: string; invite: MosqueInvite }> {
-  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/invites`, {
+/** `token` and `user` come back only once the owner's approval changed the caller's role. */
+export async function fetchMyAdminRequest(): Promise<{ request: AdminRequest | null; token?: string; user?: AppUser }> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/admin-request`, { headers: await authHeaders(false) })
+  if (!res.ok) await parseError(res, 'Could not load your request')
+  return (await res.json()) as { request: AdminRequest | null; token?: string; user?: AppUser }
+}
+
+export async function sendAdminRequest(body: {
+  mosqueId: string
+  roleAtMosque: RoleAtMosque
+  note: string
+  contactName: string
+  contactMobile: string
+}): Promise<AdminRequest> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/admin-request`, {
     method: 'POST',
     headers: await authHeaders(),
     body: JSON.stringify(body),
   })
-  if (!res.ok) await parseError(res, 'Could not create the code')
-  return (await res.json()) as { code: string; invite: MosqueInvite }
+  if (!res.ok) await parseError(res, 'Could not send the request')
+  return ((await res.json()) as { request: AdminRequest }).request
 }
 
-/** One mosque's codes, or every code when `mosqueId` is omitted (app owner only). */
-export async function fetchMosqueInvites(mosqueId?: string): Promise<MosqueInvite[]> {
-  const path = mosqueId ? `/api/manager/mosques/${mosqueId}/invites` : '/api/admin/invites'
-  const res = await fetchWithTimeout(`${getApiBaseUrl()}${path}`, { headers: await authHeaders(false) })
-  if (!res.ok) await parseError(res, 'Could not load codes')
-  const data = (await res.json()) as { invites?: MosqueInvite[] }
-  return Array.isArray(data.invites) ? data.invites : []
-}
-
-export async function revokeMosqueInvite(inviteId: string): Promise<MosqueInvite> {
-  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/invites/${inviteId}`, {
-    method: 'DELETE',
+export async function fetchAdminRequests(status: AdminRequest['status'] | 'all' = 'pending'): Promise<AdminRequest[]> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/admin-requests?status=${status}`, {
     headers: await authHeaders(false),
   })
-  if (!res.ok) await parseError(res, 'Could not cancel the code')
-  return ((await res.json()) as { invite: MosqueInvite }).invite
+  if (!res.ok) await parseError(res, 'Could not load requests')
+  return ((await res.json()) as { requests?: AdminRequest[] }).requests ?? []
 }
 
-export async function redeemMosqueInvite(
-  code: string,
-): Promise<{ token: string; user: AppUser; mosque: { id: string; name: string } | null }> {
-  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/redeem-invite`, {
+export async function reviewAdminRequest(id: string, decision: 'approve' | 'reject', reviewNote = ''): Promise<AdminRequest> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/admin-requests/${id}/${decision}`, {
     method: 'POST',
     headers: await authHeaders(),
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ reviewNote }),
   })
-  if (!res.ok) await parseError(res, 'Could not use the code')
-  return (await res.json()) as { token: string; user: AppUser; mosque: { id: string; name: string } | null }
+  if (!res.ok) await parseError(res, 'Could not save the decision')
+  return ((await res.json()) as { request: AdminRequest }).request
 }
 
 export async function removeMosqueAdmin(mosqueId: string, userId: string): Promise<void> {

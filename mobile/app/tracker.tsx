@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
-import { useFocusEffect, useRouter } from 'expo-router'
+import { useFocusEffect } from 'expo-router'
+import { useGoBack } from '@/src/hooks/useGoBack'
 import { useCallback, useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -36,7 +37,7 @@ export default function TrackerScreen() {
   const { t, prayerName, language, digits } = useLanguage()
   const locale = language === 'hi' ? 'hi-IN' : language === 'ur' ? 'ur-PK' : language === 'ar' ? 'ar' : 'en-US'
   const { mode } = useTheme()
-  const router = useRouter()
+  const goBack = useGoBack()
   const insets = useSafeAreaInsets()
   const { config } = useCityPrayer()
   const dark = mode === 'dark'
@@ -92,7 +93,7 @@ export default function TrackerScreen() {
       style={styles.page}
       contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 28 }}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('common.back')} style={styles.back}>
+        <Pressable onPress={goBack} hitSlop={10} accessibilityLabel={t('common.back')} style={styles.back}>
           <Ionicons name="chevron-back" size={22} color={ink} />
         </Pressable>
         <Text style={styles.headerTitle}>{t('track.title')}</Text>

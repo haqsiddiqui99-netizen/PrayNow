@@ -314,22 +314,25 @@ CREATE TABLE IF NOT EXISTS mosque_corrections (
 
 CREATE INDEX IF NOT EXISTS idx_mosque_corrections_mosque ON mosque_corrections(mosque_id, status, created_at DESC);
 
--- One-time codes that make a verified person an admin of one mosque. Only a hash of the code is kept.
-CREATE TABLE IF NOT EXISTS mosque_invites (
+-- "I manage a mosque" requests. The owner verifies the person (e.g. calls the mosque's listed number) before approving.
+CREATE TABLE IF NOT EXISTS mosque_admin_requests (
   id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   mosque_id     UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
-  code_hash     CHAR(64) NOT NULL UNIQUE,
-  for_mobile    VARCHAR(32) NOT NULL,
-  invitee_name  VARCHAR(120) NOT NULL DEFAULT '',
-  created_by    UUID REFERENCES users(id) ON DELETE SET NULL,
-  expires_at    TIMESTAMPTZ NOT NULL,
-  used_by       UUID REFERENCES users(id) ON DELETE SET NULL,
-  used_at       TIMESTAMPTZ,
-  revoked_at    TIMESTAMPTZ,
+  role_at_mosque VARCHAR(32) NOT NULL DEFAULT 'other',
+  note          TEXT NOT NULL DEFAULT '',
+  status        VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  review_note   TEXT NOT NULL DEFAULT '',
+  reviewed_by   UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at   TIMESTAMPTZ,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_mosque_invites_mosque ON mosque_invites(mosque_id, created_at DESC);
+ALTER TABLE mosque_admin_requests ADD COLUMN IF NOT EXISTS contact_name VARCHAR(120) NOT NULL DEFAULT '';
+ALTER TABLE mosque_admin_requests ADD COLUMN IF NOT EXISTS contact_mobile VARCHAR(32) NOT NULL DEFAULT '';
+
+CREATE INDEX IF NOT EXISTS idx_mosque_admin_requests_status ON mosque_admin_requests(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mosque_admin_requests_user ON mosque_admin_requests(user_id, created_at DESC);
 
 -- Name, address, phone or location edits by a mosque admin wait here until the app owner approves them.
 CREATE TABLE IF NOT EXISTS mosque_detail_changes (

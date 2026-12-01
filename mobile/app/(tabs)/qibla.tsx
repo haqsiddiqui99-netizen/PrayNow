@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { useRouter } from 'expo-router'
+import { useGoBack } from '@/src/hooks/useGoBack'
 import { useBottomTabBarHeight } from 'expo-router/js-tabs'
 import { useEffect } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -78,7 +78,7 @@ export default function QiblaScreen() {
   const ui = useStyles()
   const { t, formatDistance, digits } = useLanguage()
   const { colors } = useTheme()
-  const router = useRouter()
+  const goBack = useGoBack()
   const insets = useSafeAreaInsets()
   const tabBarHeight = useBottomTabBarHeight()
   const { location, loading: locLoading, refresh } = useLocation()
@@ -117,7 +117,7 @@ export default function QiblaScreen() {
       contentContainerStyle={[ui.content, { paddingTop: insets.top + 8, paddingBottom: tabBarHeight + 28 }]}
       showsVerticalScrollIndicator={false}>
       <View style={ui.header}>
-        <Pressable onPress={() => router.back()} style={ui.back} accessibilityRole="button" accessibilityLabel={t('common.back')}>
+        <Pressable onPress={goBack} style={ui.back} accessibilityRole="button" accessibilityLabel={t('common.back')}>
           <Ionicons name="chevron-back" size={20} color={colors.textPrimary} />
         </Pressable>
         <View style={ui.headerText}>
