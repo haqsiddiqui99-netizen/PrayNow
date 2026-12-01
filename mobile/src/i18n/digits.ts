@@ -1,9 +1,9 @@
 import type { LanguageCode } from '@/src/i18n/translations'
 
-/** Hindi uses Devanagari; Urdu uses Persian digits; Arabic uses Arabic-Indic. */
+/** Hindi keeps 0–9; Urdu uses Persian digits; Arabic uses Arabic-Indic. */
 const DIGITS: Record<LanguageCode, string> = {
   en: '0123456789',
-  hi: '०१२३४५६७८९',
+  hi: '0123456789',
   ur: '۰۱۲۳۴۵۶۷۸۹',
   ar: '٠١٢٣٤٥٦٧٨٩',
 }
