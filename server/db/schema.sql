@@ -334,6 +334,25 @@ ALTER TABLE mosque_admin_requests ADD COLUMN IF NOT EXISTS contact_mobile VARCHA
 CREATE INDEX IF NOT EXISTS idx_mosque_admin_requests_status ON mosque_admin_requests(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_mosque_admin_requests_user ON mosque_admin_requests(user_id, created_at DESC);
 
+-- A mosque admin asks to step down from a mosque, or to move the account to a new mobile number.
+CREATE TABLE IF NOT EXISTS mosque_admin_changes (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind          VARCHAR(16) NOT NULL CHECK (kind IN ('step_down', 'change_mobile')),
+  mosque_id     UUID REFERENCES mosques(id) ON DELETE CASCADE,
+  old_mobile    VARCHAR(32) NOT NULL DEFAULT '',
+  new_mobile    VARCHAR(32) NOT NULL DEFAULT '',
+  note          TEXT NOT NULL DEFAULT '',
+  status        VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  review_note   TEXT NOT NULL DEFAULT '',
+  reviewed_by   UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at   TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_mosque_admin_changes_status ON mosque_admin_changes(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mosque_admin_changes_user ON mosque_admin_changes(user_id, created_at DESC);
+
 -- Name, address, phone or location edits by a mosque admin wait here until the app owner approves them.
 CREATE TABLE IF NOT EXISTS mosque_detail_changes (
   id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),

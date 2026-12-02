@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { fetchMyAdminRequest, login as apiLogin, onSessionExpired, register as apiRegister } from '@/src/services/api'
+import { fetchMyAdminChanges, fetchMyAdminRequest, login as apiLogin, onSessionExpired, register as apiRegister } from '@/src/services/api'
 import {
   clearAuthSession,
   getGuestSession,
@@ -85,6 +85,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => undefined)
   }, [everydayUserId, adoptSession])
+
+  // A mosque admin may have been removed, stepped down, or moved to a new login number while away.
+  const managerUserId = user?.role === 'mosque_manager' ? user.id : null
+  useEffect(() => {
+    if (!managerUserId) return
+    void fetchMyAdminChanges()
+      .then((result) => {
+        if (result.signOut) return logout()
+        if (result.token && result.user) return adoptSession(result.token, result.user)
+      })
+      .catch(() => undefined)
+  }, [managerUserId, adoptSession, logout])
 
   // An expired or rejected token signs the user out so they can log in again.
   useEffect(() => onSessionExpired(() => void logout()), [logout])

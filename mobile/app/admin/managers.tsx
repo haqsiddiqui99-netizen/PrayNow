@@ -13,11 +13,14 @@ import { radius } from '@/src/constants/theme'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import {
   createMosqueManager,
+  fetchAdminChanges,
   fetchAdminUsers,
   fetchAdminRequests,
   fetchManagerMosques,
   removeMosqueAdmin,
+  reviewAdminChange,
   reviewAdminRequest,
+  type AdminChange,
   type AdminRequest,
   type AdminUserRow,
 } from '@/src/services/api'
@@ -57,12 +60,22 @@ export default function ManagersScreen() {
   const [reasons, setReasons] = useState<Record<string, string>>({})
   const [deciding, setDeciding] = useState('')
 
+  const [changes, setChanges] = useState<AdminChange[]>([])
+  const [removing, setRemoving] = useState<{ userId: string; mosqueId: string } | null>(null)
+  const [removeReason, setRemoveReason] = useState('')
+
   const load = useCallback(async () => {
     try {
-      const [u, m, r] = await Promise.all([fetchAdminUsers(), fetchManagerMosques(), fetchAdminRequests('pending')])
+      const [u, m, r, c] = await Promise.all([
+        fetchAdminUsers(),
+        fetchManagerMosques(),
+        fetchAdminRequests('pending'),
+        fetchAdminChanges('pending'),
+      ])
       setUsers(u.filter((x) => x.role === 'mosque_manager'))
       setMosques(m)
       setRequests(r)
+      setChanges(c)
       setError('')
     } catch (e) {
       setError(e instanceof Error ? e.message : t('owner.loadFail'))
@@ -140,11 +153,28 @@ export default function ManagersScreen() {
     }
   }
 
+  const decideChange = async (change: AdminChange, decision: 'approve' | 'reject') => {
+    setDeciding(change.id)
+    setError('')
+    setMessage('')
+    try {
+      await reviewAdminChange(change.id, decision, reasons[change.id] ?? '')
+      setMessage(t(decision === 'approve' ? 'role.approvedOk' : 'role.rejectedOk', { name: change.user.name }))
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('owner.saveFail'))
+    } finally {
+      setDeciding('')
+    }
+  }
+
   const unassign = async (person: AdminUserRow, assignment: AdminUserRow['assignments'][number]) => {
     setError('')
     setMessage('')
     try {
-      await removeMosqueAdmin(assignment.mosque_id, person.id)
+      await removeMosqueAdmin(assignment.mosque_id, person.id, removeReason.trim())
+      setRemoving(null)
+      setRemoveReason('')
       setMessage(t('owner.removed', { name: person.full_name, mosque: placeName(assignment.mosque_name) }))
       await load()
     } catch (e) {
@@ -202,6 +232,54 @@ export default function ManagersScreen() {
         </View>
       ))}
 
+      <Text style={styles.heading}>{t('role.changesTitle')}</Text>
+      {changes.length === 0 && !loading ? <Text style={styles.meta}>{t('role.changesNone')}</Text> : null}
+      {changes.map((c) => (
+        <View key={c.id} style={styles.card}>
+          <Text style={styles.name}>{c.user.name || '—'}</Text>
+          <Text style={styles.meta}>
+            {c.kind === 'step_down'
+              ? t('role.kindStep', { mosque: placeName(c.mosque?.name ?? '') })
+              : t('role.kindMobile', { old: c.oldMobile || '—', new: c.newMobile })}
+          </Text>
+          {c.kind === 'change_mobile' ? (
+            <>
+              <Pressable onPress={() => void Linking.openURL(`tel:${c.oldMobile}`)} accessibilityRole="link">
+                <Text style={styles.call}>{t('role.callOld', { mobile: c.oldMobile || '—' })}</Text>
+              </Pressable>
+              <Pressable onPress={() => void Linking.openURL(`tel:${c.newMobile}`)} accessibilityRole="link">
+                <Text style={styles.call}>{t('role.callNew', { mobile: c.newMobile })}</Text>
+              </Pressable>
+            </>
+          ) : (
+            <Pressable onPress={() => void Linking.openURL(`tel:${c.user.mobile}`)} accessibilityRole="link">
+              <Text style={styles.call}>{t('manage.callPerson', { mobile: c.user.mobile || '—' })}</Text>
+            </Pressable>
+          )}
+          {c.note ? <Text style={styles.note}>“{c.note}”</Text> : null}
+          <TextInput
+            style={[styles.input, styles.reason]}
+            value={reasons[c.id] ?? ''}
+            onChangeText={(value) => setReasons((prev) => ({ ...prev, [c.id]: value }))}
+            placeholder={t('manage.reasonPh')}
+          />
+          <View style={styles.decide}>
+            <Pressable
+              style={[styles.reject, deciding === c.id && styles.dim]}
+              disabled={deciding === c.id}
+              onPress={() => void decideChange(c, 'reject')}>
+              <Text style={styles.rejectText}>{t('manage.reject')}</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.approve, deciding === c.id && styles.dim]}
+              disabled={deciding === c.id}
+              onPress={() => void decideChange(c, 'approve')}>
+              <Text style={styles.saveText}>{t('manage.approve')}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ))}
+
       <Pressable style={styles.add} onPress={() => setShowForm((v) => !v)}>
         <Text style={styles.addText}>{showForm ? t('admin.cancel') : t('owner.addAdmin')}</Text>
       </Pressable>
@@ -246,16 +324,47 @@ export default function ManagersScreen() {
           <Text style={styles.name}>{u.full_name}</Text>
           <Text style={styles.meta}>{t('owner.mobileIs', { mobile: u.mobile || '—' })}</Text>
           {u.assignments?.length ? (
-            u.assignments.map((a) => (
-              <View key={a.mosque_id} style={styles.assignRow}>
-                <Text style={[styles.meta, styles.assignName]} numberOfLines={1}>
-                  {placeName(a.mosque_name)}
-                </Text>
-                <Pressable hitSlop={8} onPress={() => void unassign(u, a)} accessibilityRole="button">
-                  <Text style={styles.remove}>{t('owner.remove')}</Text>
-                </Pressable>
-              </View>
-            ))
+            u.assignments.map((a) => {
+              const confirming = removing?.userId === u.id && removing.mosqueId === a.mosque_id
+              return (
+                <View key={a.mosque_id}>
+                  <View style={styles.assignRow}>
+                    <Text style={[styles.meta, styles.assignName]} numberOfLines={1}>
+                      {placeName(a.mosque_name)}
+                    </Text>
+                    {!confirming ? (
+                      <Pressable
+                        hitSlop={8}
+                        onPress={() => {
+                          setRemoving({ userId: u.id, mosqueId: a.mosque_id })
+                          setRemoveReason('')
+                        }}
+                        accessibilityRole="button">
+                        <Text style={styles.remove}>{t('owner.remove')}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                  {confirming ? (
+                    <>
+                      <TextInput
+                        style={[styles.input, styles.reason]}
+                        value={removeReason}
+                        onChangeText={setRemoveReason}
+                        placeholder={t('owner.removeReasonPh')}
+                      />
+                      <View style={styles.decide}>
+                        <Pressable style={styles.reject} onPress={() => setRemoving(null)}>
+                          <Text style={styles.rejectText}>{t('admin.cancel')}</Text>
+                        </Pressable>
+                        <Pressable style={styles.removeBtn} onPress={() => void unassign(u, a)}>
+                          <Text style={styles.saveText}>{t('owner.remove')}</Text>
+                        </Pressable>
+                      </View>
+                    </>
+                  ) : null}
+                </View>
+              )
+            })
           ) : (
             <Text style={styles.meta}>{t('owner.mosquesIs', { list: t('owner.noneAssigned') })}</Text>
           )}
@@ -334,6 +443,7 @@ const useStyles = makeStyles(({ colors }) => ({
   assignRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   assignName: { flex: 1 },
   remove: { color: colors.accent, fontSize: 12, fontWeight: '800', marginTop: 4 },
+  removeBtn: { flex: 1, backgroundColor: colors.accent, borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
   error: {color: colors.accent, fontWeight: '600', marginBottom: 8 },
   ok: {color: colors.success, fontWeight: '700', marginBottom: 8 },
 }))

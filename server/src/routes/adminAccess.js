@@ -4,6 +4,7 @@ import { authMiddleware, requireRole, signToken } from '../middleware/auth.js'
 import { resolveMosqueDbId } from '../services/mosques.js'
 import { createRequest, latestRequestFor, listRequests, reviewRequest } from '../services/adminRequests.js'
 import { applyDetailChange, listDetailChanges } from '../services/mosqueDetailChanges.js'
+import { changesFor, createChange, listChanges, reviewChange, tell, unassignMosque } from '../services/adminChanges.js'
 
 const router = Router()
 const pool = getPool()
@@ -108,20 +109,111 @@ router.delete('/admin/mosques/:id/assign/:userId', authMiddleware, requireRole('
     await withClient(async (client) => {
       const dbId = await resolveMosqueDbId(client, req.params.id)
       if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-      await client.query(`DELETE FROM mosque_assignments WHERE user_id = $1 AND mosque_id = $2`, [req.params.userId, dbId])
-      const { rows } = await client.query(`SELECT 1 FROM mosque_assignments WHERE user_id = $1 LIMIT 1`, [req.params.userId])
-      // Someone left with no mosque goes back to being an everyday user.
-      if (!rows.length) {
-        await client.query(
-          `UPDATE users SET role = 'app_user', updated_at = NOW() WHERE id = $1 AND role = 'mosque_manager'`,
-          [req.params.userId],
-        )
-      }
+      const { rows } = await client.query(
+        `SELECT m.name FROM mosque_assignments a INNER JOIN mosques m ON m.id = a.mosque_id
+         WHERE a.user_id = $1 AND a.mosque_id = $2`,
+        [req.params.userId, dbId],
+      )
+      if (!rows.length) return res.json({ ok: true })
+      await unassignMosque(client, req.params.userId, dbId)
+      const reason = String(req.body?.reason || '').trim().slice(0, 500)
+      await tell(
+        client,
+        [req.params.userId],
+        dbId,
+        `You are no longer an admin of ${rows[0].name}`,
+        reason || 'The PrayNow team removed your admin access. Contact us if this is a mistake.',
+      )
       res.json({ ok: true })
     })
   } catch (err) {
     console.error('unassign failed', err)
     res.status(500).json({ error: 'Could not remove the admin' })
+  }
+})
+
+// --- Mosque admins: step down from a mosque, or move the account to a new mobile number ---
+
+router.get('/me/admin-changes', authMiddleware, async (req, res) => {
+  try {
+    await withClient(async (client) => {
+      const user = await currentUser(client, req.user.sub)
+      if (!user) return res.status(401).json({ error: 'Invalid token' })
+      const changes = await changesFor(client, user.id)
+      // After a number change the old login should not stay signed in on the old phone.
+      const issuedAt = Number(req.user.iat || 0) * 1000
+      const movedSince = changes.some(
+        (c) => c.kind === 'change_mobile' && c.status === 'approved' && c.reviewedAt && Date.parse(c.reviewedAt) > issuedAt,
+      )
+      if (movedSince) return res.json({ changes, signOut: true })
+      const session = user.role !== req.user.role ? { token: signToken(user), user: publicUser(user) } : {}
+      res.json({ changes, ...session })
+    })
+  } catch (err) {
+    console.error('load admin changes failed', err)
+    res.status(500).json({ error: 'Could not load your requests' })
+  }
+})
+
+router.post('/me/admin-changes', authMiddleware, async (req, res) => {
+  try {
+    await withClient(async (client) => {
+      const user = await currentUser(client, req.user.sub)
+      if (!user) return res.status(401).json({ error: 'Invalid token' })
+      if (user.role !== 'mosque_manager') return res.status(403).json({ error: 'Only mosque admins can send this request.' })
+      const kind = String(req.body?.kind || '')
+      const mosqueDbId = kind === 'step_down' ? await resolveMosqueDbId(client, String(req.body?.mosqueId || '')) : null
+      if (kind === 'step_down' && !mosqueDbId) return res.status(404).json({ error: 'Mosque not found' })
+      const result = await createChange(client, { user, kind, mosqueDbId, newMobile: req.body?.newMobile, note: req.body?.note })
+      if (result.error) return res.status(result.status || 400).json({ error: result.error })
+      res.status(201).json(result)
+    })
+  } catch (err) {
+    console.error('create admin change failed', err)
+    res.status(500).json({ error: 'Could not send the request' })
+  }
+})
+
+router.get('/admin/admin-changes', authMiddleware, requireRole('admin'), async (req, res) => {
+  try {
+    const status = ['pending', 'approved', 'rejected', 'all'].includes(req.query.status) ? req.query.status : 'pending'
+    res.json({ changes: await withClient((client) => listChanges(client, status)) })
+  } catch (err) {
+    console.error('list admin changes failed', err)
+    res.status(500).json({ error: 'Could not load requests' })
+  }
+})
+
+router.post('/admin/admin-changes/:changeId/:decision', authMiddleware, requireRole('admin'), async (req, res) => {
+  const { decision } = req.params
+  if (!['approve', 'reject'].includes(decision)) return res.status(404).json({ error: 'Not found' })
+  try {
+    await withClient(async (client) => {
+      const result = await reviewChange(client, req.params.changeId, decision === 'approve', req.user.sub, req.body?.reviewNote)
+      if (result.error) return res.status(result.status || 400).json({ error: result.error })
+      res.json(result)
+    })
+  } catch (err) {
+    console.error('review admin change failed', err)
+    res.status(500).json({ error: 'Could not save the decision' })
+  }
+})
+
+// Anyone signed in can fix the name on their account. The name is in the token, so a new one comes back.
+router.patch('/me/profile', authMiddleware, async (req, res) => {
+  const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ')
+  if (name.length < 2 || name.length > 120) return res.status(400).json({ error: 'Enter a name between 2 and 120 letters.' })
+  try {
+    await withClient(async (client) => {
+      const user = await currentUser(client, req.user.sub)
+      if (!user) return res.status(401).json({ error: 'Invalid token' })
+      await client.query(`UPDATE users SET full_name = $2, updated_at = NOW() WHERE id = $1`, [user.id, name])
+      const updated = { ...user, full_name: name }
+      res.json({ token: signToken(updated), user: publicUser(updated) })
+    })
+  } catch (err) {
+    console.error('profile update failed', err)
+    res.status(500).json({ error: 'Could not save your name' })
   }
 })
 

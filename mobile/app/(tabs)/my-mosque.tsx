@@ -9,6 +9,7 @@ import { useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { AdminRoleCard } from '@/src/components/AdminRoleCard'
 import { GradientFill } from '@/src/components/GradientFill'
 import { MosqueCorrectionsManager } from '@/src/components/MosqueCorrectionsManager'
 import { MosqueEventsManager } from '@/src/components/MosqueEventsManager'
@@ -780,7 +781,9 @@ export default function MyMosqueTab() {
               </Pressable>
             </View>
             {featureNote ? <Text style={styles.ok}>{featureNote}</Text> : null}
-          </Panel>        </>
+          </Panel>
+          {user?.role === 'mosque_manager' ? <AdminRoleCard mosque={mosque} /> : null}
+        </>
       ) : null}
     </ScrollView>
   )

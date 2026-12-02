@@ -6,7 +6,7 @@ import { userInitials } from '@/src/components/UserMenu.utils'
 import { HEADER_CONTROL_HEIGHT } from '@/src/constants/layout'
 import { paperColors, radius } from '@/src/constants/theme'
 import { useAuth } from '@/src/context/AuthContext'
-import { deleteAccount } from '@/src/services/api'
+import { deleteAccount, updateMyName } from '@/src/services/api'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 
@@ -21,19 +21,42 @@ export function UserMenu() {
   const { mode } = useTheme()
   const paper = paperColors(mode)
   const router = useRouter()
-  const { user, isGuest, logout } = useAuth()
+  const { user, isGuest, logout, adoptSession } = useAuth()
   const { t } = useLanguage()
   const [open, setOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [password, setPassword] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [nameDraft, setNameDraft] = useState<string | null>(null)
+  const [nameError, setNameError] = useState('')
 
   const close = () => {
     setOpen(false)
     setDeleting(false)
     setPassword('')
     setDeleteError('')
+    setNameDraft(null)
+    setNameError('')
+  }
+
+  const onSaveName = async () => {
+    const name = (nameDraft ?? '').trim()
+    if (name.length < 2) {
+      setNameError(t('manage.needName'))
+      return
+    }
+    setBusy(true)
+    setNameError('')
+    try {
+      const session = await updateMyName(name)
+      await adoptSession(session.token, session.user)
+      setNameDraft(null)
+    } catch (err) {
+      setNameError(err instanceof Error ? err.message : t('userMenu.nameFailed'))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const onDelete = async () => {
@@ -107,9 +130,54 @@ export function UserMenu() {
                       : t('userMenu.welcomeSub')}
                 </Text>
               </View>
+              {user && nameDraft === null ? (
+                <Pressable
+                  onPress={() => {
+                    setNameDraft(user.name)
+                    setNameError('')
+                  }}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('userMenu.editName')}>
+                  <Ionicons name="pencil" size={16} color={paper.muted} />
+                </Pressable>
+              ) : null}
             </View>
 
-            {user && !deleting ? (
+            {user && nameDraft !== null ? (
+              <View style={styles.deleteBox}>
+                <Text style={styles.deleteHint}>{t('userMenu.editName')}</Text>
+                <TextInput
+                  value={nameDraft}
+                  onChangeText={setNameDraft}
+                  autoCapitalize="words"
+                  autoComplete="name"
+                  maxLength={120}
+                  placeholder={t('manage.namePh')}
+                  placeholderTextColor={paper.muted}
+                  style={styles.deleteInput}
+                  editable={!busy}
+                  onSubmitEditing={() => void onSaveName()}
+                  returnKeyType="done"
+                />
+                {nameError ? <Text style={styles.deleteError}>{nameError}</Text> : null}
+                <Pressable
+                  style={({ pressed }) => [styles.authBtn, pressed && styles.rowPressed]}
+                  onPress={() => void onSaveName()}
+                  disabled={busy}
+                  accessibilityRole="button">
+                  <Text style={styles.authText}>{busy ? t('userMenu.saving') : t('userMenu.saveName')}</Text>
+                </Pressable>
+                <Pressable
+                  style={({ pressed }) => [styles.authBtn, pressed && styles.rowPressed]}
+                  onPress={() => setNameDraft(null)}
+                  accessibilityRole="button">
+                  <Text style={styles.authText}>{t('userMenu.deleteCancel')}</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {user && !deleting && nameDraft === null ? (
               <Pressable
                 style={({ pressed }) => [styles.authBtn, pressed && styles.rowPressed]}
                 onPress={() => setDeleting(true)}

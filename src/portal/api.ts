@@ -72,6 +72,20 @@ export type AdminRequestRow = {
   reviewedAt: string | null
 }
 
+export type AdminChangeRow = {
+  id: string
+  kind: 'step_down' | 'change_mobile'
+  status: 'pending' | 'approved' | 'rejected'
+  oldMobile: string
+  newMobile: string
+  note: string
+  reviewNote: string
+  mosque: { id: string; name: string } | null
+  user: { id: string; name: string; mobile: string; role: string }
+  createdAt: string
+  reviewedAt: string | null
+}
+
 type DetailFields = { name?: string; address?: string; phone?: string; lat?: number | null; lng?: number | null }
 
 export type DetailChangeRow = {
@@ -232,8 +246,12 @@ export const desk = {
     request<{ requests: AdminRequestRow[] }>(`/api/admin/admin-requests?status=${encodeURIComponent(status)}`),
   reviewAdminRequest: (id: string, decision: 'approve' | 'reject', reviewNote: string) =>
     request(`/api/admin/admin-requests/${id}/${decision}`, { method: 'POST', body: JSON.stringify({ reviewNote }) }),
-  removeAdmin: (mosqueId: string, userId: string) =>
-    request(`/api/admin/mosques/${mosqueId}/assign/${userId}`, { method: 'DELETE' }),
+  removeAdmin: (mosqueId: string, userId: string, reason = '') =>
+    request(`/api/admin/mosques/${mosqueId}/assign/${userId}`, { method: 'DELETE', body: JSON.stringify({ reason }) }),
+  adminChanges: (status: string) =>
+    request<{ changes: AdminChangeRow[] }>(`/api/admin/admin-changes?status=${encodeURIComponent(status)}`),
+  reviewAdminChange: (id: string, decision: 'approve' | 'reject', reviewNote: string) =>
+    request(`/api/admin/admin-changes/${id}/${decision}`, { method: 'POST', body: JSON.stringify({ reviewNote }) }),
   detailChanges: (status: string) =>
     request<{ changes: DetailChangeRow[] }>(`/api/admin/detail-changes?status=${encodeURIComponent(status)}`),
   reviewDetailChange: (id: string, decision: 'approve' | 'reject') =>

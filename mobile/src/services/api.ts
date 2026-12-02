@@ -752,12 +752,79 @@ export async function reviewAdminRequest(id: string, decision: 'approve' | 'reje
   return ((await res.json()) as { request: AdminRequest }).request
 }
 
-export async function removeMosqueAdmin(mosqueId: string, userId: string): Promise<void> {
+export async function removeMosqueAdmin(mosqueId: string, userId: string, reason = ''): Promise<void> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/mosques/${mosqueId}/assign/${userId}`, {
     method: 'DELETE',
-    headers: await authHeaders(false),
+    headers: await authHeaders(),
+    body: JSON.stringify({ reason }),
   })
   if (!res.ok) await parseError(res, 'Could not remove the admin')
+}
+
+// --- Mosque admins: step down, or move the login to a new mobile number ---
+
+export type AdminChange = {
+  id: string
+  kind: 'step_down' | 'change_mobile'
+  status: 'pending' | 'approved' | 'rejected'
+  oldMobile: string
+  newMobile: string
+  note: string
+  reviewNote: string
+  mosque: { id: string; name: string } | null
+  user: { id: string; name: string; mobile: string; role: string }
+  createdAt: string
+  reviewedAt: string | null
+}
+
+/** `signOut` means the login number moved since this session started; `token`/`user` mean the role changed. */
+export async function fetchMyAdminChanges(): Promise<{ changes: AdminChange[]; signOut?: boolean; token?: string; user?: AppUser }> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/admin-changes`, { headers: await authHeaders(false) })
+  if (!res.ok) await parseError(res, 'Could not load your requests')
+  return (await res.json()) as { changes: AdminChange[]; signOut?: boolean; token?: string; user?: AppUser }
+}
+
+export async function sendAdminChange(body: {
+  kind: AdminChange['kind']
+  mosqueId?: string
+  newMobile?: string
+  note?: string
+}): Promise<AdminChange[]> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/admin-changes`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) await parseError(res, 'Could not send the request')
+  return ((await res.json()) as { changes: AdminChange[] }).changes
+}
+
+export async function fetchAdminChanges(status: AdminChange['status'] | 'all' = 'pending'): Promise<AdminChange[]> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/admin-changes?status=${status}`, {
+    headers: await authHeaders(false),
+  })
+  if (!res.ok) await parseError(res, 'Could not load requests')
+  return ((await res.json()) as { changes?: AdminChange[] }).changes ?? []
+}
+
+export async function reviewAdminChange(id: string, decision: 'approve' | 'reject', reviewNote = ''): Promise<AdminChange> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/admin-changes/${id}/${decision}`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ reviewNote }),
+  })
+  if (!res.ok) await parseError(res, 'Could not save the decision')
+  return ((await res.json()) as { change: AdminChange }).change
+}
+
+export async function updateMyName(name: string): Promise<{ token: string; user: AppUser }> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/profile`, {
+    method: 'PATCH',
+    headers: await authHeaders(),
+    body: JSON.stringify({ name }),
+  })
+  if (!res.ok) await parseError(res, 'Could not save your name')
+  return (await res.json()) as { token: string; user: AppUser }
 }
 
 export async function deleteMosqueEvent(mosqueId: string, eventId: string): Promise<void> {

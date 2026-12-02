@@ -1,4 +1,5 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons'
+import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
@@ -36,6 +37,7 @@ export function HalalJoinSheet({ visible, city, initialCategory, initialFeatured
   const paper = paperColors(mode)
   const { t } = useLanguage()
   const { user } = useAuth()
+  const router = useRouter()
   const [businessName, setBusinessName] = useState('')
   const [category, setCategory] = useState<HalalCategory>('restaurant')
   const [cityText, setCityText] = useState(city)
@@ -78,8 +80,8 @@ export function HalalJoinSheet({ visible, city, initialCategory, initialFeatured
       setNote('')
       onClose()
       showToast(t('halal.sent'))
-    } catch {
-      setError(t('halal.sendFail'))
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : t('halal.sendFail'))
     } finally {
       setBusy(false)
     }
@@ -116,6 +118,20 @@ export function HalalJoinSheet({ visible, city, initialCategory, initialFeatured
             </Pressable>
           </View>
 
+          {!user ? (
+            <View style={styles.signIn}>
+              <Text style={styles.signInText}>{t('halal.signInFirst')}</Text>
+              <Pressable
+                onPress={() => {
+                  onClose()
+                  router.push('/login')
+                }}
+                style={styles.send}
+                accessibilityRole="button">
+                <Text style={styles.sendText}>{t('auth.signIn')}</Text>
+              </Pressable>
+            </View>
+          ) : (
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 6 }}>
             {field(t('halal.fBusiness'), businessName, setBusinessName, { maxLength: 160 })}
             <Text style={styles.label}>{t('halal.fCategory')}</Text>
@@ -153,6 +169,7 @@ export function HalalJoinSheet({ visible, city, initialCategory, initialFeatured
               <Text style={styles.sendText}>{busy ? t('halal.sending') : t('halal.send')}</Text>
             </Pressable>
           </ScrollView>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -231,5 +248,7 @@ const useStyles = makeStyles(({ mode }) => {
       backgroundColor: paper.ink,
     },
     sendText: { fontFamily: 'Figtree_800ExtraBold', fontSize: 15, color: paper.onInk },
+    signIn: { paddingVertical: 8 },
+    signInText: { fontFamily: 'Figtree_500Medium', fontSize: 14.5, lineHeight: 21, color: paper.ink },
   }
 })

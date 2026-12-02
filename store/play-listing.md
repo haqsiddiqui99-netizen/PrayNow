@@ -36,7 +36,6 @@ Every day
 • Prayer tracker
 • Zakat calculator
 • Halal food and services near you
-• Ask the in-app guide questions about Islam, by text or voice
 
 Available in English, Hindi, Urdu and Arabic, with light and dark themes.
 
@@ -58,7 +57,7 @@ Users can also delete their account inside the app from the account menu.
 
 **Target audience:** 13 and over.
 
-**Content rating questionnaire:** Reference, news or educational. No violence, sexual content, gambling, or purchases. Users can send text to mosque admins (corrections and requests), and the AI guide produces text answers.
+**Content rating questionnaire:** Reference, news or educational. No violence, sexual content, gambling, or purchases. Users can send text to mosque admins (corrections and requests).
 
 ## Data safety form
 
@@ -66,7 +65,7 @@ General answers:
 - Does the app collect or share user data? **Yes.**
 - Is all data encrypted in transit? **Yes** (HTTPS).
 - Can users request deletion? **Yes**, in the app and at the deletion URL above.
-- Shared with third parties: **No.** OpenAI, Agora, Open-Meteo, Firebase and Expo process data on PrayNow's behalf, so Play treats them as service providers.
+- Shared with third parties: **No.** Agora, Open-Meteo, Firebase and Expo process data on PrayNow's behalf, so Play treats them as service providers.
 
 | Data type | Collected | Required or optional | Why | Notes |
 |---|---|---|---|---|
@@ -74,9 +73,9 @@ General answers:
 | Personal info: Phone number | Yes | Optional (only with an account) | Account management | Used as the sign-in ID |
 | Location: Approximate | Yes, processed ephemerally | Optional | App functionality | Rounded to about 1 km for weather. Not stored |
 | Location: Precise | No | | | Used on the phone only, for nearby mosques and Qibla |
-| Audio: Voice or sound recordings | Yes | Optional | App functionality | Spoken questions to the guide are transcribed and not kept. Mosque admins' azan recordings and announcements are stored |
+| Audio: Voice or sound recordings | Yes | Optional | App functionality | Mosque admins' azan recordings and voice announcements are stored |
 | Photos | Yes | Optional | App functionality | Mosque photos users choose to submit |
-| App activity: Other user-generated content | Yes | Optional | App functionality | Corrections, mosque requests, questions to the guide |
+| App activity: Other user-generated content | Yes | Optional | App functionality | Corrections, mosque requests, halal listing requests |
 | App activity: Other actions | Yes | Optional | App functionality | Mosques you follow and reminder settings |
 | Messages: Other in-app messages | Yes | Optional | App functionality | Notifications and announcements sent to you |
 | Device or other IDs | Yes | Optional | App functionality | Push notification token |

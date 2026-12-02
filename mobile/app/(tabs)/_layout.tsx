@@ -2,6 +2,7 @@ import { Redirect, Tabs } from 'expo-router'
 import { ActivityIndicator, Platform, View, type ColorValue } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AIChatFab } from '@/src/components/AIChatFab'
+import { AI_GUIDE_ENABLED } from '@/src/config/features'
 import { TabBarBackground } from '@/src/components/TabBarBackground'
 import { SeparatedTabBarButton } from '@/src/components/SeparatedTabBarButton'
 import { TabBarIcon, type TabBarIconName } from '@/src/components/TabBarIcon'
@@ -162,7 +163,7 @@ export default function TabLayout() {
         <Tabs.Screen name="hadith" options={{ href: null }} />
         <Tabs.Screen name="qibla" options={{ href: null }} />
       </Tabs>
-      <AIChatFab bottom={TAB_BAR_HEIGHT + bottomPad + 14} />
+      {AI_GUIDE_ENABLED ? <AIChatFab bottom={TAB_BAR_HEIGHT + bottomPad + 14} /> : null}
     </View>
   )
 }

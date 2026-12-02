@@ -1,7 +1,8 @@
-import { useRouter } from 'expo-router'
+import { Redirect, useRouter } from 'expo-router'
 import { useCallback } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AIGuideScreen, type AskFn } from '@/src/components/AIGuideScreen'
+import { AI_GUIDE_ENABLED } from '@/src/config/features'
 import { askIslamicQuestion } from '@/src/services/islamicChat'
 
 export default function AIChatScreen() {
@@ -18,5 +19,6 @@ export default function AIChatScreen() {
     else router.replace('/')
   }, [router])
 
+  if (!AI_GUIDE_ENABLED) return <Redirect href="/" />
   return <AIGuideScreen ask={ask} bottomInset={insets.bottom} onClose={close} />
 }

@@ -226,9 +226,14 @@ export function PeopleDesk() {
                             type="button"
                             className="linkish"
                             onClick={() => {
+                              const reason = window.prompt(
+                                `Remove ${row.full_name} as admin of ${item.mosque_name}?\nReason (sent to them, optional):`,
+                                '',
+                              )
+                              if (reason === null) return
                               setError('')
                               void desk
-                                .removeAdmin(item.mosque_id, row.id)
+                                .removeAdmin(item.mosque_id, row.id, reason.trim())
                                 .then(() => load())
                                 .then(() => setNotice(`${row.full_name} is no longer an admin of ${item.mosque_name}.`))
                                 .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not remove'))

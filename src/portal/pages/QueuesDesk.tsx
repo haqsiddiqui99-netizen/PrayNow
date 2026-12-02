@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { desk, type AdminRequestRow, type CorrectionRow, type DetailChangeRow, type MosqueRequestRow } from '../api'
+import { desk, type AdminChangeRow, type AdminRequestRow, type CorrectionRow, type DetailChangeRow, type MosqueRequestRow } from '../api'
 import { DetailChangeCard } from './DetailChanges'
 
-type Queue = 'requests' | 'reports' | 'details' | 'admins'
+type Queue = 'requests' | 'reports' | 'details' | 'admins' | 'changes'
 
 const ROLE_AT_MOSQUE: Record<AdminRequestRow['roleAtMosque'], string> = {
   imam: 'Imam',
@@ -37,6 +37,8 @@ export function QueuesDesk() {
   const [details, setDetails] = useState<DetailChangeRow[]>([])
   const [adminStatus, setAdminStatus] = useState('pending')
   const [admins, setAdmins] = useState<AdminRequestRow[]>([])
+  const [changeStatus, setChangeStatus] = useState('pending')
+  const [changes, setChanges] = useState<AdminChangeRow[]>([])
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -50,6 +52,9 @@ export function QueuesDesk() {
     } else if (which === 'admins') {
       const data = await desk.adminRequests(adminStatus)
       setAdmins(data.requests)
+    } else if (which === 'changes') {
+      const data = await desk.adminChanges(changeStatus)
+      setChanges(data.changes)
     } else if (which === 'details') {
       const data = await desk.detailChanges(detailStatus)
       setDetails(data.changes)
@@ -72,7 +77,7 @@ export function QueuesDesk() {
     return () => {
       live = false
     }
-  }, [queue, requestStatus, reportStatus, detailStatus, adminStatus])
+  }, [queue, requestStatus, reportStatus, detailStatus, adminStatus, changeStatus])
 
   const act = async (id: string, run: () => Promise<unknown>, done: string) => {
     setActing(id)
@@ -109,6 +114,9 @@ export function QueuesDesk() {
         </button>
         <button type="button" className={queue === 'admins' ? 'on' : ''} onClick={() => setQueue('admins')}>
           Admin requests
+        </button>
+        <button type="button" className={queue === 'changes' ? 'on' : ''} onClick={() => setQueue('changes')}>
+          Admin changes
         </button>
       </div>
       {error ? <p className="error">{error}</p> : null}
@@ -233,6 +241,77 @@ export function QueuesDesk() {
                       className="ghost dark slim"
                       disabled={acting === item.id}
                       onClick={() => void act(item.id, () => desk.reviewAdminRequest(item.id, 'reject', notes[item.id] || ''), 'Request rejected.')}
+                    >
+                      Reject
+                    </button>
+                  </div>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </>
+      ) : queue === 'changes' ? (
+        <>
+          <p className="muted">
+            Mosque admins asking to step down, or to move their login to a new mobile number. For a number change, call both
+            numbers first. Approving changes the login straight away; their password stays the same.
+          </p>
+          <div className="seg slim">
+            {['pending', 'approved', 'rejected'].map((status) => (
+              <button key={status} type="button" className={changeStatus === status ? 'on' : ''} onClick={() => setChangeStatus(status)}>
+                {status}
+              </button>
+            ))}
+          </div>
+          <div className="stack">
+            {changes.length === 0 && !loading ? <p className="muted">Nothing in this queue.</p> : null}
+            {changes.map((item) => (
+              <article key={item.id} className="panel">
+                <div className="row-head">
+                  <h3>{item.user.name || 'Someone'}</h3>
+                  <span className="pill">{item.kind === 'step_down' ? 'Step down' : 'New number'} · {item.status}</span>
+                </div>
+                {item.kind === 'step_down' ? (
+                  <p>
+                    Wants to stop being an admin of <strong>{item.mosque?.name || 'a mosque'}</strong> ·{' '}
+                    <a href={`tel:${item.user.mobile}`}>{item.user.mobile || 'No mobile'}</a>
+                  </p>
+                ) : (
+                  <p>
+                    Move login from <a href={`tel:${item.oldMobile}`}>{item.oldMobile || '—'}</a> to{' '}
+                    <a href={`tel:${item.newMobile}`}>{item.newMobile}</a>
+                  </p>
+                )}
+                {item.note ? <p>“{item.note}”</p> : null}
+                {item.reviewNote ? <p className="muted">Note: {item.reviewNote}</p> : null}
+                {item.status === 'pending' ? (
+                  <div className="actions">
+                    <input
+                      value={notes[item.id] || ''}
+                      onChange={(e) => setNotes((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                      placeholder="Note (sent to them)"
+                    />
+                    <button
+                      type="button"
+                      className="solid slim"
+                      disabled={acting === item.id}
+                      onClick={() =>
+                        void act(
+                          item.id,
+                          () => desk.reviewAdminChange(item.id, 'approve', notes[item.id] || ''),
+                          item.kind === 'step_down'
+                            ? `${item.user.name} is no longer an admin of ${item.mosque?.name || 'the mosque'}.`
+                            : `${item.user.name} now signs in with ${item.newMobile}.`,
+                        )
+                      }
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost dark slim"
+                      disabled={acting === item.id}
+                      onClick={() => void act(item.id, () => desk.reviewAdminChange(item.id, 'reject', notes[item.id] || ''), 'Request rejected.')}
                     >
                       Reject
                     </button>
