@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics'
 import { useFocusEffect } from 'expo-router'
 import { useBottomTabBarHeight } from 'expo-router/js-tabs'
 import { useCallback, useMemo, useState } from 'react'
-import { Platform, Pressable, ScrollView, Share, Text, View } from 'react-native'
+import { Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
@@ -11,6 +11,31 @@ import { AFTER_SALAH, DHIKR, DUAS, DUA_CATEGORIES, type Dua, type DhikrId } from
 import { countOnce, loadTasbih, resetRound, saveTasbih, type TasbihStore } from '@/src/services/tasbih'
 
 type Tab = 'tasbih' | 'duas'
+
+/** Words people add around the real need ("dua for travel", "sone ki dua") that would otherwise block a match. */
+const FILLER = new Set(['dua', 'duas', 'doa', 'duaa', 'for', 'when', 'of', 'the', 'a', 'to', 'ki', 'ka', 'ke', 'se', 'par', 'pe', 'दुआ', 'की', 'का', 'के', 'से', 'पर', 'دعا', 'دعاء', 'کی', 'کا', 'کے', 'سے', 'پر', 'عند'])
+
+/** Lowercases and drops accents, harakat and punctuation so "Ba'da", "بَعْدَ" and "बाद" compare loosely. */
+function fold(text: string) {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+
+function searchWords(query: string) {
+  return fold(query)
+    .split(' ')
+    .filter((word) => word && !FILLER.has(word))
+}
+
+/** Each typed word must appear in the dua; "travelling" also matches a stored "travel". */
+function matches(haystack: string, words: string[]) {
+  const tokens = haystack.split(' ')
+  return words.every((word) => haystack.includes(word) || tokens.some((token) => token.length >= 3 && word.startsWith(token)))
+}
 
 function tap(kind: 'count' | 'done') {
   if (Platform.OS === 'web') return
@@ -47,7 +72,11 @@ export default function DuasScreen() {
           )
         })}
       </View>
-      <ScrollView contentContainerStyle={{ paddingBottom: tabBarHeight + 28 }} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: tabBarHeight + 28 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag">
         {tab === 'tasbih' ? <TasbihPanel /> : <DuaList />}
       </ScrollView>
     </View>
@@ -157,10 +186,24 @@ function DuaList() {
   const muted = mode === 'dark' ? '#9DBAB4' : '#5A6676'
   // Urdu and Arabic readers read the Arabic script directly.
   const showLatin = language === 'en' || language === 'hi'
-  const groups = useMemo(
-    () => DUA_CATEGORIES.map((cat) => ({ ...cat, items: DUAS.filter((d) => d.category === cat.id) })),
-    [],
+  const [query, setQuery] = useState('')
+  const index = useMemo(
+    () =>
+      new Map(
+        DUAS.map((d) => [
+          d.id,
+          fold([t(d.title), t(d.meaning), d.transliteration, d.arabic, ...d.keywords].join(' ')),
+        ]),
+      ),
+    [t],
   )
+  const groups = useMemo(() => {
+    const words = searchWords(query)
+    return DUA_CATEGORIES.map((cat) => ({
+      ...cat,
+      items: DUAS.filter((d) => d.category === cat.id && (!words.length || matches(index.get(d.id) ?? '', words))),
+    })).filter((group) => group.items.length)
+  }, [query, index])
 
   const sourceOf = (dua: Dua) => t(`src.${dua.source.book}` as const, { n: dua.source.ref })
   const share = (dua: Dua) => {
@@ -171,6 +214,26 @@ function DuaList() {
 
   return (
     <View>
+      <View style={styles.search}>
+        <Ionicons name="search" size={17} color={muted} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('duas.searchPlaceholder')}
+          placeholderTextColor={muted}
+          style={[styles.searchInput, Platform.OS === 'web' ? ({ outlineWidth: 0, outlineStyle: 'none' } as object) : null]}
+          returnKeyType="search"
+          autoCorrect={false}
+          autoCapitalize="none"
+          accessibilityLabel={t('duas.searchPlaceholder')}
+        />
+        {query ? (
+          <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('duas.searchClear')}>
+            <Ionicons name="close-circle" size={18} color={muted} />
+          </Pressable>
+        ) : null}
+      </View>
+      {!groups.length ? <Text style={styles.empty}>{t('duas.searchEmpty', { q: query.trim() })}</Text> : null}
       {groups.map((group) => (
         <View key={group.id}>
           <Text style={styles.section}>{t(group.label)}</Text>
@@ -296,6 +359,21 @@ const useStyles = makeStyles(({ mode }) => {
       marginTop: 10,
       marginBottom: 8,
     },
+    search: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginHorizontal: 12,
+      marginBottom: 4,
+      paddingHorizontal: 14,
+      height: 46,
+      borderRadius: 16,
+      backgroundColor: card,
+      borderWidth: 1,
+      borderColor: line,
+    },
+    searchInput: { flex: 1, fontFamily: 'Figtree_500Medium', fontSize: 14.5, color: ink, paddingVertical: 0 },
+    empty: { fontFamily: 'Figtree_500Medium', fontSize: 13.5, lineHeight: 19, color: muted, marginHorizontal: 16, marginTop: 18, textAlign: 'center' },
     duaCard: { marginHorizontal: 12, marginBottom: 10, padding: 16, borderRadius: 22, backgroundColor: card, borderWidth: 1, borderColor: line },
     duaHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     duaTitle: { flex: 1, fontFamily: 'Figtree_700Bold', fontSize: 15, color: ink },
