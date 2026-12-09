@@ -34,8 +34,9 @@ export default function TabLayout() {
   const paper = paperColors(mode)
   const insets = useSafeAreaInsets()
   const { isReady, isAuthenticated, user } = useAuth()
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
   const bottomPad = tabBarBottomPadding(insets.bottom)
+  const indicTabs = language === 'hi' || language === 'ur' || language === 'ar'
 
   if (!isReady) {
     return (
@@ -60,7 +61,7 @@ export default function TabLayout() {
           tabBarInactiveBackgroundColor: 'transparent',
           tabBarShowLabel: true,
           tabBarLabelPosition: 'below-icon',
-          tabBarLabelStyle: styles.tabLabel,
+          tabBarLabelStyle: [styles.tabLabel, indicTabs && styles.tabLabelScript],
           tabBarIconStyle: styles.tabIcon,
           headerShown: false,
           sceneStyle: { backgroundColor: paper.page },
@@ -76,8 +77,8 @@ export default function TabLayout() {
             elevation: 0,
             // `shadow*` props are deprecated on web; `boxShadow` is the replacement.
             ...(Platform.OS === 'web' ? { boxShadow: 'none' } : { shadowOpacity: 0 }),
-            height: TAB_BAR_HEIGHT + bottomPad,
-            paddingTop: 0,
+            height: TAB_BAR_HEIGHT + bottomPad + (indicTabs ? 4 : 0),
+            paddingTop: indicTabs ? 2 : 0,
             paddingBottom: bottomPad,
             paddingHorizontal: 0,
           },
@@ -176,8 +177,17 @@ const useStyles = makeStyles(() => ({
   tabLabel: {
     fontFamily: 'Figtree_700Bold',
     fontSize: 10,
+    lineHeight: 12,
     marginTop: 1,
     marginBottom: 0,
     letterSpacing: 0.1,
+  },
+  /** Hindi/Urdu/Arabic matras sit above the x-height — give the label room. */
+  tabLabelScript: {
+    fontSize: 10,
+    lineHeight: 15,
+    paddingTop: 2,
+    marginTop: 0,
+    includeFontPadding: true,
   },
 }))

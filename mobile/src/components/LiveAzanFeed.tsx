@@ -33,11 +33,17 @@ import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
 import { GradientFill } from '@/src/components/GradientFill'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { UserMenu } from '@/src/components/UserMenu'
-import { CITY_RADIUS_KM, MOSQUE_RADIUS_STOPS, type MosqueRadiusKm } from '@/src/constants/mosqueRadius'
+import {
+  CITY_RADIUS_KM,
+  DEFAULT_MOSQUE_RADIUS_KM,
+  MOSQUE_RADIUS_STOPS,
+  type MosqueRadiusKm,
+} from '@/src/constants/mosqueRadius'
 import { paperColors } from '@/src/constants/theme'
 import { useMosqueNotify } from '@/src/context/MosqueNotifyContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { scriptTextStyle } from '@/src/utils/scriptText'
 import { getLiveSession, isMosqueLive, subscribeLiveSessions } from '@/src/store/liveAzanSessions'
 import type { Mosque, PrayerName } from '@/src/types'
 import { getAzanState, subscribeAzan, toggleLiveAzan } from '@/src/utils/azanAudio'
@@ -378,10 +384,13 @@ export function LiveAzanFeed({
   const ink = paper.ink
   const insets = useSafeAreaInsets()
   const router = useRouter()
-  const { t, placeName, prayerName, formatDistance, formatRadius, digits } = useLanguage()
+  const { t, language, placeName, prayerName, formatDistance, formatRadius, digits } = useLanguage()
   const { isSubscribed, toggle } = useMosqueNotify()
   const [view, setView] = useState<'all' | 'sub'>('all')
-  const [radiusKm, setRadiusKm] = useState<MosqueRadiusKm>(5)
+  const [radiusKm, setRadiusKm] = useState<MosqueRadiusKm>(DEFAULT_MOSQUE_RADIUS_KM)
+  const titleScript = scriptTextStyle(26, language)
+  const bodyScript = scriptTextStyle(14, language)
+  const chipScript = scriptTextStyle(13, language)
   const [now, setNow] = useState(() => new Date())
   const [sessionTick, setSessionTick] = useState(0)
   const [playingId, setPlayingId] = useState<string | null>(null)
@@ -456,12 +465,12 @@ export function LiveAzanFeed({
       <View style={[styles.head, { paddingTop: insets.top + 8 }]}>
         <View>
           <Text style={styles.brand}>PRAYNOW</Text>
-          <Text style={styles.title}>{t('feed.title')}</Text>
+          <Text style={[styles.title, titleScript]}>{t('feed.title')}</Text>
         </View>
         <View style={styles.headSide}>
           <Pressable onPress={onPressLocation} accessibilityRole="button" accessibilityLabel={t('common.changeLocation')} style={styles.cityPill}>
             <Ionicons name="location-outline" size={15} color={paper.onInk} />
-            <Text style={styles.cityText} numberOfLines={1}>
+            <Text style={[styles.cityText, chipScript]} numberOfLines={1}>
               {city}
             </Text>
             <Ionicons name="chevron-down" size={14} color={paper.onInk} />
@@ -490,7 +499,7 @@ export function LiveAzanFeed({
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               style={[styles.segBtn, on && styles.segBtnOn]}>
-              <Text style={[styles.segText, on && { color: paper.onInk }]}>{tab.label}</Text>
+              <Text style={[styles.segText, bodyScript, on && { color: paper.onInk }]}>{tab.label}</Text>
               <View style={[styles.segN, on && styles.segNOn, tab.live && styles.segLive]}>
                 <Text style={[styles.segNText, on && { color: paper.onInk }, tab.live && { color: '#FFFFFF' }]}>{digits(tab.count)}</Text>
               </View>
@@ -511,14 +520,14 @@ export function LiveAzanFeed({
         <View style={styles.air}>
           <OnAir active={liveCount > 0} />
           <View style={styles.airText}>
-            <Text style={styles.airTitle}>
+            <Text style={[styles.airTitle, titleScript]}>
               {view === 'sub' && lists.followed.length === 0
                 ? t('feed.subscribed')
                 : liveCount > 0
                   ? t('feed.liveCount', { count: liveCount })
                   : t('feed.nothingLive')}
             </Text>
-            <Text style={styles.airSub}>
+            <Text style={[styles.airSub, scriptTextStyle(13, language)]}>
               {view === 'all'
                 ? liveCount > 0
                   ? t('feed.airNear', { range: rangeLabel })
@@ -533,7 +542,7 @@ export function LiveAzanFeed({
           {view === 'sub' ? (
             <Pressable onPress={() => setSheet(true)} accessibilityRole="button" accessibilityLabel={t('feed.addMosque')} style={styles.addBtn}>
               <Ionicons name="add" size={16} color={paper.onInk} />
-              <Text style={styles.addText}>{t('feed.add')}</Text>
+              <Text style={[styles.addText, chipScript]}>{t('feed.add')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -549,7 +558,7 @@ export function LiveAzanFeed({
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
                   style={[styles.range, on && styles.rangeOn]}>
-                  <Text style={[styles.rangeText, on && { color: paper.onInk }]}>{formatRadius(stop.value)}</Text>
+                  <Text style={[styles.rangeText, chipScript, on && { color: paper.onInk }]}>{formatRadius(stop.value)}</Text>
                 </Pressable>
               )
             })}
@@ -849,25 +858,28 @@ function SubPill({ on, name, onPress }: { on: boolean; name: string; onPress: ()
 
 function SectionTitle({ title, count }: { title: string; count: number }) {
   const styles = useStyles()
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      <Text style={styles.sectionCount}>{count === 1 ? t('feed.countOne') : t('feed.countMany', { count })}</Text>
+      <Text style={[styles.sectionTitle, scriptTextStyle(20, language)]}>{title}</Text>
+      <Text style={[styles.sectionCount, scriptTextStyle(12.5, language)]}>
+        {count === 1 ? t('feed.countOne') : t('feed.countMany', { count })}
+      </Text>
     </View>
   )
 }
 
 function Empty({ title, text, cta, onCta }: { title: string; text: string; cta?: string; onCta?: () => void }) {
   const styles = useStyles()
+  const { language } = useLanguage()
   const paper = paperColors(useTheme().mode)
   return (
     <Animated.View entering={FadeInDown.duration(280)} style={styles.empty}>
       <View style={styles.emptyMark}>
         <Ionicons name="radio-outline" size={36} color="#FF6A4D" />
       </View>
-      <Text style={styles.emptyTitle}>{title}</Text>
-      <Text style={styles.emptyText}>{text}</Text>
+      <Text style={[styles.emptyTitle, scriptTextStyle(20, language)]}>{title}</Text>
+      <Text style={[styles.emptyText, scriptTextStyle(14, language)]}>{text}</Text>
       {cta && onCta ? (
         <Pressable onPress={onCta} accessibilityRole="button" style={styles.cta}>
           <Ionicons name="search" size={16} color={paper.onInk} />
@@ -1138,19 +1150,19 @@ const useStyles = makeStyles(({ mode }) => {
       paddingBottom: 8,
     },
     brand: { fontFamily: F.bold, fontSize: 11, letterSpacing: 1.6, color: muted },
-    title: { fontFamily: F.display, fontSize: 26, lineHeight: 30, color: ink, letterSpacing: -0.3, marginTop: 1 },
+    title: { fontFamily: F.display, fontSize: 26, lineHeight: 36, color: ink, letterSpacing: -0.3, marginTop: 1 },
     cityPill: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
       maxWidth: 150,
-      paddingVertical: 7,
+      paddingVertical: 8,
       paddingHorizontal: 10,
       borderRadius: 999,
       backgroundColor: ink,
     },
     headSide: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, justifyContent: 'flex-end' },
-    cityText: { flexShrink: 1, fontFamily: F.bold, fontSize: 13, color: onInk },
+    cityText: { flexShrink: 1, fontFamily: F.bold, fontSize: 13, lineHeight: 18, color: onInk },
     seg: {
       flexDirection: 'row',
       gap: 4,
@@ -1160,9 +1172,9 @@ const useStyles = makeStyles(({ mode }) => {
       borderRadius: 18,
       backgroundColor: tile,
     },
-    segBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 10, borderRadius: 14 },
+    segBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 11, borderRadius: 14 },
     segBtnOn: { backgroundColor: ink },
-    segText: { fontFamily: F.bold, fontSize: 14, color: muted },
+    segText: { fontFamily: F.bold, fontSize: 14, lineHeight: 20, color: muted },
     segNOn: { backgroundColor: 'rgba(255,255,255,0.18)' },
     segN: {
       minWidth: 20,
@@ -1178,8 +1190,8 @@ const useStyles = makeStyles(({ mode }) => {
     scroll: { paddingHorizontal: 12, paddingTop: 4 },
     air: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, paddingTop: 6, paddingBottom: 12 },
     airText: { flex: 1, minWidth: 0 },
-    airTitle: { fontFamily: F.display, fontSize: 26, lineHeight: 30, color: ink },
-    airSub: { fontFamily: F.medium, fontSize: 13, color: muted, marginTop: 2 },
+    airTitle: { fontFamily: F.display, fontSize: 26, lineHeight: 36, color: ink },
+    airSub: { fontFamily: F.medium, fontSize: 13, lineHeight: 19, color: muted, marginTop: 2 },
     addBtn: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1190,11 +1202,11 @@ const useStyles = makeStyles(({ mode }) => {
       borderRadius: 999,
       backgroundColor: ink,
     },
-    addText: { fontFamily: F.bold, fontSize: 13, color: onInk },
-    ranges: { gap: 8, paddingBottom: 12 },
-    range: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: tile },
+    addText: { fontFamily: F.bold, fontSize: 13, lineHeight: 18, color: onInk },
+    ranges: { gap: 8, paddingBottom: 12, alignItems: 'center' },
+    range: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 999, backgroundColor: tile },
     rangeOn: { backgroundColor: ink },
-    rangeText: { fontFamily: F.bold, fontSize: 13, color: muted },
+    rangeText: { fontFamily: F.bold, fontSize: 13, lineHeight: 19, color: muted },
     loader: { marginVertical: 24 },
     card: {
       backgroundColor: card,
@@ -1256,8 +1268,8 @@ const useStyles = makeStyles(({ mode }) => {
       marginBottom: 8,
       marginHorizontal: 4,
     },
-    sectionTitle: { fontFamily: F.display, fontSize: 20, color: ink },
-    sectionCount: { fontFamily: F.semi, fontSize: 12.5, color: muted },
+    sectionTitle: { fontFamily: F.display, fontSize: 20, lineHeight: 28, color: ink },
+    sectionCount: { fontFamily: F.semi, fontSize: 12.5, lineHeight: 18, color: muted },
     soon: { backgroundColor: card, borderRadius: 24, borderWidth: 1, borderColor: line, overflow: 'hidden', marginBottom: 10 },
     rowBorder: { borderTopWidth: 1, borderTopColor: line },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingLeft: 12, paddingRight: 10 },
@@ -1289,8 +1301,8 @@ const useStyles = makeStyles(({ mode }) => {
       justifyContent: 'center',
       backgroundColor: dark ? '#3A2422' : '#FDECEA',
     },
-    emptyTitle: { fontFamily: F.display, fontSize: 22, color: ink, marginTop: 10, textAlign: 'center' },
-    emptyText: { fontFamily: F.body, fontSize: 14, lineHeight: 20, color: muted, marginTop: 6, textAlign: 'center' },
+    emptyTitle: { fontFamily: F.display, fontSize: 22, lineHeight: 30, color: ink, marginTop: 10, textAlign: 'center' },
+    emptyText: { fontFamily: F.body, fontSize: 14, lineHeight: 22, color: muted, marginTop: 6, textAlign: 'center' },
     cta: {
       flexDirection: 'row',
       alignItems: 'center',
