@@ -40,6 +40,7 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import type { TranslationKey } from '@/src/i18n/translations'
 import { filterMosquesByFacilities, type FacilityFilterId } from '@/src/utils/facilities'
 import { hijriOf } from '@/src/utils/hijriCalendar'
+import { needsScriptRoom, scriptTextStyle } from '@/src/utils/scriptText'
 import { useLocation } from '@/src/hooks/useLocation'
 import { useMosques } from '@/src/hooks/useMosques'
 import type { Mosque } from '@/src/types'
@@ -73,7 +74,7 @@ export default function HomeScreen() {
   const scrollRef = useRef<ScrollView>(null)
   const scrollY = useRef(new Animated.Value(0)).current
   const lang = useLanguage()
-  const { t, formatRadius, placeName, digits } = lang
+  const { t, language, formatRadius, placeName, digits } = lang
   const { config: cityPrayer, reload: reloadCityPrayer } = useCityPrayer()
   const {
     location,
@@ -291,11 +292,11 @@ export default function HomeScreen() {
           {!citySupported && !locLoading && (
             <CityUnavailableBanner detectedCity={detectedCity} country={location.country} />
           )}
-          <View style={styles.nearbyHeadingRow}>
-            <Text style={styles.nearbyTitle} numberOfLines={1}>
+          <View style={[styles.nearbyHeadingRow, needsScriptRoom(language) && styles.nearbyHeadingRowScript]}>
+            <Text style={[styles.nearbyTitle, scriptTextStyle(22, language)]} numberOfLines={2}>
               {t('home.nearby')}
             </Text>
-            <Text style={styles.nearbyCount} numberOfLines={1}>
+            <Text style={[styles.nearbyCount, scriptTextStyle(12, language)]} numberOfLines={1}>
               {nearbyCountText}
             </Text>
           </View>
@@ -440,18 +441,27 @@ const useStyles = makeStyles(({ mode }) => {
     justifyContent: 'space-between',
     gap: 8,
     marginBottom: 12,
+    overflow: 'visible',
+  },
+  /** Baseline alignment clips Devanagari ascent; center the row for Hindi/Urdu. */
+  nearbyHeadingRowScript: {
+    alignItems: 'center',
+    paddingTop: 2,
   },
   nearbyTitle: {
     flexShrink: 1,
+    flexGrow: 1,
     fontSize: 22,
-    lineHeight: 26,
+    lineHeight: 32,
     fontFamily: 'Newsreader_600SemiBold',
     color: paper.ink,
     letterSpacing: -0.4,
+    overflow: 'visible',
   },
   nearbyCount: {
     flexShrink: 0,
     fontSize: 12,
+    lineHeight: 18,
     fontFamily: 'Figtree_600SemiBold',
     color: paper.muted,
   },

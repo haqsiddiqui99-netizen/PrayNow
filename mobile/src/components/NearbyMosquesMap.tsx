@@ -1,6 +1,7 @@
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { GoogleMapsButton } from '@/src/components/GoogleMapsButton'
+import { ScriptText } from '@/src/components/ScriptText'
 import { paperColors } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
@@ -63,12 +64,12 @@ export function NearbyMosquesMap({
                   color={selected ? paper.onInk : paper.muted}
                 />
                 <View style={styles.rowText}>
-                  <Text style={[styles.name, selected && styles.nameOn]} numberOfLines={1}>
+                  <ScriptText style={[styles.name, selected && styles.nameOn]} numberOfLines={2}>
                     {placeName(m.name)}
-                  </Text>
-                  <Text style={[styles.meta, selected && styles.metaOn]} numberOfLines={1}>
+                  </ScriptText>
+                  <ScriptText style={[styles.meta, selected && styles.metaOn]} numberOfLines={1}>
                     {placeName(m.area || m.address)}
-                  </Text>
+                  </ScriptText>
                 </View>
               </Pressable>
             )

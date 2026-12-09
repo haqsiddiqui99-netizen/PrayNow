@@ -25,6 +25,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
 import { MosqueEventsList } from '@/src/components/MosqueEventsList'
+import { ScriptText } from '@/src/components/ScriptText'
 import { JanazaBanner } from '@/src/components/JanazaBanner'
 import { MosqueCorrectionSheet } from '@/src/components/MosqueCorrectionSheet'
 import { MosqueReminderSheet } from '@/src/components/MosqueReminderSheet'
@@ -717,9 +718,9 @@ export function MosqueTabCard({
   return (
     <View>
       <View style={styles.head}>
-        <Text style={styles.name} numberOfLines={1}>
+        <ScriptText style={styles.name} numberOfLines={2}>
           {placeName(mosque.name)}
-        </Text>
+        </ScriptText>
         <Pressable
           onPress={(event) => {
             event.stopPropagation?.()
@@ -998,16 +999,19 @@ const useStyles = makeStyles(({ mode }) => {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      paddingTop: 14,
+      paddingTop: 16,
       paddingHorizontal: 16,
+      overflow: 'visible',
     },
     name: {
       flex: 1,
       fontFamily: F.display,
       fontSize: 22,
-      lineHeight: 26,
+      lineHeight: 34,
       color: ink,
       letterSpacing: -0.3,
+      overflow: 'visible',
+      paddingTop: 2,
     },
     bell: {
       flexDirection: 'row',

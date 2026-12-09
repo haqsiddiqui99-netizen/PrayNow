@@ -4,6 +4,7 @@ import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { FacilitiesLine } from '@/src/components/FacilitiesLine'
+import { ScriptText } from '@/src/components/ScriptText'
 import { MosqueAnnouncementsSection } from '@/src/components/MosqueAnnouncementsSection'
 import { MosqueStaffContactsRow } from '@/src/components/MosqueStaffContactsRow'
 import { MosqueTabCard } from '@/src/components/MosqueTabCard'
@@ -90,15 +91,15 @@ export function MosqueCard({
 
             <View style={styles.titleBlock}>
               <View style={styles.nameRow}>
-                <Text style={styles.name} numberOfLines={staticCard ? 3 : 1}>
+                <ScriptText style={styles.name} numberOfLines={staticCard ? 3 : 2}>
                   {placeName(mosque.name)}
-                </Text>
+                </ScriptText>
               </View>
-              <Text
+              <ScriptText
                 style={[styles.address, compact && styles.addressCompact]}
                 numberOfLines={staticCard ? 3 : compact ? 1 : 2}>
                 {placeName(mosque.address)}
-              </Text>
+              </ScriptText>
               {compact && (
                 <MosqueTimingsGrid
                   mosque={mosque}
@@ -383,10 +384,13 @@ const useStyles = makeStyles(({ colors, shadows, mode }) => ({
   name: {
     flex: 1,
     fontSize: 16,
+    lineHeight: 26,
     fontWeight: '500',
     fontFamily: 'Poppins_500Medium',
     color: colors.textPrimary,
     minWidth: 0,
+    overflow: 'visible',
+    paddingTop: 2,
   },
   // Same family/weight as the mosque name header above it, per the request to
   // match the card body's font style to the header.

@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { BlurView } from 'expo-blur'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FacilitiesLine } from '@/src/components/FacilitiesLine'
+import { ScriptText } from '@/src/components/ScriptText'
 import { GoogleMapsButton } from '@/src/components/GoogleMapsButton'
 import { MosqueTimingsGrid } from '@/src/components/MosqueTimingsGrid'
 import { radius } from '@/src/constants/theme'
@@ -128,8 +129,8 @@ export function MosquePeekOverlay({
           </View>
 
           <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
-            <Text style={styles.name}>{placeName(mosque.name)}</Text>
-            <Text style={styles.address}>{placeName(mosque.address)}</Text>
+            <ScriptText style={styles.name}>{placeName(mosque.name)}</ScriptText>
+            <ScriptText style={styles.address}>{placeName(mosque.address)}</ScriptText>
 
             <View style={styles.metaRow}>
               <View style={styles.metaChip}>
@@ -235,8 +236,16 @@ const useStyles = makeStyles(({ colors }) => ({
     backgroundColor: 'rgba(255,255,255,0.08)',
   },
   body: { paddingHorizontal: 18, paddingTop: 16, maxHeight: SCREEN_HEIGHT * 0.42 },
-  name: { fontSize: 22, fontWeight: '800', color: colors.textPrimary, letterSpacing: -0.4 },
-  address: { fontSize: 13, color: colors.textSecondary, marginTop: 6, lineHeight: 19 },
+  name: {
+    fontSize: 22,
+    lineHeight: 34,
+    fontWeight: '800',
+    color: colors.textPrimary,
+    letterSpacing: -0.4,
+    overflow: 'visible',
+    paddingTop: 2,
+  },
+  address: { fontSize: 13, color: colors.textSecondary, marginTop: 6, lineHeight: 22 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12, marginBottom: 10 },
   metaChip: {
     flexDirection: 'row',

@@ -4,6 +4,7 @@ import { Alert, Image, Pressable, Text, View } from 'react-native'
 import { LiveAzanButton } from '@/src/components/LiveAzanButton'
 import { useRouter } from 'expo-router'
 import { FacilitiesLine } from '@/src/components/FacilitiesLine'
+import { ScriptText } from '@/src/components/ScriptText'
 import { MosqueNotifyToggle } from '@/src/components/MosqueNotifyToggle'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -122,9 +123,9 @@ export function HomeMosqueCard({
     <View>
       <View style={styles.head}>
         <View style={styles.title}>
-          <Text style={styles.name} numberOfLines={2}>
+          <ScriptText style={styles.name} numberOfLines={2}>
             {placeName(mosque.name)}
-          </Text>
+          </ScriptText>
           <View style={styles.statusRow}>
             <View style={[styles.dot, phase === 'live' && styles.dotLive, phase === 'before' && styles.dotSoon]} />
             <Text style={[styles.status, phase === 'live' && styles.statusLive, phase === 'before' && styles.statusSoon]} numberOfLines={1}>
@@ -243,10 +244,12 @@ const useStyles = makeStyles(({ colors, mode }) => {
     title: { flex: 1, minWidth: 0 },
     name: {
       fontSize: 26,
-      lineHeight: 30,
+      lineHeight: 40,
       fontWeight: '600',
       fontFamily: 'Poppins_500Medium',
       color: ink,
+      overflow: 'visible',
+      paddingTop: 2,
     },
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 8 },
     dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: muted },

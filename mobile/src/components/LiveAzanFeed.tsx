@@ -30,6 +30,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
+import { ScriptText } from '@/src/components/ScriptText'
 import { GradientFill } from '@/src/components/GradientFill'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { UserMenu } from '@/src/components/UserMenu'
@@ -743,15 +744,15 @@ const LiveCard = memo(function LiveCard({
     <Animated.View entering={FadeInDown.duration(280)} style={[styles.card, playing && styles.cardPlaying]}>
       <View style={styles.cardTop}>
         <View style={styles.cardTitle}>
-          <Text style={styles.name} numberOfLines={2}>
+          <ScriptText style={styles.name} numberOfLines={2}>
             {placeName(mosque.name)}
-          </Text>
+          </ScriptText>
           <View style={styles.subline}>
             <Ionicons name="location-sharp" size={14} color="#EA4335" />
-            <Text style={styles.sublineText} numberOfLines={1}>
+            <ScriptText style={styles.sublineText} numberOfLines={1}>
               <Text style={styles.sublineBold}>{formatDistance(mosque.distance)}</Text>
               {` · ${placeName(mosque.area || mosque.address)}`}
-            </Text>
+            </ScriptText>
           </View>
         </View>
         <View style={styles.badge}>
@@ -819,19 +820,19 @@ const MosqueRow = memo(function MosqueRow({
         <Ionicons name={icon} size={18} color={paperColors(mode).ink} />
       </View>
       <View style={styles.cardTitle}>
-        <Text style={styles.rowName} numberOfLines={1}>
+        <ScriptText style={styles.rowName} numberOfLines={2}>
           {placeName(mosque.name)}
-        </Text>
-        <Text style={styles.rowSub} numberOfLines={1}>
+        </ScriptText>
+        <ScriptText style={styles.rowSub} numberOfLines={1}>
           {t('feed.nextRow', {
             name: prayerName(next.prayer),
             time: formatClock(formatMinutesAsTime(next.azanMin)),
             wait: formatDuration(next.wait),
           })}
-        </Text>
-        <Text style={styles.rowSub} numberOfLines={1}>
+        </ScriptText>
+        <ScriptText style={styles.rowSub} numberOfLines={1}>
           {placeName(mosque.area || mosque.city)} · {formatDistance(mosque.distance)}
-        </Text>
+        </ScriptText>
       </View>
       <SubPill on={subscribed} name={mosque.name} onPress={() => onToggle(mosque)} />
     </View>
@@ -977,12 +978,12 @@ function AddSheet({
                         <Ionicons name="location-outline" size={18} color="#1F7A68" />
                       </View>
                       <View style={styles.cardTitle}>
-                        <Text style={styles.rowName} numberOfLines={1}>
+                        <ScriptText style={styles.rowName} numberOfLines={2}>
                           {placeName(mosque.name)}
-                        </Text>
-                        <Text style={styles.rowSub} numberOfLines={1}>
+                        </ScriptText>
+                        <ScriptText style={styles.rowSub} numberOfLines={1}>
                           {placeName(mosque.city || mosque.area)} · {t('feed.away', { distance: formatDistance(mosque.distance) })}
-                        </Text>
+                        </ScriptText>
                         {live ? <Text style={styles.liveNote}>{t('feed.liveNow')}</Text> : null}
                       </View>
                       <SubPill on={isSubscribed(mosque.id)} name={mosque.name} onPress={() => onToggle(mosque)} />
@@ -1029,9 +1030,9 @@ function MiniPlayer({
         <Ionicons name="radio" size={16} color="#FFFFFF" />
       </View>
       <View style={mini.text}>
-        <Text style={mini.name} numberOfLines={1}>
+        <ScriptText style={mini.name} numberOfLines={1}>
           {placeName(mosque.name)}
-        </Text>
+        </ScriptText>
         <View style={mini.sub}>
           <BlinkDot color="#FF4D3D" size={6} />
           <Text style={mini.time}>{t('feed.miniLive', { time: clockText(seconds) })}</Text>
@@ -1219,7 +1220,7 @@ const useStyles = makeStyles(({ mode }) => {
     cardPlaying: { borderColor: '#FF4D3D' },
     cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
     cardTitle: { flex: 1, minWidth: 0 },
-    name: { fontFamily: F.display, fontSize: 20, lineHeight: 24, color: ink },
+    name: { fontFamily: F.display, fontSize: 20, lineHeight: 32, color: ink, overflow: 'visible', paddingTop: 2 },
     subline: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
     sublineText: { flex: 1, fontFamily: F.medium, fontSize: 13, color: muted },
     sublineBold: { fontFamily: F.bold, color: ink },
@@ -1281,7 +1282,7 @@ const useStyles = makeStyles(({ mode }) => {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    rowName: { fontFamily: F.bold, fontSize: 15, color: ink },
+    rowName: { fontFamily: F.bold, fontSize: 15, lineHeight: 24, color: ink, overflow: 'visible', paddingTop: 2 },
     rowSub: { fontFamily: F.medium, fontSize: 12.5, color: muted, marginTop: 2 },
     empty: {
       alignItems: 'center',
