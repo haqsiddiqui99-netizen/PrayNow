@@ -39,6 +39,7 @@ import {
   generateYearFromDefaults,
 } from '../services/cityPrayerDays.js'
 import { fetchSunTimes, generateYearFromAladhan } from '../services/aladhanCityDays.js'
+import { ensureCityYear, generateYearFromSunCalc, ensureAllCatalogCityYears } from '../services/ensureCityPrayer.js'
 import {
   fetchRequestById,
   listRequestsForAdmin,
@@ -503,15 +504,37 @@ router.post('/admin/city/days/generate-year', authMiddleware, requireRole('admin
     const year = Number(req.body?.year) || new Date().getFullYear()
     const city = req.body?.city ? normalizeCityName(req.body.city) : undefined
     const source = String(req.body?.source || 'aladhan').toLowerCase()
-    const result =
-      source === 'defaults'
-        ? await generateYearFromDefaults(client, year, city)
-        : await generateYearFromAladhan(client, year, city || 'Delhi')
+    let result
+    if (source === 'defaults') {
+      result = await generateYearFromDefaults(client, year, city)
+    } else if (source === 'calculated' || source === 'suncalc') {
+      result = await generateYearFromSunCalc(client, year, city || 'Delhi')
+    } else if (source === 'ensure') {
+      result = await ensureCityYear(client, city || 'Delhi', year)
+    } else {
+      try {
+        result = await generateYearFromAladhan(client, year, city || 'Delhi')
+      } catch (err) {
+        console.warn('Aladhan generate-year failed; using sunCalc', err instanceof Error ? err.message : err)
+        result = await generateYearFromSunCalc(client, year, city || 'Delhi')
+      }
+    }
     res.json({ ok: true, ...result })
   } catch (e) {
     res.status(400).json({ error: e instanceof Error ? e.message : 'Generate failed' })
   } finally {
     client.release()
+  }
+})
+
+/** Fill prayer calendars for every catalog city (Aladhan, then offline sunCalc). */
+router.post('/admin/city/days/ensure-all', authMiddleware, requireRole('admin'), async (req, res) => {
+  try {
+    const year = Number(req.body?.year) || new Date().getFullYear()
+    const results = await ensureAllCatalogCityYears(year)
+    res.json({ ok: true, year, results })
+  } catch (e) {
+    res.status(400).json({ error: e instanceof Error ? e.message : 'Ensure-all failed' })
   }
 })
 

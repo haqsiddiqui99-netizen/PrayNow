@@ -6,6 +6,9 @@
 
 const RAD = Math.PI / 180
 const FAJR_ANGLE = 18
+const ISHA_ANGLE = 18
+/** Hanafi / Karachi (Aladhan method 1): shadow length = 2. */
+const ASR_SHADOW = 2
 const SUNSET_ZENITH = 90.833
 
 function dayOfYear(year, month, day) {
@@ -49,7 +52,21 @@ export function guessUtcOffsetHours(lat, lng) {
   return Math.round(lng / 15)
 }
 
-/** Minutes after local midnight for sunrise, sunset and Fajr on one date. */
+/** Hour angle for Asr using the Hanafi shadow factor (Karachi / method 1). */
+function asrHourAngle(latDeg, decl, shadowFactor) {
+  const lat = latDeg * RAD
+  const absDiff = Math.abs(lat - decl)
+  const altitude = Math.atan(1 / (shadowFactor + Math.tan(absDiff)))
+  const cosH =
+    (Math.sin(altitude) - Math.sin(lat) * Math.sin(decl)) / (Math.cos(lat) * Math.cos(decl))
+  if (cosH < -1 || cosH > 1) return null
+  return Math.acos(cosH) / RAD
+}
+
+/**
+ * Minutes after local midnight for Fajr, sunrise, Dhuhr, Asr, Maghrib (sunset) and Isha.
+ * Maghrib is astronomical sunset. Fajr / Isha use the 18° twilight angle (Karachi).
+ */
 export function sunMinutes({ lat, lng, ymd, utcOffsetHours }) {
   const [year, month, day] = ymd.split('-').map(Number)
   const { eqTime, decl } = solarTerms(year, month, day)
@@ -59,10 +76,15 @@ export function sunMinutes({ lat, lng, ymd, utcOffsetHours }) {
 
   const rise = hourAngle(lat, decl, SUNSET_ZENITH)
   const fajr = hourAngle(lat, decl, 90 + FAJR_ANGLE)
-  if (rise == null || fajr == null) return null
+  const isha = hourAngle(lat, decl, 90 + ISHA_ANGLE)
+  const asr = asrHourAngle(lat, decl, ASR_SHADOW)
+  if (rise == null || fajr == null || isha == null || asr == null) return null
   return {
-    sunrise: local(noonUtc - 4 * rise),
-    maghrib: local(noonUtc + 4 * rise),
     fajr: local(noonUtc - 4 * fajr),
+    sunrise: local(noonUtc - 4 * rise),
+    dhuhr: local(noonUtc),
+    asr: local(noonUtc + 4 * asr),
+    maghrib: local(noonUtc + 4 * rise),
+    isha: local(noonUtc + 4 * isha),
   }
 }

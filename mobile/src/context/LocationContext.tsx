@@ -144,7 +144,7 @@ const LocationContext = createContext<LocationContextValue>({
 })
 
 export function LocationProvider({ children }: { children: ReactNode }) {
-  const { fromApi } = useCityPrayer()
+  const { fromApi, reload: reloadCityPrayer } = useCityPrayer()
   const [location, setLocation] = useState<UserLocation>(defaultLocation)
   const [savedLocations, setSavedLocations] = useState<SavedLocation[]>([])
   const [loading, setLoading] = useState(true)
@@ -155,28 +155,33 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       if (saved.length === 0) {
         const seeded = await persistLocation(defaultLocation)
         setSavedLocations(seeded)
+        void reloadCityPrayer(defaultLocation.supportedCity?.name ?? defaultLocation.city)
         return
       }
       setSavedLocations(saved)
       const latest = saved[0]
-      setLocation(
-        toUserLocation({
-          lat: latest.lat,
-          lng: latest.lng,
-          city: latest.city,
-          region: latest.region,
-          country: latest.country,
-          isLive: false,
-        }),
-      )
+      const next = toUserLocation({
+        lat: latest.lat,
+        lng: latest.lng,
+        city: latest.city,
+        region: latest.region,
+        country: latest.country,
+        isLive: false,
+      })
+      setLocation(next)
+      void reloadCityPrayer(next.supportedCity?.name ?? next.city)
     })().finally(() => setLoading(false))
-  }, [])
+  }, [reloadCityPrayer])
 
-  const applyLocation = useCallback(async (next: UserLocation) => {
-    setLocation(next)
-    const saved = await persistLocation(next)
-    setSavedLocations(saved)
-  }, [])
+  const applyLocation = useCallback(
+    async (next: UserLocation) => {
+      setLocation(next)
+      const saved = await persistLocation(next)
+      setSavedLocations(saved)
+      void reloadCityPrayer(next.supportedCity?.name ?? next.city)
+    },
+    [reloadCityPrayer],
+  )
 
   const refresh = useCallback(async (): Promise<boolean> => {
     setLoading(true)

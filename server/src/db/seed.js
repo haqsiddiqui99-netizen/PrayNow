@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs'
 import { randomUUID } from 'node:crypto'
 import { withClient, closePool, formatDbError } from './pool.js'
-import { generateYearFromDefaults } from '../services/cityPrayerDays.js'
+import { generateYearFromSunCalc } from '../services/ensureCityPrayer.js'
 import dotenv from 'dotenv'
 
 dotenv.config()
@@ -281,8 +281,8 @@ async function seed() {
     console.log('Seeded', MOSQUES.length, 'mosques and city schedule')
 
     const year = new Date().getFullYear()
-    const generated = await generateYearFromDefaults(client, year, 'Delhi')
-    console.log(`Seeded ${generated.upserted} city prayer days for ${generated.city} ${year}`)
+    const generated = await generateYearFromSunCalc(client, year, 'Delhi')
+    console.log(`Seeded ${generated.upserted} city prayer days for ${generated.city} ${year} (${generated.source})`)
 
     // Demo mosque admin (mobile login) assigned to Khairul Manazil (legacy_id 8)
     const managerMobile = String(process.env.SEED_MANAGER_MOBILE || '8888888888').replace(/\D/g, '')

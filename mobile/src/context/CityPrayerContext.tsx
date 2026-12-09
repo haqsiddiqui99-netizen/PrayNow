@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import {
   DEFAULT_CITY_PRAYER_CONFIG,
@@ -12,14 +12,15 @@ import {
   setRuntimeSupportedCities,
   type SupportedCity,
 } from '@/src/constants/cities'
-import { fetchCitySettings, fetchSupportedCities, isApiAvailable } from '@/src/services/api'
+import { fetchCitySettings, fetchSupportedCities, isApiAvailable, localDateYmd } from '@/src/services/api'
 import { refreshPrayerWidget, syncPrayerWidget } from '@/src/widget/syncPrayerWidget'
 
 type CityPrayerContextValue = {
   config: CityPrayerConfig
   loading: boolean
   fromApi: boolean
-  reload: () => Promise<void>
+  /** Reload prayer windows for a city (defaults to the last city this provider loaded). */
+  reload: (city?: string) => Promise<void>
 }
 
 const CityPrayerContext = createContext<CityPrayerContextValue>({
@@ -33,35 +34,42 @@ export function CityPrayerProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<CityPrayerConfig>(getCityPrayerConfig())
   const [loading, setLoading] = useState(true)
   const [fromApi, setFromApi] = useState(false)
+  const cityRef = useRef(config.city)
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (city?: string) => {
+    const target = (city || cityRef.current || DEFAULT_CITY_PRAYER_CONFIG.city).trim()
+    cityRef.current = target
     setLoading(true)
     try {
-      const [data, cities] = await Promise.all([fetchCitySettings(), fetchSupportedCities()])
+      const [data, cities] = await Promise.all([
+        fetchCitySettings(target, localDateYmd()),
+        fetchSupportedCities(),
+      ])
       const mapped = mapApiCitySettings(data)
       setCityPrayerConfig(mapped)
       setConfig(mapped)
+      cityRef.current = mapped.city || target
       void syncPrayerWidget(mapped.city)
-      const fromApi = cities.map((city): SupportedCity => {
-        const staticHit = SUPPORTED_CITIES.find((c) => c.id === city.id || c.name === city.name)
+      const fromApiCities = cities.map((item): SupportedCity => {
+        const staticHit = SUPPORTED_CITIES.find((c) => c.id === item.id || c.name === item.name)
         return {
-          id: city.id,
-          name: city.name,
-          country: city.country,
-          lat: Number(city.lat) || staticHit?.lat || mapped.lat,
-          lng: Number(city.lng) || staticHit?.lng || mapped.lng,
+          id: item.id,
+          name: item.name,
+          country: item.country,
+          lat: Number(item.lat) || staticHit?.lat || mapped.lat,
+          lng: Number(item.lng) || staticHit?.lng || mapped.lng,
           aliases: [
-            ...(city.aliases || []),
-            city.id.replace(/-/g, ' '),
-            city.name.toLowerCase(),
+            ...(item.aliases || []),
+            item.id.replace(/-/g, ' '),
+            item.name.toLowerCase(),
           ],
-          pinCodes: city.pinCodes?.length ? city.pinCodes : staticHit?.pinCodes || [],
-          pinPrefixes: city.pinPrefixes?.length ? city.pinPrefixes : staticHit?.pinPrefixes || [],
+          pinCodes: item.pinCodes?.length ? item.pinCodes : staticHit?.pinCodes || [],
+          pinPrefixes: item.pinPrefixes?.length ? item.pinPrefixes : staticHit?.pinPrefixes || [],
         }
       })
       // Keep static Tier-1 cities even if API omits some (e.g. no mosques yet).
       const byId = new Map<string, SupportedCity>()
-      for (const c of fromApi) byId.set(c.id, c)
+      for (const c of fromApiCities) byId.set(c.id, c)
       for (const c of SUPPORTED_CITIES) {
         if (!byId.has(c.id)) byId.set(c.id, c)
       }
@@ -81,12 +89,22 @@ export function CityPrayerProvider({ children }: { children: ReactNode }) {
     void reload()
   }, [reload])
 
+  // At local midnight the calendar day changes — refresh so Maghrib/sunrise stay in sync.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const today = localDateYmd()
+      if (config.date && config.date !== today) void reload(cityRef.current)
+    }, 60_000)
+    return () => clearInterval(id)
+  }, [config.date, reload])
+
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') void refreshPrayerWidget()
+      if (state === 'active') void reload(cityRef.current)
     })
     return () => sub.remove()
-  }, [])
+  }, [reload])
 
   const value = useMemo(
     () => ({ config, loading, fromApi, reload }),

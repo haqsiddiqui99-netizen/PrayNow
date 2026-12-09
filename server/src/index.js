@@ -127,6 +127,16 @@ const server = app.listen(port, host, () => {
   if (host === '0.0.0.0') {
     console.log(`  LAN: use http://<your-pc-ip>:${port} from phone (same Wi-Fi)`)
   }
+  // Warm Tier-1 city calendars in the background so the first phone open is already correct.
+  if (!isMemoryDatabase()) {
+    import('./services/ensureCityPrayer.js')
+      .then(({ ensureAllCatalogCityYears }) => ensureAllCatalogCityYears())
+      .then((results) => {
+        const filled = results.filter((r) => r.upserted > 0).length
+        if (filled) console.log(`Prayer calendars: filled ${filled} city/year sets`)
+      })
+      .catch((err) => console.warn('Prayer calendar warm-up failed:', err instanceof Error ? err.message : err))
+  }
 })
 
 server.on('error', (err) => {

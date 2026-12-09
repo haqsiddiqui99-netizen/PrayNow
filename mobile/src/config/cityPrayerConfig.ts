@@ -87,6 +87,7 @@ export interface ApiCitySettingsResponse {
     nightTimings?: { tahajjud: { start: string; end: string }; sehri: { start: string; end: string } }
   } | null
   date?: string
+  city?: string
   yearDaysLoaded?: number
 }
 
@@ -164,7 +165,7 @@ export function mapApiCitySettings(data: ApiCitySettingsResponse): CityPrayerCon
   const morningNafl = deriveMorningNaflTimings(sunrise, zawalStart)
 
   return {
-    city: settings.city || DEFAULT_CITY_PRAYER_CONFIG.city,
+    city: settings.city || data.city || DEFAULT_CITY_PRAYER_CONFIG.city,
     country: settings.country || DEFAULT_CITY_PRAYER_CONFIG.country,
     lat: settings.lat ?? DEFAULT_CITY_PRAYER_CONFIG.lat,
     lng: settings.lng ?? DEFAULT_CITY_PRAYER_CONFIG.lng,

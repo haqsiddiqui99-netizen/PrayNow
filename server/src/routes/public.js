@@ -19,6 +19,7 @@ import {
   normalizeCityName,
   listCityDays,
 } from '../services/cityPrayerDays.js'
+import { ensureCityDay } from '../services/ensureCityPrayer.js'
 import { catalogEntry, cityIdFromName, listCatalogCities } from '../data/cityCatalog.js'
 
 const router = Router()
@@ -262,29 +263,42 @@ router.get('/city/settings', async (req, res) => {
 
     const city = normalizeCityName(req.query.city || settings?.city || 'Delhi')
     const dateYmd = String(req.query.date || formatDateYmd(new Date())).slice(0, 10)
-    const dayRow = await getCityDay(client, city, dateYmd)
+    // Build today's row on first hit (offline sunCalc); fill the rest of the year in the background.
+    let dayRow = null
+    try {
+      dayRow = await ensureCityDay(client, city, dateYmd)
+    } catch (err) {
+      console.warn(`ensureCityDay ${city} ${dateYmd}:`, err instanceof Error ? err.message : err)
+      dayRow = await getCityDay(client, city, dateYmd)
+    }
     const day = dayRowToScheduleAndExtras(dayRow)
+    const meta = catalogEntry(city)
+    const outSettings = {
+      ...(settings || {}),
+      city,
+      country: settings?.country || 'India',
+      lat: meta?.lat ?? settings?.lat ?? null,
+      lng: meta?.lng ?? settings?.lng ?? null,
+    }
 
     // Prefer per-day windows when available (365-day calendar).
     if (day?.schedule?.length) {
       schedule = day.schedule
-      if (settings) {
-        settings.sunrise = day.sunrise
-        settings.fajr_namaz_end = day.fajr_namaz_end
-        settings.zawal_start = day.zawal_start
-        settings.zawal_end = day.zawal_end
-        settings.tahajjud_start = day.nightTimings.tahajjud.start
-        settings.tahajjud_end = day.nightTimings.tahajjud.end
-        settings.sehri_start = day.nightTimings.sehri.start
-        settings.sehri_end = day.nightTimings.sehri.end
-      }
+      outSettings.sunrise = day.sunrise
+      outSettings.fajr_namaz_end = day.fajr_namaz_end
+      outSettings.zawal_start = day.zawal_start
+      outSettings.zawal_end = day.zawal_end
+      outSettings.tahajjud_start = day.nightTimings.tahajjud.start
+      outSettings.tahajjud_end = day.nightTimings.tahajjud.end
+      outSettings.sehri_start = day.nightTimings.sehri.start
+      outSettings.sehri_end = day.nightTimings.sehri.end
     }
 
     const year = Number(dateYmd.slice(0, 4)) || new Date().getFullYear()
     const daysInYear = await countCityDays(client, city, year)
 
     res.json({
-      settings,
+      settings: outSettings,
       schedule,
       day,
       date: dateYmd,
@@ -305,6 +319,11 @@ router.get('/city/days', async (req, res) => {
     const year = Number(req.query.year) || new Date().getFullYear()
     const from = String(req.query.from || `${year}-01-01`).slice(0, 10)
     const to = String(req.query.to || `${year}-12-31`).slice(0, 10)
+    try {
+      await ensureCityDay(client, city, formatDateYmd(new Date()))
+    } catch (err) {
+      console.warn(`ensureCityDay before /city/days ${city}:`, err instanceof Error ? err.message : err)
+    }
     const rows = await listCityDays(client, city, from, to)
     res.json({
       city,

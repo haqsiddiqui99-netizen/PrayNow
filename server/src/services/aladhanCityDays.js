@@ -229,21 +229,29 @@ export async function generateYearFromAladhan(client, year, cityOverride) {
   const lng = meta?.lng ?? coords.lng
   const city = meta?.name || coords.city
 
-  const days = await fetchAladhanYearDays({
-    city,
-    year,
-    lat,
-    lng,
-    method: DEFAULT_METHOD,
-  })
-  const upserted = await upsertCityDays(client, days)
-  return {
-    city,
-    year,
-    upserted,
-    source: 'aladhan',
-    method: DEFAULT_METHOD,
-    lat,
-    lng,
+  try {
+    const days = await fetchAladhanYearDays({
+      city,
+      year,
+      lat,
+      lng,
+      method: DEFAULT_METHOD,
+    })
+    const upserted = await upsertCityDays(client, days)
+    return {
+      city,
+      year,
+      upserted,
+      source: 'aladhan',
+      method: DEFAULT_METHOD,
+      lat,
+      lng,
+    }
+  } catch (err) {
+    // Re-throw so ensureCityYear can switch to sunCalc without a circular import here.
+    err.city = city
+    err.lat = lat
+    err.lng = lng
+    throw err
   }
 }

@@ -127,8 +127,20 @@ export async function fetchSupportedCities(): Promise<
   }>
 }
 
-export async function fetchCitySettings(): Promise<ApiCitySettingsResponse> {
-  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/city/settings`)
+/** Local calendar day as YYYY-MM-DD (device timezone — not UTC). */
+export function localDateYmd(date = new Date()): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+export async function fetchCitySettings(city?: string, dateYmd?: string): Promise<ApiCitySettingsResponse> {
+  const params = new URLSearchParams()
+  if (city?.trim()) params.set('city', city.trim())
+  params.set('date', dateYmd || localDateYmd())
+  const qs = params.toString()
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/city/settings${qs ? `?${qs}` : ''}`)
   if (!res.ok) throw new Error(`API ${res.status}`)
   return (await res.json()) as ApiCitySettingsResponse
 }
