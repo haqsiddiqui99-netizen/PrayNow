@@ -40,7 +40,13 @@ export default function MosqueFormScreen() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [name, setName] = useState('')
+  const [nameHi, setNameHi] = useState('')
+  const [nameUr, setNameUr] = useState('')
+  const [nameAr, setNameAr] = useState('')
   const [address, setAddress] = useState('')
+  const [addressHi, setAddressHi] = useState('')
+  const [addressUr, setAddressUr] = useState('')
+  const [addressAr, setAddressAr] = useState('')
   const [area, setArea] = useState('')
   const [phone, setPhone] = useState('')
   const [sect, setSect] = useState('Hanafi')
@@ -75,7 +81,13 @@ export default function MosqueFormScreen() {
 
   const fill = (m: Mosque) => {
     setName(m.name)
+    setNameHi(m.nameHi || '')
+    setNameUr(m.nameUr || '')
+    setNameAr(m.nameAr || '')
     setAddress(m.address)
+    setAddressHi(m.addressHi || '')
+    setAddressUr(m.addressUr || '')
+    setAddressAr(m.addressAr || '')
     setArea(m.area)
     setPhone(m.phone || '')
     setSect(m.sect || 'Hanafi')
@@ -94,7 +106,13 @@ export default function MosqueFormScreen() {
     setError('')
     const payload = {
       name: name.trim(),
+      nameHi: nameHi.trim(),
+      nameUr: nameUr.trim(),
+      nameAr: nameAr.trim(),
       address: address.trim(),
+      addressHi: addressHi.trim(),
+      addressUr: addressUr.trim(),
+      addressAr: addressAr.trim(),
       area: area.trim(),
       phone: phone.trim(),
       sect: sect.trim(),
@@ -117,7 +135,13 @@ export default function MosqueFormScreen() {
         else {
           const saved = await updateAssignedMosque(id, {
             name: payload.name,
+            nameHi: payload.nameHi,
+            nameUr: payload.nameUr,
+            nameAr: payload.nameAr,
             address: payload.address,
+            addressHi: payload.addressHi,
+            addressUr: payload.addressUr,
+            addressAr: payload.addressAr,
             area: payload.area,
             phone: payload.phone,
             sect: payload.sect,
@@ -148,8 +172,14 @@ export default function MosqueFormScreen() {
 
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Field label={t('addMosque.name')} value={name} onChange={setName} />
-      <Field label={t('owner.address')} value={address} onChange={setAddress} />
+      <Field label={`${t('addMosque.name')} (EN)`} value={name} onChange={setName} />
+      <Field label={`${t('addMosque.name')} (HI)`} value={nameHi} onChange={setNameHi} />
+      <Field label={`${t('addMosque.name')} (UR)`} value={nameUr} onChange={setNameUr} />
+      <Field label={`${t('addMosque.name')} (AR)`} value={nameAr} onChange={setNameAr} />
+      <Field label={`${t('owner.address')} (EN)`} value={address} onChange={setAddress} />
+      <Field label={`${t('owner.address')} (HI)`} value={addressHi} onChange={setAddressHi} />
+      <Field label={`${t('owner.address')} (UR)`} value={addressUr} onChange={setAddressUr} />
+      <Field label={`${t('owner.address')} (AR)`} value={addressAr} onChange={setAddressAr} />
       <Field label={t('owner.area')} value={area} onChange={setArea} />
       <Field label={t('owner.phone')} value={phone} onChange={setPhone} />
       <Field label={t('owner.madhab')} value={sect} onChange={setSect} />

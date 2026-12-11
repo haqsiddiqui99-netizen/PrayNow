@@ -20,6 +20,24 @@ import {
   type LanguageCode,
   type TranslationKey,
 } from '@/src/i18n/translations'
+import type { Mosque } from '@/src/types'
+
+type MosqueNameFields = Pick<Mosque, 'name' | 'nameHi' | 'nameUr' | 'nameAr'>
+type MosqueAddressFields = Pick<Mosque, 'address' | 'addressHi' | 'addressUr' | 'addressAr'>
+
+function storedTranslation(
+  language: LanguageCode,
+  english: string,
+  hi?: string,
+  ur?: string,
+  ar?: string,
+) {
+  if (language === 'en') return english || ''
+  const stored =
+    language === 'hi' ? hi : language === 'ur' ? ur : language === 'ar' ? ar : ''
+  if (stored?.trim()) return stored.trim()
+  return localizePlaceName(english, language)
+}
 
 const STORAGE_KEY = 'praynow.language'
 
@@ -50,6 +68,10 @@ interface LanguageContextValue {
    * database values, so they are transliterated rather than looked up.
    */
   placeName: (text: string | null | undefined) => string
+  /** Prefer stored name_hi/ur/ar, else fall back to placeName(english). */
+  mosqueName: (mosque: MosqueNameFields | null | undefined) => string
+  /** Prefer stored address_hi/ur/ar, else fall back to placeName(english). */
+  mosqueAddress: (mosque: MosqueAddressFields | null | undefined) => string
   /** Compact span such as "1h 38m" in the active language. */
   formatDuration: (totalMinutes: number) => string
   /** Live span down to the second, such as "1h 38m 04s". */
@@ -125,6 +147,24 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     [language],
   )
 
+  const mosqueName = useCallback(
+    (mosque: MosqueNameFields | null | undefined) =>
+      storedTranslation(language, mosque?.name || '', mosque?.nameHi, mosque?.nameUr, mosque?.nameAr),
+    [language],
+  )
+
+  const mosqueAddress = useCallback(
+    (mosque: MosqueAddressFields | null | undefined) =>
+      storedTranslation(
+        language,
+        mosque?.address || '',
+        mosque?.addressHi,
+        mosque?.addressUr,
+        mosque?.addressAr,
+      ),
+    [language],
+  )
+
   const formatDistance = useCallback(
     (km: number) =>
       digits(km < 1 ? `${Math.round(km * 1000)} ${t('units.m')}` : `${km} ${t('units.km')}`),
@@ -183,6 +223,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       prayerName,
       facilityName,
       placeName,
+      mosqueName,
+      mosqueAddress,
       formatDuration,
       formatCountdown,
       formatDistance,
@@ -198,6 +240,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       prayerName,
       facilityName,
       placeName,
+      mosqueName,
+      mosqueAddress,
       formatDuration,
       formatCountdown,
       formatDistance,

@@ -4,6 +4,7 @@ import { hydrateLocalMosquesFromFiles } from './hydrateLocalMosques.js'
 import { getMemoryDb } from './memory.js'
 import { restoreMemorySnapshot } from './memorySnapshot.js'
 import { ensureHalalStarterListings } from '../services/halal.js'
+import { backfillMosqueTranslations } from '../services/backfillMosqueTranslations.js'
 
 export async function ensureDatabaseReady() {
   const pool = getPool()
@@ -29,5 +30,17 @@ export async function ensureDatabaseReady() {
   }
 
   // Merge server/data/*-mosques-*.json (saved Places/OSM fetch) — free, no external API.
-  return hydrateLocalMosquesFromFiles()
+  const hydrated = await hydrateLocalMosquesFromFiles()
+
+  // After hydrate so newly imported rows get draft translations too.
+  const fillClient = await pool.connect()
+  try {
+    await fillClient.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
+    const filled = await backfillMosqueTranslations(fillClient)
+    if (filled) console.log(`Backfilled translations for ${filled} mosques`)
+  } finally {
+    fillClient.release()
+  }
+
+  return hydrated
 }

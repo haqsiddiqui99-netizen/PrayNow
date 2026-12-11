@@ -4,11 +4,11 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/index.js",
-    "start": "node src/index.js",
-    "start:prod": "node src/db/migrate.js && node src/index.js",
-    "db:migrate": "node src/db/migrate.js",
-    "db:seed": "node src/db/seed.js",
+    "dev": "node --experimental-strip-types --watch src/index.js",
+    "start": "node --experimental-strip-types src/index.js",
+    "start:prod": "node --experimental-strip-types src/db/migrate.js && node --experimental-strip-types src/index.js",
+    "db:migrate": "node --experimental-strip-types src/db/migrate.js",
+    "db:seed": "node --experimental-strip-types src/db/seed.js",
     "db:import": "node scripts/import-mosques.js",
     "mosques:import-all": "node scripts/import-all-local-mosques.mjs"
   },

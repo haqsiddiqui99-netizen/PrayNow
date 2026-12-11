@@ -602,7 +602,7 @@ export function MosqueTabCard({
   const { mode } = useTheme()
   const router = useRouter()
   const lang = useLanguage()
-  const { t, prayerName, formatDistance, placeName, facilityName, digits } = lang
+  const { t, prayerName, formatDistance, placeName, mosqueName, mosqueAddress, facilityName, digits } = lang
   const merLabel = (mer: string) => (mer === 'PM' ? t('time.pm') : mer === 'AM' ? t('time.am') : mer)
   const { user } = useAuth()
   const { isSubscribed, remindersFor } = useMosqueNotify()
@@ -719,7 +719,7 @@ export function MosqueTabCard({
     <View>
       <View style={styles.head}>
         <ScriptText style={styles.name} numberOfLines={2}>
-          {placeName(mosque.name)}
+          {mosqueName(mosque)}
         </ScriptText>
         <Pressable
           onPress={(event) => {
@@ -736,7 +736,7 @@ export function MosqueTabCard({
           onPress={onOpenAlerts}
           accessibilityRole="button"
           accessibilityState={{ checked: subscribed }}
-          accessibilityLabel={t('mosque.alertsFor', { name: placeName(mosque.name) })}
+          accessibilityLabel={t('mosque.alertsFor', { name: mosqueName(mosque) })}
           hitSlop={6}
           style={[styles.bell, subscribed && styles.bellOn]}>
           <Ionicons
@@ -771,7 +771,7 @@ export function MosqueTabCard({
         </View>
         <Text style={styles.routeLine} numberOfLines={1}>
           <Text style={styles.dist}>{formatDistance(mosque.distance)}</Text>
-          <Text style={styles.addr}>{`  ·  ${placeName(mosque.address)}`}</Text>
+          <Text style={styles.addr}>{`  ·  ${mosqueAddress(mosque)}`}</Text>
         </Text>
         <View style={styles.go}>
           <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />

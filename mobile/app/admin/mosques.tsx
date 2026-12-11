@@ -21,7 +21,7 @@ export default function AdminMosquesScreen() {
   const { colors } = useTheme()
   const router = useRouter()
   const { user } = useAuth()
-  const { t, placeName } = useLanguage()
+  const { t, placeName, mosqueName } = useLanguage()
   const [mosques, setMosques] = useState<Mosque[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -63,7 +63,7 @@ export default function AdminMosquesScreen() {
           key={m.id}
           style={styles.card}
           onPress={() => router.push({ pathname: '/admin/mosque-form', params: { id: m.id } })}>
-          <Text style={styles.name}>{placeName(m.name)}</Text>
+          <Text style={styles.name}>{mosqueName(m)}</Text>
           <Text style={styles.meta}>{placeName(m.area)}</Text>
         </Pressable>
       ))}

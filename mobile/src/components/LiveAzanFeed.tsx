@@ -385,7 +385,7 @@ export function LiveAzanFeed({
   const ink = paper.ink
   const insets = useSafeAreaInsets()
   const router = useRouter()
-  const { t, language, placeName, prayerName, formatDistance, formatRadius, digits } = useLanguage()
+  const { t, language, placeName, mosqueName, prayerName, formatDistance, formatRadius, digits } = useLanguage()
   const { isSubscribed, toggle } = useMosqueNotify()
   const [view, setView] = useState<'all' | 'sub'>('all')
   const [radiusKm, setRadiusKm] = useState<MosqueRadiusKm>(DEFAULT_MOSQUE_RADIUS_KM)
@@ -443,10 +443,10 @@ export function LiveAzanFeed({
         Alert.alert(t('mosque.updateFailTitle'), t('mosque.updateFailBody'))
         return
       }
-      const name = placeName(mosque.name)
+      const name = mosqueName(mosque)
       setToast(wasOn ? t('mosque.unsubscribed', { name }) : t('feed.subscribedToast', { name }))
     },
-    [isSubscribed, toggle, router, t, placeName],
+    [isSubscribed, toggle, router, t, mosqueName],
   )
 
   const onPlay = useCallback((mosque: Mosque) => {
@@ -730,7 +730,7 @@ const LiveCard = memo(function LiveCard({
 }) {
   void revision
   const styles = useStyles()
-  const { t, formatDuration, formatClock } = useLanguage()
+  const { t, formatDuration, formatClock, mosqueName, mosqueAddress } = useLanguage()
   const slot = focusSlot(mosque, now)
   const nowMin = now.getHours() * 60 + now.getMinutes()
   const ago = Math.max(1, nowMin - slot.azanMin)
@@ -745,13 +745,13 @@ const LiveCard = memo(function LiveCard({
       <View style={styles.cardTop}>
         <View style={styles.cardTitle}>
           <ScriptText style={styles.name} numberOfLines={2}>
-            {placeName(mosque.name)}
+            {mosqueName(mosque)}
           </ScriptText>
           <View style={styles.subline}>
             <Ionicons name="location-sharp" size={14} color="#EA4335" />
             <ScriptText style={styles.sublineText} numberOfLines={1}>
               <Text style={styles.sublineBold}>{formatDistance(mosque.distance)}</Text>
-              {` · ${placeName(mosque.area || mosque.address)}`}
+              {` · ${mosque.area ? placeName(mosque.area) : mosqueAddress(mosque)}`}
             </ScriptText>
           </View>
         </View>
@@ -784,7 +784,7 @@ const LiveCard = memo(function LiveCard({
         listeners={listeners}
         elapsed={elapsed}
         azanLabel={slot.azanLabel}
-        label={t(playing ? 'feed.pauseA11y' : 'feed.listenA11y', { name: placeName(mosque.name) })}
+        label={t(playing ? 'feed.pauseA11y' : 'feed.listenA11y', { name: mosqueName(mosque) })}
         onPress={() => onPlay(mosque)}
       />
     </Animated.View>
@@ -812,7 +812,7 @@ const MosqueRow = memo(function MosqueRow({
 }) {
   const styles = useStyles()
   const { mode } = useTheme()
-  const { t, formatDuration, formatClock } = useLanguage()
+  const { t, formatDuration, formatClock, mosqueName } = useLanguage()
   const next = nextAzan(mosque, now)
   return (
     <View style={styles.row}>
@@ -821,7 +821,7 @@ const MosqueRow = memo(function MosqueRow({
       </View>
       <View style={styles.cardTitle}>
         <ScriptText style={styles.rowName} numberOfLines={2}>
-          {placeName(mosque.name)}
+          {mosqueName(mosque)}
         </ScriptText>
         <ScriptText style={styles.rowSub} numberOfLines={1}>
           {t('feed.nextRow', {
@@ -909,7 +909,7 @@ function AddSheet({
   placeName: (value: string) => string
 }) {
   const styles = useStyles()
-  const { t, formatDistance } = useLanguage()
+  const { t, formatDistance, mosqueName } = useLanguage()
   const [query, setQuery] = useState('')
   useEffect(() => {
     if (visible) setQuery('')
@@ -979,7 +979,7 @@ function AddSheet({
                       </View>
                       <View style={styles.cardTitle}>
                         <ScriptText style={styles.rowName} numberOfLines={2}>
-                          {placeName(mosque.name)}
+                          {mosqueName(mosque)}
                         </ScriptText>
                         <ScriptText style={styles.rowSub} numberOfLines={1}>
                           {placeName(mosque.city || mosque.area)} · {t('feed.away', { distance: formatDistance(mosque.distance) })}
@@ -1012,7 +1012,7 @@ function MiniPlayer({
   onStop: () => void
   placeName: (value: string) => string
 }) {
-  const { t } = useLanguage()
+  const { t, mosqueName } = useLanguage()
   const reduce = useReducedMotion()
   const spin = useSharedValue(0)
   useEffect(() => {
@@ -1031,7 +1031,7 @@ function MiniPlayer({
       </View>
       <View style={mini.text}>
         <ScriptText style={mini.name} numberOfLines={1}>
-          {placeName(mosque.name)}
+          {mosqueName(mosque)}
         </ScriptText>
         <View style={mini.sub}>
           <BlinkDot color="#FF4D3D" size={6} />

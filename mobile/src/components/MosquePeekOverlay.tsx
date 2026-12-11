@@ -44,7 +44,7 @@ export function MosquePeekOverlay({
   const styles = useStyles()
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
-  const { t, formatDistance, placeName, digits } = useLanguage()
+  const { t, formatDistance, mosqueName, mosqueAddress, digits } = useLanguage()
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current
   const dragY = useRef(new Animated.Value(0)).current
   const backdropOpacity = useRef(new Animated.Value(0)).current
@@ -129,8 +129,8 @@ export function MosquePeekOverlay({
           </View>
 
           <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
-            <ScriptText style={styles.name}>{placeName(mosque.name)}</ScriptText>
-            <ScriptText style={styles.address}>{placeName(mosque.address)}</ScriptText>
+            <ScriptText style={styles.name}>{mosqueName(mosque)}</ScriptText>
+            <ScriptText style={styles.address}>{mosqueAddress(mosque)}</ScriptText>
 
             <View style={styles.metaRow}>
               <View style={styles.metaChip}>

@@ -21,7 +21,7 @@ const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 export default function AzanDashboardScreen() {
   const styles = useStyles()
   const { colors } = useTheme()
-  const { t, prayerName, placeName } = useLanguage()
+  const { t, prayerName, placeName, mosqueName } = useLanguage()
   const { id } = useLocalSearchParams<{ id: string }>()
   const [mosque, setMosque] = useState<Mosque | null>(null)
   const [loading, setLoading] = useState(true)
@@ -83,7 +83,7 @@ export default function AzanDashboardScreen() {
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <Text style={styles.kicker}>{t('admin.dashboard')}</Text>
-      <Text style={styles.title}>{placeName(mosque.name)}</Text>
+      <Text style={styles.title}>{mosqueName(mosque)}</Text>
       <Text style={styles.sub}>{placeName(mosque.area)}</Text>
 
       <View style={[styles.statusCard, broadcast.live && styles.statusLive]}>

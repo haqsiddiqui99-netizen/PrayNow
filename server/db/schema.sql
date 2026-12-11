@@ -23,7 +23,13 @@ CREATE TABLE IF NOT EXISTS mosques (
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   legacy_id        VARCHAR(32),
   name             VARCHAR(255) NOT NULL,
+  name_hi          VARCHAR(255) NOT NULL DEFAULT '',
+  name_ur          VARCHAR(255) NOT NULL DEFAULT '',
+  name_ar          VARCHAR(255) NOT NULL DEFAULT '',
   address          TEXT NOT NULL,
+  address_hi       TEXT NOT NULL DEFAULT '',
+  address_ur       TEXT NOT NULL DEFAULT '',
+  address_ar       TEXT NOT NULL DEFAULT '',
   area             VARCHAR(255) NOT NULL,
   city             VARCHAR(128) NOT NULL DEFAULT 'Delhi',
   phone            VARCHAR(64),
@@ -409,6 +415,12 @@ ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS timings TEXT NOT NULL DEFAU
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS night_timings TEXT NOT NULL DEFAULT '';
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS maghrib_offset_minutes INTEGER;
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS maghrib_offset_minutes INTEGER;
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS name_hi VARCHAR(255) NOT NULL DEFAULT '';
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS name_ur VARCHAR(255) NOT NULL DEFAULT '';
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS name_ar VARCHAR(255) NOT NULL DEFAULT '';
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS address_hi TEXT NOT NULL DEFAULT '';
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS address_ur TEXT NOT NULL DEFAULT '';
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS address_ar TEXT NOT NULL DEFAULT '';
 ALTER TABLE mosque_night_timings ADD COLUMN IF NOT EXISTS iftar_time VARCHAR(16) NOT NULL DEFAULT '';
 
 -- One saved azan per mosque. A new broadcast replaces the previous file.

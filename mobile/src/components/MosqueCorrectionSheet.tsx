@@ -41,7 +41,7 @@ export function MosqueCorrectionSheet({ mosque, visible, onClose }: Props) {
   const { mode } = useTheme()
   const insets = useSafeAreaInsets()
   const { user } = useAuth()
-  const { t, prayerName, placeName, formatClock } = useLanguage()
+  const { t, prayerName, mosqueName, formatClock } = useLanguage()
   const [topic, setTopic] = useState<CorrectionTopic>('jamaat')
   const [prayer, setPrayer] = useState<PrayerName>('Fajr')
   const [suggestion, setSuggestion] = useState('')
@@ -110,7 +110,7 @@ export function MosqueCorrectionSheet({ mosque, visible, onClose }: Props) {
             <View style={styles.headText}>
               <Text style={styles.title}>{t('correction.title')}</Text>
               <Text style={styles.subtitle} numberOfLines={1}>
-                {placeName(mosque.name)}
+                {mosqueName(mosque)}
               </Text>
             </View>
             <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityLabel={t('mosque.cancel')}>

@@ -23,7 +23,7 @@ const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 export default function MosqueHubScreen() {
   const styles = useStyles()
   const { colors } = useTheme()
-  const { t, prayerName, placeName } = useLanguage()
+  const { t, prayerName, placeName, mosqueName, mosqueAddress } = useLanguage()
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   const [mosque, setMosque] = useState<Mosque | null>(null)
@@ -105,9 +105,9 @@ export default function MosqueHubScreen() {
 
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>{placeName(mosque.name)}</Text>
+      <Text style={styles.title}>{mosqueName(mosque)}</Text>
       <Text style={styles.sub}>{placeName(mosque.area)}</Text>
-      {mosque.address ? <Text style={styles.address}>{placeName(mosque.address)}</Text> : null}
+      {mosque.address ? <Text style={styles.address}>{mosqueAddress(mosque)}</Text> : null}
 
       <Pressable
         style={[styles.hero, styles.heroAzan]}

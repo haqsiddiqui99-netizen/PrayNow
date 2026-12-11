@@ -55,7 +55,13 @@ export type MosqueTimings = Record<PrayerName, MosquePrayerSlot>
 export interface Mosque {
   id: string
   name: string
+  nameHi?: string
+  nameUr?: string
+  nameAr?: string
   address: string
+  addressHi?: string
+  addressUr?: string
+  addressAr?: string
   area: string
   distance: number
   rating: number

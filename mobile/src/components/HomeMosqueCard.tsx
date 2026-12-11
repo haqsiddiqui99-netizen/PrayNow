@@ -61,7 +61,7 @@ export function HomeMosqueCard({
   const styles = useStyles()
   const { colors } = useTheme()
   const router = useRouter()
-  const { t, prayerName, formatDistance, formatDuration, placeName, digits } = useLanguage()
+  const { t, prayerName, formatDistance, formatDuration, mosqueName, mosqueAddress, digits } = useLanguage()
   const merLabel = (mer: string) => (mer === 'PM' ? t('time.pm') : mer === 'AM' ? t('time.am') : mer)
   const { isSubscribed, toggle } = useMosqueNotify()
   const now = useNow()
@@ -124,7 +124,7 @@ export function HomeMosqueCard({
       <View style={styles.head}>
         <View style={styles.title}>
           <ScriptText style={styles.name} numberOfLines={2}>
-            {placeName(mosque.name)}
+            {mosqueName(mosque)}
           </ScriptText>
           <View style={styles.statusRow}>
             <View style={[styles.dot, phase === 'live' && styles.dotLive, phase === 'before' && styles.dotSoon]} />
@@ -151,7 +151,7 @@ export function HomeMosqueCard({
         <View style={styles.routeText}>
           <Text style={styles.dist}>{formatDistance(mosque.distance)}</Text>
           <Text style={styles.addr} numberOfLines={2}>
-            {placeName(mosque.address)}
+            {mosqueAddress(mosque)}
           </Text>
         </View>
         <View style={styles.go}>

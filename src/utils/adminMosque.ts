@@ -6,7 +6,13 @@ export const EMPTY_PERSON: PersonContact = { name: '', mobile: '', photo: '' }
 export function emptyMosqueForm(): Partial<Mosque> {
   return {
     name: '',
+    nameHi: '',
+    nameUr: '',
+    nameAr: '',
     address: '',
+    addressHi: '',
+    addressUr: '',
+    addressAr: '',
     area: '',
     city: 'Kanpur',
     phone: '',

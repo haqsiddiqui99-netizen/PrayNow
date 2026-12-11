@@ -244,11 +244,14 @@ router.post('/admin/mosques', authMiddleware, requireRole('admin'), async (req, 
   try {
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
     const { rows } = await client.query(
-      `INSERT INTO mosques (id, name, address, area, city, phone, lat, lng, sect, imam, imam_mobile, imam_photo,
+      `INSERT INTO mosques (id, name, name_hi, name_ur, name_ar, address, address_hi, address_ur, address_ar,
+         area, city, phone, lat, lng, sect, imam, imam_mobile, imam_photo,
          moazzin_name, moazzin_mobile, moazzin_photo, imams, moazzins, juma_khutba, juma_namaz, juma_sessions, sermon_language, facilities, events, photos, capacity)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING id`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31) RETURNING id`,
       [
-        randomUUID(), f.name, f.address, f.area, f.city || 'Kanpur', f.phone, f.lat, f.lng, f.sect,
+        randomUUID(), f.name, f.name_hi || '', f.name_ur || '', f.name_ar || '',
+        f.address, f.address_hi || '', f.address_ur || '', f.address_ar || '',
+        f.area, f.city || 'Kanpur', f.phone, f.lat, f.lng, f.sect,
         f.imam, f.imam_mobile, f.imam_photo, f.moazzin_name, f.moazzin_mobile, f.moazzin_photo,
         f.imams, f.moazzins, f.juma_khutba, f.juma_namaz, f.juma_sessions, f.sermon_language, f.facilities, f.events, f.photos, f.capacity,
       ],
@@ -278,18 +281,24 @@ router.put('/admin/mosques/:id', authMiddleware, requireRole('admin'), async (re
     const b = req.body || {}
     const f = mosqueFieldsFromBody(b)
     await client.query(
-      `UPDATE mosques SET name=COALESCE($2,name), address=COALESCE($3,address), area=COALESCE($4,area),
-       city=COALESCE($5,city), phone=COALESCE($6,phone), lat=COALESCE($7,lat), lng=COALESCE($8,lng), sect=COALESCE($9,sect),
-       imam=COALESCE($10,imam), imam_mobile=COALESCE($11,imam_mobile), imam_photo=COALESCE($12,imam_photo),
-       moazzin_name=COALESCE($13,moazzin_name), moazzin_mobile=COALESCE($14,moazzin_mobile),
-       moazzin_photo=COALESCE($15,moazzin_photo), imams=COALESCE($16,imams), moazzins=COALESCE($17,moazzins),
-       juma_khutba=COALESCE($18,juma_khutba),
-       juma_namaz=COALESCE($19,juma_namaz), juma_sessions=COALESCE($20,juma_sessions),
-       sermon_language=COALESCE($21,sermon_language),
-       facilities=COALESCE($22,facilities), events=COALESCE($23,events), photos=COALESCE($24,photos),
-       capacity=COALESCE($25,capacity), is_active=COALESCE($26,is_active), updated_at=NOW() WHERE id=$1`,
+      `UPDATE mosques SET name=COALESCE($2,name),
+       name_hi=COALESCE($3,name_hi), name_ur=COALESCE($4,name_ur), name_ar=COALESCE($5,name_ar),
+       address=COALESCE($6,address),
+       address_hi=COALESCE($7,address_hi), address_ur=COALESCE($8,address_ur), address_ar=COALESCE($9,address_ar),
+       area=COALESCE($10,area),
+       city=COALESCE($11,city), phone=COALESCE($12,phone), lat=COALESCE($13,lat), lng=COALESCE($14,lng), sect=COALESCE($15,sect),
+       imam=COALESCE($16,imam), imam_mobile=COALESCE($17,imam_mobile), imam_photo=COALESCE($18,imam_photo),
+       moazzin_name=COALESCE($19,moazzin_name), moazzin_mobile=COALESCE($20,moazzin_mobile),
+       moazzin_photo=COALESCE($21,moazzin_photo), imams=COALESCE($22,imams), moazzins=COALESCE($23,moazzins),
+       juma_khutba=COALESCE($24,juma_khutba),
+       juma_namaz=COALESCE($25,juma_namaz), juma_sessions=COALESCE($26,juma_sessions),
+       sermon_language=COALESCE($27,sermon_language),
+       facilities=COALESCE($28,facilities), events=COALESCE($29,events), photos=COALESCE($30,photos),
+       capacity=COALESCE($31,capacity), is_active=COALESCE($32,is_active), updated_at=NOW() WHERE id=$1`,
       [
-        dbId, f.name, f.address, f.area, f.city, f.phone, f.lat, f.lng, f.sect,
+        dbId, f.name, f.name_hi ?? null, f.name_ur ?? null, f.name_ar ?? null,
+        f.address, f.address_hi ?? null, f.address_ur ?? null, f.address_ar ?? null,
+        f.area, f.city, f.phone, f.lat, f.lng, f.sect,
         f.imam, f.imam_mobile, f.imam_photo, f.moazzin_name, f.moazzin_mobile, f.moazzin_photo,
         f.imams, f.moazzins, f.juma_khutba, f.juma_namaz, f.juma_sessions, f.sermon_language, f.facilities, f.events, f.photos, f.capacity, b.isActive,
       ],
@@ -593,22 +602,35 @@ router.put('/manager/mosques/:id', authMiddleware, requireRole('admin', 'mosque_
       if (pendingReview.length) await queueDetailChange(client, dbId, req.user.sub, edits)
       for (const field of LOCKED_FIELDS) delete b[field]
     }
+    const mf = mosqueFieldsFromBody(b)
     await client.query(
       `UPDATE mosques SET
          name = COALESCE($2, name),
-         address = COALESCE($3, address),
-         area = COALESCE($4, area),
-         phone = COALESCE($5, phone),
-         sect = COALESCE($6, sect),
-         lat = COALESCE($7, lat),
-         lng = COALESCE($8, lng),
-         capacity = COALESCE($9, capacity),
+         name_hi = COALESCE($3, name_hi),
+         name_ur = COALESCE($4, name_ur),
+         name_ar = COALESCE($5, name_ar),
+         address = COALESCE($6, address),
+         address_hi = COALESCE($7, address_hi),
+         address_ur = COALESCE($8, address_ur),
+         address_ar = COALESCE($9, address_ar),
+         area = COALESCE($10, area),
+         phone = COALESCE($11, phone),
+         sect = COALESCE($12, sect),
+         lat = COALESCE($13, lat),
+         lng = COALESCE($14, lng),
+         capacity = COALESCE($15, capacity),
          updated_at = NOW()
        WHERE id = $1`,
       [
         dbId,
         b.name || null,
+        mf.name_hi ?? null,
+        mf.name_ur ?? null,
+        mf.name_ar ?? null,
         b.address || null,
+        mf.address_hi ?? null,
+        mf.address_ur ?? null,
+        mf.address_ar ?? null,
         b.area || null,
         b.phone ?? null,
         b.sect || null,

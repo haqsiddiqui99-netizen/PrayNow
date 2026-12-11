@@ -23,7 +23,7 @@ export function MosqueEventsList({ mosque }: { mosque: Mosque }) {
   const styles = useStyles()
   const { mode } = useTheme()
   const lang = useLanguage()
-  const { t, placeName } = lang
+  const { t, mosqueName } = lang
   const when = useEventWhen()
   const { upcoming, reminding, toggle } = useMosqueEvents(mosque.id)
   const [open, setOpen] = useState(false)
@@ -34,7 +34,7 @@ export function MosqueEventsList({ mosque }: { mosque: Mosque }) {
   const shown = open ? upcoming : upcoming.slice(0, PREVIEW)
 
   const onBell = async (event: MosqueEvent) => {
-    const { on, result } = await toggle(event, placeName(mosque.name))
+    const { on, result } = await toggle(event, mosqueName(mosque))
     if (!on) showToast(t('mevent.off', { title: event.title }), 'notifications-off-outline')
     else if (result === 'denied') showToast(t('home.allowNotifications'), 'notifications-off-outline')
     else if (result === 'unsupported') showToast(t('reminder.phoneOnly'), 'phone-portrait-outline')

@@ -211,7 +211,13 @@ export function MosquesDesk() {
     setNotice('')
     const payload = {
       name: form.name,
+      nameHi: form.nameHi || '',
+      nameUr: form.nameUr || '',
+      nameAr: form.nameAr || '',
       address: form.address,
+      addressHi: form.addressHi || '',
+      addressUr: form.addressUr || '',
+      addressAr: form.addressAr || '',
       area: form.area,
       city: form.city,
       phone: form.phone,
@@ -281,7 +287,7 @@ export function MosquesDesk() {
               </div>
               <div className="fields dense">
                 <label className="c5">
-                  Name
+                  Name (English)
                   <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
                 </label>
                 <label className="c3">
@@ -292,13 +298,37 @@ export function MosquesDesk() {
                   Area
                   <input value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} />
                 </label>
+                <label className="c4">
+                  Name (Hindi)
+                  <input value={form.nameHi || ''} onChange={(e) => setForm({ ...form, nameHi: e.target.value })} dir="auto" />
+                </label>
+                <label className="c4">
+                  Name (Urdu)
+                  <input value={form.nameUr || ''} onChange={(e) => setForm({ ...form, nameUr: e.target.value })} dir="auto" />
+                </label>
+                <label className="c4">
+                  Name (Arabic)
+                  <input value={form.nameAr || ''} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} dir="auto" />
+                </label>
                 <label className="c8">
-                  Address
+                  Address (English)
                   <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} required />
                 </label>
                 <label className="c4">
                   Phone
                   <input inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^\d+\s-]/g, "").slice(0, 18) })} />
+                </label>
+                <label className="c4">
+                  Address (Hindi)
+                  <input value={form.addressHi || ''} onChange={(e) => setForm({ ...form, addressHi: e.target.value })} dir="auto" />
+                </label>
+                <label className="c4">
+                  Address (Urdu)
+                  <input value={form.addressUr || ''} onChange={(e) => setForm({ ...form, addressUr: e.target.value })} dir="auto" />
+                </label>
+                <label className="c4">
+                  Address (Arabic)
+                  <input value={form.addressAr || ''} onChange={(e) => setForm({ ...form, addressAr: e.target.value })} dir="auto" />
                 </label>
                 <label className="c5">
                   Mosque type

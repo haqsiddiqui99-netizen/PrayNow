@@ -48,7 +48,7 @@ export function MosqueCard({
   const { colors } = useTheme()
   const statusAccent = { early: colors.success, 'on-time': colors.warning, late: colors.accent } as const
   const compact = compactProp ?? homeCompact
-  const { t, formatDistance, placeName } = useLanguage()
+  const { t, formatDistance, mosqueName, mosqueAddress } = useLanguage()
   const { delayLongPress, onLongPress, consumePress } = useLongPress(() => onPeek?.(), 420)
   const currentPrayer = getCurrentPrayerForMosques()
   const nextPrayer = getLivePrayerInfo().next.name
@@ -92,13 +92,13 @@ export function MosqueCard({
             <View style={styles.titleBlock}>
               <View style={styles.nameRow}>
                 <ScriptText style={styles.name} numberOfLines={staticCard ? 3 : 2}>
-                  {placeName(mosque.name)}
+                  {mosqueName(mosque)}
                 </ScriptText>
               </View>
               <ScriptText
                 style={[styles.address, compact && styles.addressCompact]}
                 numberOfLines={staticCard ? 3 : compact ? 1 : 2}>
-                {placeName(mosque.address)}
+                {mosqueAddress(mosque)}
               </ScriptText>
               {compact && (
                 <MosqueTimingsGrid

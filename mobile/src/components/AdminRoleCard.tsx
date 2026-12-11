@@ -23,7 +23,7 @@ export function AdminRoleCard({ mosque }: { mosque: { id: string; name: string }
   const styles = useStyles()
   const { mode } = useTheme()
   const paper = paperColors(mode)
-  const { t, placeName } = useLanguage()
+  const { t, mosqueName: localizedMosqueName } = useLanguage()
   const { user, adoptSession, logout } = useAuth()
   const [changes, setChanges] = useState<AdminChange[]>([])
   const [step, setStep] = useState<Step>('idle')
@@ -85,7 +85,7 @@ export function AdminRoleCard({ mosque }: { mosque: { id: string; name: string }
     }
   }
 
-  const mosqueName = placeName(mosque.name)
+  const mosqueName = localizedMosqueName(mosque)
 
   if (step !== 'idle') {
     const forMobile = step === 'mobile'

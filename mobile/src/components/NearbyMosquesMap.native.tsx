@@ -50,7 +50,7 @@ export function NearbyMosquesMap({
   const styles = useStyles()
   const { mode } = useTheme()
   const paper = paperColors(mode)
-  const { t, placeName } = useLanguage()
+  const { t, placeName, mosqueName, mosqueAddress } = useLanguage()
   const mapRef = useRef<MapView>(null)
 
   const region = useMemo(
@@ -94,8 +94,8 @@ export function NearbyMosquesMap({
             <Marker
               key={m.id}
               coordinate={{ latitude: m.lat, longitude: m.lng }}
-              title={placeName(m.name)}
-              description={placeName(m.area || m.address)}
+              title={mosqueName(m)}
+              description={m.area ? placeName(m.area) : mosqueAddress(m)}
               pinColor={selected ? paper.ink : paper.muted}
               onPress={() => onSelectMosque(m)}
             />

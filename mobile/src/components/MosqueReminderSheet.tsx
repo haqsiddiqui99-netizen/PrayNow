@@ -35,7 +35,7 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
   const styles = useStyles()
   const { mode } = useTheme()
   const insets = useSafeAreaInsets()
-  const { t, prayerName, placeName, formatClock } = useLanguage()
+  const { t, prayerName, placeName, mosqueName, formatClock } = useLanguage()
   const { isSubscribed, remindersFor, saveSettings } = useMosqueNotify()
   const [follow, setFollow] = useState(false)
   const [prefs, setPrefs] = useState<MosqueReminderPrefs>(() => remindersFor(mosque.id))
@@ -96,7 +96,7 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
   const onSave = async () => {
     if (busy) return
     setBusy(true)
-    const name = placeName(mosque.name)
+    const name = mosqueName(mosque)
     const wasFollowing = isSubscribed(mosque.id)
     const next = { ...prefs, travel, taraweeh: Boolean(taraweeh && prefs.taraweeh) }
     try {
@@ -134,7 +134,7 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
             <View style={styles.headText}>
               <Text style={styles.title}>{t('reminder.title')}</Text>
               <Text style={styles.subtitle} numberOfLines={1}>
-                {placeName(mosque.name)}
+                {mosqueName(mosque)}
               </Text>
             </View>
             <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityLabel={t('mosque.cancel')}>

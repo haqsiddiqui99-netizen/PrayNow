@@ -111,7 +111,13 @@ function mapMosqueRow(row, timingRows = [], night = null) {
     id: row.legacy_id || row.id,
     dbId: row.id,
     name: row.name,
+    nameHi: row.name_hi || '',
+    nameUr: row.name_ur || '',
+    nameAr: row.name_ar || '',
     address: row.address,
+    addressHi: row.address_hi || '',
+    addressUr: row.address_ur || '',
+    addressAr: row.address_ar || '',
     area: row.area,
     city: row.city || 'Delhi',
     phone: row.phone || '',
@@ -186,9 +192,16 @@ export function mosqueFieldsFromBody(body) {
       namaz: s?.namaz || '',
     }))
     : [{ azan: juma.azan || '', khutba: juma.khutba || '', namaz: juma.namaz || '' }]
+  const localized = (value) => (value == null ? undefined : String(value))
   return {
     name: body.name,
+    name_hi: localized(body.nameHi ?? body.name_hi),
+    name_ur: localized(body.nameUr ?? body.name_ur),
+    name_ar: localized(body.nameAr ?? body.name_ar),
     address: body.address,
+    address_hi: localized(body.addressHi ?? body.address_hi),
+    address_ur: localized(body.addressUr ?? body.address_ur),
+    address_ar: localized(body.addressAr ?? body.address_ar),
     area: body.area,
     city: body.city || null,
     phone: body.phone || null,

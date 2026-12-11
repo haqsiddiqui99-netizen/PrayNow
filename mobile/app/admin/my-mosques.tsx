@@ -21,7 +21,7 @@ export default function MyMosquesScreen() {
   const { colors } = useTheme()
   const router = useRouter()
   const { user, logout } = useAuth()
-  const { t, placeName } = useLanguage()
+  const { t, placeName, mosqueName } = useLanguage()
   const [mosques, setMosques] = useState<Mosque[]>([])
   const [liveIds, setLiveIds] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
@@ -97,7 +97,7 @@ export default function MyMosquesScreen() {
               <Pressable onPress={() => router.push(`/admin/mosque/${m.id}`)}>
                 <View style={styles.cardTop}>
                   <Text style={styles.name} numberOfLines={1}>
-                    {placeName(m.name)}
+                    {mosqueName(m)}
                   </Text>
                   <View style={[styles.chip, live ? styles.chipLive : styles.chipOff]}>
                     <Text style={[styles.chipText, live && styles.chipTextLive]}>

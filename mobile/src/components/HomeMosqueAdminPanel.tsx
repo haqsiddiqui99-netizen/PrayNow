@@ -21,7 +21,7 @@ export function HomeMosqueAdminPanel({ visible }: Props) {
   const styles = useStyles()
   const { colors } = useTheme()
   const router = useRouter()
-  const { placeName } = useLanguage()
+  const { mosqueName } = useLanguage()
   const [mosque, setMosque] = useState<Mosque | null>(null)
   const [mosqueCount, setMosqueCount] = useState(0)
   const [live, setLive] = useState(false)
@@ -118,7 +118,7 @@ export function HomeMosqueAdminPanel({ visible }: Props) {
           <View style={{ flex: 1 }}>
             <Text style={styles.kicker}>Live Azan</Text>
             <Text style={styles.mosqueName} numberOfLines={1}>
-              {placeName(mosque.name)}
+              {mosqueName(mosque)}
             </Text>
             {mosqueCount > 1 ? (
               <Text style={styles.meta}>{mosqueCount} mosques · showing first · tap Go Live to pick</Text>

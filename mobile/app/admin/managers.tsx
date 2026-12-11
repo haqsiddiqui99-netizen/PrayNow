@@ -42,7 +42,7 @@ export default function ManagersScreen() {
   const styles = useStyles()
   const { colors } = useTheme()
   const { user } = useAuth()
-  const { t, placeName } = useLanguage()
+  const { t, placeName, mosqueName } = useLanguage()
   const router = useRouter()
   const [users, setUsers] = useState<AdminUserRow[]>([])
   const [mosques, setMosques] = useState<Mosque[]>([])
@@ -304,7 +304,7 @@ export default function ManagersScreen() {
             return (
               <Pressable key={m.id} style={styles.checkRow} onPress={() => toggleMosque(m.id)}>
                 <View style={[styles.check, on && styles.checkOn]} />
-                <Text style={styles.checkLabel}>{placeName(m.name)}</Text>
+                <Text style={styles.checkLabel}>{mosqueName(m)}</Text>
               </Pressable>
             )
           })}

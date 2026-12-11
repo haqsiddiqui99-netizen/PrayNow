@@ -30,7 +30,7 @@ const DEFAULT_TARAWEH: TaraweehSettings = {
 export default function EditTimingsScreen() {
   const styles = useStyles()
   const { colors } = useTheme()
-  const { t, prayerName, placeName, digits } = useLanguage()
+  const { t, prayerName, placeName, mosqueName, digits } = useLanguage()
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   const [mosque, setMosque] = useState<Mosque | null>(null)
@@ -123,7 +123,7 @@ export default function EditTimingsScreen() {
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.title} numberOfLines={1}>
-        {placeName(mosque.name)}
+        {mosqueName(mosque)}
       </Text>
 
       <View style={styles.card}>

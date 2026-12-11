@@ -7,7 +7,10 @@ import { getJumaSessions } from '@/src/utils/jumaTimings'
 
 const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 
-export type ShareLang = Pick<ReturnType<typeof useLanguage>, 't' | 'prayerName' | 'placeName' | 'formatClock' | 'digits'>
+export type ShareLang = Pick<
+  ReturnType<typeof useLanguage>,
+  't' | 'prayerName' | 'placeName' | 'mosqueName' | 'mosqueAddress' | 'formatClock' | 'digits'
+>
 
 /** Opens WhatsApp with the message ready; falls back to the phone's share sheet. */
 export async function shareToWhatsApp(message: string): Promise<void> {
@@ -46,7 +49,7 @@ export function todayTimesMessage(
 }
 
 export function mosqueMessage(lang: ShareLang, mosque: Mosque): string {
-  const lines: string[] = [lang.placeName(mosque.name)]
+  const lines: string[] = [lang.mosqueName(mosque)]
   const place = [mosque.area, mosque.city].filter(Boolean).map((part) => lang.placeName(part)).join(', ')
   if (place) lines.push(place)
   const jamaat = PRAYERS.flatMap((p) => {
@@ -89,11 +92,11 @@ export function eventMessage(
   lang: ShareLang,
   event: MosqueEvent,
   when: string,
-  mosque?: Pick<Mosque, 'name' | 'lat' | 'lng'> | null,
+  mosque?: Pick<Mosque, 'name' | 'nameHi' | 'nameUr' | 'nameAr' | 'lat' | 'lng'> | null,
 ): string {
   const repeat = repeatOf(event)
   const lines = [event.title, repeat === 'none' ? when : lang.t('share.repeatsFrom', { every: lang.t(REPEAT_LABEL[repeat]), when })]
-  if (mosque?.name) lines.push(lang.t('share.at', { mosque: lang.placeName(mosque.name) }))
+  if (mosque?.name) lines.push(lang.t('share.at', { mosque: lang.mosqueName(mosque) }))
   if (event.details) lines.push('', event.details)
   if (mosque && (mosque.lat || mosque.lng)) lines.push('', `${lang.t('share.map')}: ${mapLink(mosque.lat, mosque.lng)}`)
   lines.push('', lang.t('share.footer'))

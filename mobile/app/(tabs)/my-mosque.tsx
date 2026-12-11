@@ -133,7 +133,7 @@ export default function MyMosqueTab() {
   const { mode } = useTheme()
   const insets = useSafeAreaInsets()
   const { user } = useAuth()
-  const { prayerName, placeName, t, facilityName, digits } = useLanguage()
+  const { prayerName, placeName, mosqueName, t, facilityName, digits } = useLanguage()
   const muted = mode === 'dark' ? '#9DBAB4' : '#5A6676'
 
   const [mosque, setMosque] = useState<Mosque | null>(null)
@@ -397,7 +397,7 @@ export default function MyMosqueTab() {
           <View style={styles.header}>
             <Text style={styles.kicker}>{t('admin.yours')}</Text>
             <Text style={styles.name} numberOfLines={2}>
-              {placeName(mosque.name)}
+              {mosqueName(mosque)}
             </Text>
           </View>
 

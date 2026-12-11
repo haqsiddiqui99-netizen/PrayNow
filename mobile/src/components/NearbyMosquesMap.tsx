@@ -26,7 +26,7 @@ export function NearbyMosquesMap({
   const styles = useStyles()
   const { mode } = useTheme()
   const paper = paperColors(mode)
-  const { t, placeName } = useLanguage()
+  const { t, placeName, mosqueName, mosqueAddress } = useLanguage()
   const pinMosques = mosques.filter((m) => Number.isFinite(m.lat) && Number.isFinite(m.lng))
 
   return (
@@ -65,10 +65,10 @@ export function NearbyMosquesMap({
                 />
                 <View style={styles.rowText}>
                   <ScriptText style={[styles.name, selected && styles.nameOn]} numberOfLines={2}>
-                    {placeName(m.name)}
+                    {mosqueName(m)}
                   </ScriptText>
                   <ScriptText style={[styles.meta, selected && styles.metaOn]} numberOfLines={1}>
-                    {placeName(m.area || m.address)}
+                    {m.area ? placeName(m.area) : mosqueAddress(m)}
                   </ScriptText>
                 </View>
               </Pressable>
