@@ -48,7 +48,6 @@ export type HomeAmenityKey = (typeof HOME_AMENITY_CATALOG)[number]['key']
 /** Facilities people can filter nearby mosques by; matched through the same keys used for translation. */
 export const FACILITY_FILTERS = [
   { id: 'women', label: 'facility.womenSection', icon: 'Women section', keys: ['facility.womenSection', 'facility.womenPrayer'] },
-  { id: 'parking', label: 'facility.parking', icon: 'Parking', keys: ['facility.parking', 'facility.parking2', 'facility.parking4'] },
   { id: 'parking2', label: 'facility.parking2', icon: 'Two-wheeler parking', keys: ['facility.parking2'] },
   { id: 'parking4', label: 'facility.parking4', icon: 'Four-wheeler parking', keys: ['facility.parking4'] },
   { id: 'chairs', label: 'facility.chairs', icon: 'Chairs available', keys: ['facility.chairs'] },

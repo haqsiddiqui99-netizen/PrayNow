@@ -1,7 +1,7 @@
 // Sentinel radius meaning "everywhere in the city" (no distance cap).
 export const CITY_RADIUS_KM = 9999
 
-export const MOSQUE_RADIUS_OPTIONS = [0.5, 1, 5, 20, CITY_RADIUS_KM] as const
+export const MOSQUE_RADIUS_OPTIONS = [0.5, 1, 5, CITY_RADIUS_KM] as const
 export type MosqueRadiusKm = (typeof MOSQUE_RADIUS_OPTIONS)[number]
 
 /** Ruler stops with display labels — equal visual intervals on the scale. */
@@ -9,7 +9,6 @@ export const MOSQUE_RADIUS_STOPS: { value: MosqueRadiusKm; label: string }[] = [
   { value: 0.5, label: '500 m' },
   { value: 1, label: '1 km' },
   { value: 5, label: '5 km' },
-  { value: 20, label: '20 km' },
   { value: CITY_RADIUS_KM, label: 'City' },
 ]
 

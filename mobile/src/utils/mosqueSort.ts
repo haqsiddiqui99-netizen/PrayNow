@@ -11,6 +11,7 @@ export type MosqueSortMode =
   | 'capacity-low'
 
 export type MosqueMadhabFilter = 'all' | 'hanafi' | 'shafii' | 'maliki' | 'hanbali' | 'jafri'
+export type MosqueMadhabId = Exclude<MosqueMadhabFilter, 'all'>
 
 /** @deprecated Use MosqueMadhabFilter */
 export type MosqueSectFilter = MosqueMadhabFilter
@@ -27,6 +28,10 @@ export const MOSQUE_MADHAB_OPTIONS: {
   { id: 'hanbali', label: 'Hanbali', imam: 'Imam Ahmad ibn Hanbal' },
   { id: 'jafri', label: 'Jafri', imam: 'Imam Jafar al-Sadiq' },
 ]
+
+export const MOSQUE_MADHAB_IDS = MOSQUE_MADHAB_OPTIONS.map((o) => o.id).filter(
+  (id): id is MosqueMadhabId => id !== 'all',
+)
 
 /** @deprecated Use MOSQUE_MADHAB_OPTIONS */
 export const MOSQUE_SECT_OPTIONS = MOSQUE_MADHAB_OPTIONS
@@ -63,13 +68,25 @@ function mosqueMatchesMadhab(mosqueSect: string, madhab: Exclude<MosqueMadhabFil
   return LEGACY_SECT_TO_MADHAB[normalized] === madhab
 }
 
-export function filterMosquesByMadhab(mosques: Mosque[], madhab: MosqueMadhabFilter): Mosque[] {
-  if (madhab === 'all') return mosques
-  return mosques.filter((m) => mosqueMatchesMadhab(m.sect || '', madhab))
+/** Keeps mosques matching any selected madhab. Empty / `all` means no madhab filter. */
+export function filterMosquesByMadhab(
+  mosques: Mosque[],
+  madhab: MosqueMadhabFilter | readonly MosqueMadhabId[],
+): Mosque[] {
+  const selected: MosqueMadhabId[] = Array.isArray(madhab)
+    ? [...madhab]
+    : madhab === 'all'
+      ? []
+      : [madhab]
+  if (!selected.length) return mosques
+  return mosques.filter((m) => selected.some((id) => mosqueMatchesMadhab(m.sect || '', id)))
 }
 
 /** @deprecated Use filterMosquesByMadhab */
-export function filterMosquesBySect(mosques: Mosque[], sect: MosqueSectFilter): Mosque[] {
+export function filterMosquesBySect(
+  mosques: Mosque[],
+  sect: MosqueSectFilter | readonly MosqueMadhabId[],
+): Mosque[] {
   return filterMosquesByMadhab(mosques, sect)
 }
 

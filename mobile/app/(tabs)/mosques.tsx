@@ -1,8 +1,7 @@
 import { useRouter } from 'expo-router'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import {
   ActivityIndicator,
-  Dimensions,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,7 +16,8 @@ import { ScreenHeader } from '@/src/components/AppHeader'
 import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { MosqueCard } from '@/src/components/MosqueCard'
-import { MosqueFilterSheet, type FilterDropdownAnchor } from '@/src/components/MosqueFilterSheet'
+import { MosqueFilterChip } from '@/src/components/MosqueFilterSheet'
+import { MosqueMadhabChip } from '@/src/components/MosqueMadhabChip'
 import { MosqueRadiusChips } from '@/src/components/MosqueRadiusChips'
 import { MosqueSortBar } from '@/src/components/MosqueSortBar'
 import { NearbyMosquesMap } from '@/src/components/NearbyMosquesMap'
@@ -36,9 +36,9 @@ import type { Mosque } from '@/src/types'
 import { filterMosquesByFacilities, type FacilityFilterId } from '@/src/utils/facilities'
 import { openNearbyMosquesOnMap } from '@/src/utils/maps'
 import {
-  filterMosquesBySect,
+  filterMosquesByMadhab,
   sortMosques,
-  type MosqueSectFilter,
+  type MosqueMadhabId,
   type MosqueSortMode,
 } from '@/src/utils/mosqueSort'
 
@@ -53,21 +53,18 @@ export default function MosquesScreen() {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const tabBarHeight = useBottomTabBarHeight()
-  const filterBtnRef = useRef<View>(null)
   const { t, formatRadius, placeName } = useLanguage()
   const { location, loading: locLoading } = useLocation()
   const { mosques, loading, failed, reload, citySupported, detectedCity } = useMosques(location)
   const [sortMode, setSortMode] = useState<MosqueSortMode>('nearest')
-  const [sectFilter, setSectFilter] = useState<MosqueSectFilter>('all')
+  const [madhabFilter, setMadhabFilter] = useState<MosqueMadhabId[]>([])
   const [facilityFilter, setFacilityFilter] = useState<FacilityFilterId[]>([])
   const [radiusKm, setRadiusKm] = useState<MosqueRadiusKm>(DEFAULT_MOSQUE_RADIUS_KM)
-  const [filterOpen, setFilterOpen] = useState(false)
-  const [filterAnchor, setFilterAnchor] = useState<FilterDropdownAnchor | null>(null)
   const [mosqueSearch, setMosqueSearch] = useState('')
   const [peekMosque, setPeekMosque] = useState<Mosque | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('list')
 
-  const filteredByMadhab = filterMosquesByFacilities(filterMosquesBySect(mosques, sectFilter), facilityFilter)
+  const filteredByMadhab = filterMosquesByFacilities(filterMosquesByMadhab(mosques, madhabFilter), facilityFilter)
   const filteredByRadius = filterMosquesByRadius(sortMosques(filteredByMadhab, sortMode), radiusKm)
   const searchQuery = mosqueSearch.trim().toLowerCase()
   const filtered = searchQuery
@@ -80,7 +77,7 @@ export default function MosquesScreen() {
     : filteredByRadius
 
   const activeFilterCount =
-    (sectFilter !== 'all' ? 1 : 0) + (radiusKm !== DEFAULT_MOSQUE_RADIUS_KM ? 1 : 0) + facilityFilter.length
+    (radiusKm !== DEFAULT_MOSQUE_RADIUS_KM ? 1 : 0) + facilityFilter.length
 
   const emptyRadiusText =
     radiusKm >= CITY_RADIUS_KM
@@ -91,7 +88,7 @@ export default function MosquesScreen() {
     ? t('mosques.emptySearch', { query: mosqueSearch.trim() })
     : facilityFilter.length
       ? t('filter.emptyFacilities')
-      : sectFilter !== 'all'
+      : madhabFilter.length
       ? t('mosques.emptyMadhab')
       : emptyRadiusText
 
@@ -105,20 +102,6 @@ export default function MosquesScreen() {
     : location.region && location.region !== location.city
       ? `${location.region}, ${location.city}`
       : location.label
-
-  const openFilter = () => {
-    const node = filterBtnRef.current
-    if (!node) {
-      setFilterAnchor(null)
-      setFilterOpen(true)
-      return
-    }
-    node.measureInWindow((x, y, width, height) => {
-      const screenW = Dimensions.get('window').width
-      setFilterAnchor({ top: y + height + 6, right: Math.max(12, screenW - x - width) })
-      setFilterOpen(true)
-    })
-  }
 
   const exploreCardProps = {
     compact: true as const,
@@ -160,19 +143,20 @@ export default function MosquesScreen() {
           onChange={setSortMode}
           compact
           hintBackgroundColor={paper.page}
+          trailing={<MosqueMadhabChip value={madhabFilter} onChange={setMadhabFilter} />}
         />
       </View>
 
       <View style={styles.toolRow}>
-        <Pressable ref={filterBtnRef} style={styles.filterBtn} onPress={openFilter} hitSlop={6}>
-          <Ionicons name="options-outline" size={16} color={paper.ink} />
-          <Text style={styles.filterBtnText}>{t('common.filter')}</Text>
-          {activeFilterCount > 0 && (
-            <View style={styles.filterBadge}>
-              <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
-            </View>
-          )}
-        </Pressable>
+        <MosqueFilterChip
+          facilities={facilityFilter}
+          onChangeFacilities={setFacilityFilter}
+          onClearAll={() => {
+            setFacilityFilter([])
+            setRadiusKm(DEFAULT_MOSQUE_RADIUS_KM)
+          }}
+          activeCount={activeFilterCount}
+        />
         <View style={styles.viewToggleCol}>
           <Text style={styles.viewLabel}>{t('common.view')}</Text>
           <View style={styles.viewToggle}>
@@ -299,20 +283,6 @@ export default function MosquesScreen() {
         </View>
       )}
 
-      <MosqueFilterSheet
-        visible={filterOpen}
-        anchor={filterAnchor}
-        sectFilter={sectFilter}
-        onChangeSect={setSectFilter}
-        facilities={facilityFilter}
-        onChangeFacilities={setFacilityFilter}
-        onClearAll={() => {
-          setSectFilter('all')
-          setFacilityFilter([])
-          setRadiusKm(DEFAULT_MOSQUE_RADIUS_KM)
-        }}
-        onClose={() => setFilterOpen(false)}
-      />
     </ScrollView>
   )
 }
@@ -338,28 +308,6 @@ const useStyles = makeStyles(({ mode }) => {
     marginTop: 8,
     marginBottom: 4,
   },
-  filterBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
-    backgroundColor: paper.chip,
-    flexShrink: 0,
-    alignSelf: 'center',
-  },
-  filterBtnText: { fontFamily: 'Figtree_700Bold', fontSize: 13, color: paper.ink },
-  filterBadge: {
-    minWidth: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#B3261E',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
-  filterBadgeText: { fontFamily: 'Figtree_700Bold', fontSize: 8, color: '#fff' },
   viewToggleCol: {
     alignItems: 'center',
     gap: 2,

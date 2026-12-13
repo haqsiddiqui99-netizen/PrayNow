@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
-  Dimensions,
   Platform,
   Pressable,
   RefreshControl,
@@ -21,12 +20,13 @@ import { CityPickerSheet } from '@/src/components/CityPickerSheet'
 import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { MosqueCard } from '@/src/components/MosqueCard'
-import { MosqueFilterSheet, type FilterDropdownAnchor } from '@/src/components/MosqueFilterSheet'
+import { MosqueFilterChip } from '@/src/components/MosqueFilterSheet'
+import { MosqueMadhabChip } from '@/src/components/MosqueMadhabChip'
 import { MosqueRadiusChips } from '@/src/components/MosqueRadiusChips'
 import { MosqueSortBar } from '@/src/components/MosqueSortBar'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { PrayerHomeCard, prayerDayFromConfig } from '@/src/components/PrayerHomeCard'
-import { paperColors, radius } from '@/src/constants/theme'
+import { paperColors } from '@/src/constants/theme'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import {
   CITY_RADIUS_KM,
@@ -47,9 +47,9 @@ import type { Mosque } from '@/src/types'
 import { getLivePrayerInfo } from '@/src/utils/prayerSchedule'
 import { shareToWhatsApp, todayTimesMessage } from '@/src/utils/share'
 import {
-  filterMosquesBySect,
+  filterMosquesByMadhab,
   sortMosques,
-  type MosqueSectFilter,
+  type MosqueMadhabId,
   type MosqueSortMode,
 } from '@/src/utils/mosqueSort'
 
@@ -89,12 +89,9 @@ export default function HomeScreen() {
   const { mosques, loading, failed, reload, citySupported, detectedCity, supportedCity } = useMosques(location)
   const [prayerInfo, setPrayerInfo] = useState(() => getLivePrayerInfo(new Date(), cityPrayer))
   const [sortMode, setSortMode] = useState<MosqueSortMode>('nearest')
-  const [sectFilter, setSectFilter] = useState<MosqueSectFilter>('all')
+  const [madhabFilter, setMadhabFilter] = useState<MosqueMadhabId[]>([])
   const [facilityFilter, setFacilityFilter] = useState<FacilityFilterId[]>([])
   const [radiusKm, setRadiusKm] = useState<MosqueRadiusKm>(DEFAULT_MOSQUE_RADIUS_KM)
-  const [filterOpen, setFilterOpen] = useState(false)
-  const [filterAnchor, setFilterAnchor] = useState<FilterDropdownAnchor | null>(null)
-  const filterBtnRef = useRef<View>(null)
   const [cityPickerOpen, setCityPickerOpen] = useState(false)
   const [now, setNow] = useState(new Date())
   const hijriParts = hijriOf(now)
@@ -154,7 +151,7 @@ export default function HomeScreen() {
     }
   }, [cityPrayer])
 
-  const filtered = filterMosquesByFacilities(filterMosquesBySect(mosques, sectFilter), facilityFilter)
+  const filtered = filterMosquesByFacilities(filterMosquesByMadhab(mosques, madhabFilter), facilityFilter)
   const nearbyByRadius = filterMosquesByRadius(sortMosques(filtered, sortMode), radiusKm)
   const searchQuery = mosqueSearch.trim().toLowerCase()
   const nearbyAll = searchQuery
@@ -172,7 +169,7 @@ export default function HomeScreen() {
       : nearbyAll.slice(0, HOME_NEARBY_PREVIEW_LIMIT)
   const nearbyTotal = nearbyAll.length
   const activeFilterCount =
-    (sectFilter !== 'all' ? 1 : 0) + (radiusKm !== DEFAULT_MOSQUE_RADIUS_KM ? 1 : 0) + facilityFilter.length
+    (radiusKm !== DEFAULT_MOSQUE_RADIUS_KM ? 1 : 0) + facilityFilter.length
   const locationLine = locLoading
     ? t('common.updating')
     : location.region && location.region !== location.city
@@ -195,36 +192,6 @@ export default function HomeScreen() {
 
   const nearbyCountText = loading ? t('common.updating') : digits(`${nearbyTotal} · ${radiusScope}`)
 
-  const openFilter = () => {
-    const node = filterBtnRef.current
-    if (!node) {
-      setFilterAnchor(null)
-      setFilterOpen(true)
-      return
-    }
-    node.measureInWindow((x, y, width, height) => {
-      const screenW = Dimensions.get('window').width
-      setFilterAnchor({ top: y + height + 6, right: Math.max(12, screenW - x - width) })
-      setFilterOpen(true)
-    })
-  }
-
-  const filterButton = (
-    <Pressable
-      ref={filterBtnRef}
-      style={styles.filterBtn}
-      onPress={openFilter}
-      hitSlop={6}>
-      <Ionicons name="options-outline" size={16} color={paper.ink} />
-      <Text style={styles.filterBtnText}>{t('common.filter')}</Text>
-      {activeFilterCount > 0 && (
-        <View style={styles.filterBadge}>
-          <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
-        </View>
-      )}
-    </Pressable>
-  )
-
   const nearbyRadius = (
     <MosqueRadiusChips value={radiusKm} onChange={setRadiusKm} />
   )
@@ -237,7 +204,17 @@ export default function HomeScreen() {
       modes={HOME_SORT_MODES}
       showIcons={false}
       hintBackgroundColor={mode === 'dark' ? '#122027' : '#FFFFFF'}
-      trailing={filterButton}
+      trailing={
+        <>
+          <MosqueMadhabChip value={madhabFilter} onChange={setMadhabFilter} />
+          <MosqueFilterChip
+            facilities={facilityFilter}
+            onChangeFacilities={setFacilityFilter}
+            onClearAll={() => setFacilityFilter([])}
+            activeCount={activeFilterCount}
+          />
+        </>
+      }
     />
   )
 
@@ -365,20 +342,6 @@ export default function HomeScreen() {
         onClose={() => setCityPickerOpen(false)}
       />
 
-      <MosqueFilterSheet
-        visible={filterOpen}
-        anchor={filterAnchor}
-        sectFilter={sectFilter}
-        onChangeSect={setSectFilter}
-        facilities={facilityFilter}
-        onChangeFacilities={setFacilityFilter}
-        onClearAll={() => {
-          setSectFilter('all')
-          setFacilityFilter([])
-        }}
-        onClose={() => setFilterOpen(false)}
-      />
-
       <Animated.View
         style={[
           styles.headerWrap,
@@ -466,29 +429,6 @@ const useStyles = makeStyles(({ mode }) => {
     color: paper.muted,
   },
 
-  filterBtn: {
-    flexGrow: 0,
-    flexShrink: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
-    backgroundColor: paper.chip,
-  },
-  filterBtnText: { fontFamily: 'Figtree_700Bold', fontSize: 13, color: paper.ink },
-  filterBadge: {
-    minWidth: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#B3261E',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
-  filterBadgeText: { fontSize: 8, fontWeight: '800', color: '#fff' },
   sortRow: {
     flexDirection: 'row',
     alignItems: 'center',

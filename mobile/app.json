@@ -18,7 +18,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/brand/adaptive-foreground.png",
-        "backgroundColor": "#0d47a1"
+        "backgroundColor": "#F0E9DA"
       },
       "permissions": [
         "ACCESS_FINE_LOCATION",
@@ -42,7 +42,7 @@
         {
           "image": "./assets/brand/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#0d47a1"
+          "backgroundColor": "#F0E9DA"
         }
       ],
       [

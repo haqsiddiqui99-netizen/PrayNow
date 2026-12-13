@@ -11,7 +11,6 @@ const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const FACILITY_OPTIONS = [
   'Wudu Area',
   'Washroom',
-  'Parking',
   'Two-wheeler parking',
   'Four-wheeler parking',
   'WiFi',

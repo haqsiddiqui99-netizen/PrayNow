@@ -1,14 +1,26 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <g transform="translate(512 512) scale(0.72) translate(-512 -512)">
-    
-    <path d="M 286 768 L 286 518 C 286 338 378 232 512 152 C 646 232 738 338 738 518 L 738 768" fill="none" stroke="#FFFFFF" stroke-width="82" stroke-linecap="round" stroke-linejoin="round"/>
-    
-    <mask id="cfg">
-      <rect x="-400" y="-400" width="2000" height="2000" fill="#000"/>
-      <circle cx="536" cy="512" r="122" fill="#fff"/>
-      <circle cx="579.92" cy="487.6" r="92.72" fill="#000"/>
-    </mask>
-    <circle cx="536" cy="512" r="122" fill="#E8C56B" mask="url(#cfg)"/>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+  <filter id="rough" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+    <feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="2" seed="4" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="11" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="rough2" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+    <feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="2" seed="17" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="16" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="grain" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="9"/>
+    <feColorMatrix type="matrix" values="0 0 0 0 0.35  0 0 0 0 0.3  0 0 0 0 0.2  0 0 0 0.16 0"/>
+  </filter>
+  <path id="pinBody" d="M310.8 586.7 A255 255 0 1 1 713.2 586.7 L512 845 Z"/>
+  <path id="cresPin" d="M517.1 324.8 A112 112 0 1 0 609.4 473.9 A90 90 0 1 1 517.1 324.8 Z"/>
+  <polygon id="starPin" points="574,394 581.05,414.29 602.53,414.73 585.41,427.71 591.63,448.27 574,436 556.37,448.27 562.59,427.71 545.47,414.73 566.95,414.29"/>
+</defs><g transform="translate(512 512) scale(0.78) translate(-512 -512)">
+  <g transform="translate(11 9)" opacity=".62"><use href="#pinBody" fill="#60A0D8"/></g>
+  <g transform="translate(11 9)" opacity=".3"><circle cx="512" cy="430" r="168" fill="#46A88A"/></g>
+  <g transform="translate(11 9)" opacity=".9"><use href="#cresPin" fill="#E8BD5C"/></g>
+  <g fill="none" stroke="#242C48" stroke-linecap="round" stroke-linejoin="round">
+    <g filter="url(#rough)" stroke-width="11"><use href="#pinBody"/><circle cx="512" cy="430" r="168"/><use href="#cresPin"/><use href="#starPin"/></g>
+    <g filter="url(#rough2)" stroke-width="5" opacity=".45"><use href="#pinBody"/><circle cx="512" cy="430" r="168"/><use href="#cresPin"/></g>
   </g>
-</svg>
+  <g transform="translate(11 9)" opacity=".9"><use href="#starPin" fill="#E8BD5C"/></g></g></svg>
