@@ -24,17 +24,18 @@ import { MosqueFilterChip } from '@/src/components/MosqueFilterSheet'
 import { MosqueMadhabChip } from '@/src/components/MosqueMadhabChip'
 import { MosqueRadiusChips } from '@/src/components/MosqueRadiusChips'
 import { MosqueSortBar } from '@/src/components/MosqueSortBar'
+import { NearbyMosquesMap } from '@/src/components/NearbyMosquesMap'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { PrayerHomeCard, prayerDayFromConfig } from '@/src/components/PrayerHomeCard'
-import { paperColors } from '@/src/constants/theme'
+import { paperColors, radius } from '@/src/constants/theme'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import {
   CITY_RADIUS_KM,
   DEFAULT_MOSQUE_RADIUS_KM,
   filterMosquesByRadius,
-  HOME_NEARBY_PREVIEW_LIMIT,
   type MosqueRadiusKm,
 } from '@/src/constants/mosqueRadius'
+import { openNearbyMosquesOnMap } from '@/src/utils/maps'
 import { useCityPrayer } from '@/src/context/CityPrayerContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import type { TranslationKey } from '@/src/i18n/translations'
@@ -55,13 +56,17 @@ import {
 
 const AnimatedScrollView = Animated.createAnimatedComponent(ScrollView)
 
-/** Home keeps the three sorts people actually use; the Mosques tab has them all. */
+type ViewMode = 'list' | 'map'
+
+/** Primary sorts on Home; capacity sorts stay available via farthest/nearest focus. */
 const HOME_SORT_MODES: ReadonlyArray<MosqueSortMode> = [
   'nearest',
   'early-namaz',
   'late-namaz',
   'farthest',
 ]
+
+const DEFAULT_TRAVEL_MODE = 'driving' as const
 
 export default function HomeScreen() {
   const styles = useStyles()
@@ -98,6 +103,8 @@ export default function HomeScreen() {
   const hijriToday = digits(`${hijriParts.day} ${t(`hijri.${hijriParts.month}` as TranslationKey)} ${hijriParts.year}`)
   const prayerDay = useMemo(() => prayerDayFromConfig(cityPrayer, hijriToday), [cityPrayer, hijriToday])
   const [mosqueSearch, setMosqueSearch] = useState('')
+  const [viewMode, setViewMode] = useState<ViewMode>('list')
+  const [peekMosque, setPeekMosque] = useState<Mosque | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState<number | null>(null)
 
@@ -162,11 +169,7 @@ export default function HomeScreen() {
         return haystack.includes(searchQuery)
       })
     : nearbyByRadius
-  // Distance chips keep a short home preview; search / Within City lists every match in range.
-  const nearby =
-    searchQuery || radiusKm >= CITY_RADIUS_KM
-      ? nearbyAll
-      : nearbyAll.slice(0, HOME_NEARBY_PREVIEW_LIMIT)
+  const nearby = nearbyAll
   const nearbyTotal = nearbyAll.length
   const activeFilterCount =
     (radiusKm !== DEFAULT_MOSQUE_RADIUS_KM ? 1 : 0) + facilityFilter.length
@@ -301,27 +304,71 @@ export default function HomeScreen() {
               </Pressable>
             ) : null}
           </View>
-          {nearbySort}
-          {!loading && !failed && citySupported && nearbyTotal === 0 && (
+          <View style={styles.toolsRow}>
+            <View style={styles.sortGrow}>{nearbySort}</View>
+            <View style={styles.viewToggleCol}>
+              <Text style={styles.viewLabel}>{t('common.view')}</Text>
+              <View style={styles.viewToggle}>
+                <Pressable
+                  style={[styles.viewToggleBtn, viewMode === 'list' && styles.viewToggleBtnActive]}
+                  onPress={() => setViewMode('list')}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: viewMode === 'list' }}>
+                  <Ionicons name="list" size={16} color={viewMode === 'list' ? paper.onInk : paper.muted} />
+                </Pressable>
+                <Pressable
+                  style={[styles.viewToggleBtn, viewMode === 'map' && styles.viewToggleBtnActive]}
+                  onPress={() => setViewMode('map')}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: viewMode === 'map' }}>
+                  <Ionicons name="map" size={16} color={viewMode === 'map' ? paper.onInk : paper.muted} />
+                </Pressable>
+              </View>
+            </View>
+          </View>
+          {!loading && !failed && citySupported && nearbyTotal === 0 && viewMode === 'list' ? (
             <Text style={styles.emptyNearby}>
               {searchQuery
                 ? t('mosques.emptySearch', { query: mosqueSearch.trim() })
                 : t('mosques.emptyHint', { city: supportedCity?.name ?? '' })}
             </Text>
-          )}
+          ) : null}
           </View>
-          {loading && nearbyTotal === 0 ? (
+          {viewMode === 'map' ? (
+            <View style={styles.mapSection}>
+              <NearbyMosquesMap
+                mosques={nearby}
+                userLat={location.lat}
+                userLng={location.lng}
+                selectedId={peekMosque?.id ?? null}
+                onSelectMosque={(m) => setPeekMosque(m)}
+                onOpenInGoogleMaps={() =>
+                  void openNearbyMosquesOnMap(nearby, location.lat, location.lng, DEFAULT_TRAVEL_MODE)
+                }
+              />
+              {peekMosque ? (
+                <View style={styles.mapSelectedCard}>
+                  <MosqueCard mosque={peekMosque} travelMode={DEFAULT_TRAVEL_MODE} homeCompact />
+                </View>
+              ) : nearby.length > 0 ? (
+                <Text style={styles.mapHint}>Tap a pin to see mosque details</Text>
+              ) : failed ? (
+                <LoadFailed message={t('mosques.loadFail')} onRetry={() => void reload()} />
+              ) : (
+                <Text style={styles.emptyNearby}>
+                  {searchQuery
+                    ? t('mosques.emptySearch', { query: mosqueSearch.trim() })
+                    : t('mosques.emptyHint', { city: supportedCity?.name ?? '' })}
+                </Text>
+              )}
+            </View>
+          ) : loading && nearbyTotal === 0 ? (
             <ActivityIndicator color={paper.ink} style={styles.loader} />
           ) : failed ? (
             <LoadFailed message={t('mosques.loadFail')} onRetry={() => void reload()} />
           ) : (
             nearby.map((m) => (
-              <MosqueCard
-                key={m.id}
-                mosque={m}
-                travelMode="driving"
-                homeCompact
-              />
+              <MosqueCard key={m.id} mosque={m} travelMode={DEFAULT_TRAVEL_MODE} homeCompact />
             ))
           )}
         </View>
@@ -429,16 +476,56 @@ const useStyles = makeStyles(({ mode }) => {
     color: paper.muted,
   },
 
-  sortRow: {
+  toolsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     gap: 8,
     marginTop: 2,
-    marginBottom: 8,
+    marginBottom: 4,
   },
-  sortScroll: {
-    flex: 1,
-    minWidth: 0,
+  sortGrow: { flex: 1, minWidth: 0 },
+  viewToggleCol: {
+    alignItems: 'center',
+    gap: 2,
+    flexShrink: 0,
+    paddingBottom: 2,
+  },
+  viewLabel: {
+    fontFamily: 'Figtree_700Bold',
+    fontSize: 8,
+    color: paper.muted,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+  },
+  viewToggle: {
+    flexDirection: 'row',
+    backgroundColor: paper.chip,
+    borderRadius: radius.pill,
+    padding: 2,
+  },
+  viewToggleBtn: {
+    width: 32,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.pill,
+  },
+  viewToggleBtnActive: {
+    backgroundColor: paper.ink,
+  },
+  mapSection: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+  },
+  mapSelectedCard: {
+    marginTop: 10,
+  },
+  mapHint: {
+    marginTop: 10,
+    textAlign: 'center',
+    fontFamily: 'Figtree_500Medium',
+    color: paper.muted,
+    fontSize: 13,
   },
   emptyNearby: {
     fontFamily: 'Figtree_500Medium',

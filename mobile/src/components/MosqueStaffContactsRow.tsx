@@ -9,19 +9,27 @@ import { getMosqueImams, getMosqueMoazzins } from '@/src/utils/mosqueStaff'
 function StaffContactLine({ role, person }: { role: string; person: PersonContact | null }) {
   const styles = useStyles()
   const { colors } = useTheme()
+  const { t } = useLanguage()
 
   if (!person?.name) return null
 
+  const mobile = person.mobile?.trim() || ''
+
   return (
     <View style={styles.line}>
-      <Text style={styles.label} numberOfLines={1}>
-        <Text style={styles.role}>{role} · </Text>
-        <Text style={styles.name}>{person.name}</Text>
-      </Text>
-      {person.mobile ? (
+      <View style={styles.copy}>
+        <Text style={styles.label} numberOfLines={1}>
+          <Text style={styles.role}>{role} · </Text>
+          <Text style={styles.name}>{person.name}</Text>
+        </Text>
+        <Text style={styles.mobile} numberOfLines={1}>
+          {mobile || t('mosque.mobileUnlisted')}
+        </Text>
+      </View>
+      {mobile ? (
         <Pressable
           style={styles.callBtn}
-          onPress={() => void Linking.openURL(`tel:${person.mobile.replace(/\s/g, '')}`)}
+          onPress={() => void Linking.openURL(`tel:${mobile.replace(/\s/g, '')}`)}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={`Call ${person.name}`}>
@@ -42,7 +50,13 @@ export function MosqueStaffContactsRow({ mosque }: { mosque: Mosque }) {
   const imam = getMosqueImams(mosque)[0] ?? null
   const moazzin = getMosqueMoazzins(mosque)[0] ?? null
 
-  if (!imam && !moazzin) return null
+  if (!imam?.name && !moazzin?.name) {
+    return (
+      <View style={styles.wrap}>
+        <Text style={styles.emptyHint}>{t('mosque.staffUnlisted')}</Text>
+      </View>
+    )
+  }
 
   return (
     <View style={styles.wrap}>
@@ -51,6 +65,10 @@ export function MosqueStaffContactsRow({ mosque }: { mosque: Mosque }) {
       <StaffContactLine role={t('mosque.moazzin')} person={moazzin} />
     </View>
   )
+}
+
+export function mosqueHasStaffContacts(mosque: Mosque) {
+  return Boolean(getMosqueImams(mosque)[0]?.name || getMosqueMoazzins(mosque)[0]?.name)
 }
 
 const useStyles = makeStyles(({ colors }) => ({
@@ -70,11 +88,19 @@ const useStyles = makeStyles(({ colors }) => ({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    paddingVertical: 12,
+    paddingVertical: 10,
   },
-  label: { flex: 1, minWidth: 0 },
+  copy: { flex: 1, minWidth: 0, gap: 2 },
+  label: { flexShrink: 1 },
   role: { fontSize: 13, fontWeight: '400', color: colors.textMuted },
   name: { fontSize: 13, fontWeight: '700', color: colors.textPrimary },
+  mobile: { fontSize: 12, fontWeight: '500', color: colors.textMuted },
+  emptyHint: {
+    paddingVertical: 10,
+    fontSize: 13,
+    fontWeight: '500',
+    color: colors.textMuted,
+  },
   callBtn: {
     flexShrink: 0,
     alignItems: 'center',

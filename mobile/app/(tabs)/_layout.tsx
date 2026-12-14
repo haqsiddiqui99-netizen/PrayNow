@@ -97,12 +97,8 @@ export default function TabLayout() {
         <Tabs.Screen
           name="mosques"
           options={{
+            href: null,
             title: t('screens.mosquesTitle'),
-            tabBarLabel: t('tabs.mosques'),
-            tabBarAccessibilityLabel: t('screens.mosquesTitle'),
-            tabBarIcon: ({ focused, color }) => (
-              <TabImageIcon name="mosque" focused={focused} color={color} />
-            ),
           }}
         />
         <Tabs.Screen

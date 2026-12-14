@@ -6,6 +6,7 @@ import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { FacilitiesLine } from '@/src/components/FacilitiesLine'
 import { ScriptText } from '@/src/components/ScriptText'
 import { MosqueAnnouncementsSection } from '@/src/components/MosqueAnnouncementsSection'
+import { MosqueStaffAccordion } from '@/src/components/MosqueStaffAccordion'
 import { MosqueStaffContactsRow } from '@/src/components/MosqueStaffContactsRow'
 import { MosqueTabCard } from '@/src/components/MosqueTabCard'
 import { GoogleMapsButton } from '@/src/components/GoogleMapsButton'
@@ -80,7 +81,12 @@ export function MosqueCard({
             </View>
           </>
         ) : homeCompact ? (
-          <MosqueTabCard mosque={mosque} travelMode={travelMode} />
+          <>
+            <MosqueTabCard mosque={mosque} travelMode={travelMode} />
+            <View style={styles.homeStaff}>
+              <MosqueStaffAccordion mosque={mosque} />
+            </View>
+          </>
         ) : (
           <View style={styles.topRow}>
             {!compact && (
@@ -281,6 +287,7 @@ const useStyles = makeStyles(({ colors, shadows, mode }) => ({
   body: { flex: 1, minWidth: 0, padding: 14, paddingLeft: 12 },
   bodyCompact: { padding: 10, paddingLeft: 10 },
   bodyHome: { paddingTop: 12, paddingHorizontal: 12, paddingBottom: 0 },
+  homeStaff: { paddingHorizontal: 12, paddingBottom: 8 },
   exploreHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
