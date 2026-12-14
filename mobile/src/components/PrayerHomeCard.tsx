@@ -1009,7 +1009,7 @@ const MoreTimings = memo(function MoreTimings({
     <View style={styles.acc}>
       <Pressable onPress={toggle} style={styles.accHead} accessibilityRole="button" accessibilityState={{ expanded: open }}>
         <View>
-          <Text style={styles.accTitle}>{clock.t('home.moreTimings')}</Text>
+          <Text style={styles.accTitle}>{clock.t('home.nafilTitle')}</Text>
           <Text style={styles.accSub}>{clock.t('home.optionalAvoid')}</Text>
         </View>
         <View style={styles.chev}>

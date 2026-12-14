@@ -412,23 +412,23 @@ export const TabLiveButton = memo(function TabLiveButton({
             </Animated.View>
           </View>
           <View style={btn.textCol}>
-            <Text numberOfLines={idle || replaying ? 2 : 1} style={[btn.title, (idle || replaying) && { color: idleTitle, fontSize: 15, lineHeight: 19 }]}>
+            <ScriptText numberOfLines={idle || replaying ? 2 : 1} style={[btn.title, (idle || replaying) && { color: idleTitle, fontSize: 15, lineHeight: 19 }]}>
               {title}
-            </Text>
+            </ScriptText>
             {idle || replaying ? (
               <View style={btn.idleLines}>
                 <View style={[btn.chip, btn.chipIdle]}>
                   <Ionicons name="time-outline" size={14} color={idleInk} />
-                  <Text style={[btn.chipLabel, { color: idleInk, flexShrink: 1 }]} numberOfLines={2}>
+                  <ScriptText style={[btn.chipLabel, { color: idleInk, flexShrink: 1 }]} numberOfLines={2}>
                     {replaying ? digits(formatElapsed(elapsed)) : idleLine}
-                  </Text>
+                  </ScriptText>
                 </View>
                 {canReplay ? (
                   <View style={[btn.chip, btn.chipIdle]}>
                     <Ionicons name="play" size={14} color={idleInk} />
-                    <Text style={[btn.chipLabel, { color: idleInk, flexShrink: 1 }]} numberOfLines={1}>
+                    <ScriptText style={[btn.chipLabel, { color: idleInk, flexShrink: 1 }]} numberOfLines={1}>
                       {replayLabel}
-                    </Text>
+                    </ScriptText>
                   </View>
                 ) : null}
               </View>

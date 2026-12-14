@@ -63,8 +63,8 @@ export function hijriOf(date: Date): HijriDate {
   return { year: hy, month: hm, day: hd }
 }
 
-/** Treats every day as Ramadan so Sehri, Iftar and Taraweeh can be tested year-round. */
-export const RAMADAN_PREVIEW = true
+/** Testing only: set to true to treat every day as Ramadan (shows the Sehri and Iftar strip year-round). Keep false for release. */
+export const RAMADAN_PREVIEW = false
 
 /** Day of Ramadan (1-30) for the date, or 0 outside Ramadan. */
 export function ramadanDayOf(date: Date): number {
