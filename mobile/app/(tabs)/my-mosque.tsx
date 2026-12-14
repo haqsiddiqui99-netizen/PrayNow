@@ -7,7 +7,7 @@ import {
 } from 'expo-audio'
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AdminRoleCard } from '@/src/components/AdminRoleCard'
 import { GradientFill } from '@/src/components/GradientFill'
@@ -196,7 +196,9 @@ export default function MyMosqueTab() {
       if (!isMosqueAdmin(user)) return undefined
       void load()
       void broadcast.syncLive()
-      const timer = setInterval(() => void refreshLiveSessions(), 5000)
+      const timer = setInterval(() => {
+        if (AppState.currentState === 'active') void refreshLiveSessions()
+      }, 5000)
       return () => clearInterval(timer)
     }, [broadcast.syncLive, load, user]),
   )

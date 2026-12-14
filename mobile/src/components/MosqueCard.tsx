@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { radius } from '@/src/constants/theme'
@@ -18,7 +19,7 @@ import { getCurrentPrayerForMosques, getLivePrayerInfo } from '@/src/utils/praye
 import { formatCapacity } from '@/src/utils/mosqueSort'
 import { getArrivalInfoForMosque, getTravelMinutes } from '@/src/utils/travelTime'
 
-export function MosqueCard({
+function MosqueCardImpl({
   mosque,
   travelMode,
   onPress,
@@ -452,3 +453,5 @@ const useStyles = makeStyles(({ colors, shadows, mode }) => ({
   },
   ratingText: { fontSize: 11, fontWeight: '800', color: colors.warningText },
 }))
+
+export const MosqueCard = memo(MosqueCardImpl)

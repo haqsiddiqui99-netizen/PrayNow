@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
+import { useSharedNow } from '@/src/hooks/useSharedNow'
 import { useEffect, useState } from 'react'
 import { Alert, Image, Pressable, Text, View } from 'react-native'
 import { LiveAzanButton } from '@/src/components/LiveAzanButton'
@@ -42,15 +43,6 @@ function slotTimes(mosque: Mosque, name: PrayerName, now: Date) {
   }
 }
 
-function useNow(ms = 30000) {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), ms)
-    return () => clearInterval(timer)
-  }, [ms])
-  return now
-}
-
 export function HomeMosqueCard({
   mosque,
   travelMode,
@@ -64,7 +56,7 @@ export function HomeMosqueCard({
   const { t, prayerName, formatDistance, formatDuration, mosqueName, mosqueAddress, digits } = useLanguage()
   const merLabel = (mer: string) => (mer === 'PM' ? t('time.pm') : mer === 'AM' ? t('time.am') : mer)
   const { isSubscribed, toggle } = useMosqueNotify()
-  const now = useNow()
+  const now = useSharedNow()
   const broadcast = useMosqueLive(mosque.id)
   const liveSession = useLiveSession(mosque.id)
   const listenerCount = liveSession?.listeners ?? 0

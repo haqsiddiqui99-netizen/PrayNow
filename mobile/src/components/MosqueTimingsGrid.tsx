@@ -8,19 +8,10 @@ import { useTimingGridStyles } from '@/src/constants/timingGridStyles'
 import type { Mosque, PrayerName } from '@/src/types'
 import { getPrayerDisplayName, isMosqueAzanLive, isFriday } from '@/src/utils/prayerSchedule'
 import { getAzanState, subscribeAzan, toggleLiveAzan } from '@/src/utils/azanAudio'
+import { useSharedNow } from '@/src/hooks/useSharedNow'
 import { useMosqueLive } from '@/src/hooks/useLiveAzanSession'
 
 const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
-
-/** Re-renders the caller on an interval so time-based UI stays current. */
-function useNowTick(intervalMs = 30000) {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), intervalMs)
-    return () => clearInterval(timer)
-  }, [intervalMs])
-  return now
-}
 
 function shortLabel(name: PrayerName) {
   if (name === 'Dhuhr' && isFriday()) return 'Juma'
@@ -69,7 +60,7 @@ export function MosqueCurrentNextTimings({
   const styles = useStyles()
   const { t, prayerName, digits } = useLanguage()
   // Re-render periodically so the "Live" state flips on automatically at azan time.
-  const now = useNowTick(30000)
+  const now = useSharedNow()
   // Real broadcast session (mosque admin is streaming azan right now).
   const broadcastLive = useMosqueLive(mosque.id)
   // Show only the current prayer. If no prayer is active, fall back to the upcoming one.
@@ -127,7 +118,7 @@ export function MosqueLiveButton({
   currentPrayer?: PrayerName | null
   nextPrayer: PrayerName
 }) {
-  const now = useNowTick(30000)
+  const now = useSharedNow()
   const broadcastLive = useMosqueLive(mosque.id)
   const name = currentPrayer ?? nextPrayer
   const live = broadcastLive || (Boolean(currentPrayer) && isMosqueAzanLive(mosque, name, now))

@@ -1,3 +1,4 @@
+import { useSharedNow } from '@/src/hooks/useSharedNow'
 import { Ionicons } from '@expo/vector-icons'
 import { showToast } from '@/src/components/AppToast'
 import { GradientFill } from '@/src/components/GradientFill'
@@ -579,15 +580,6 @@ function PulseDot({ color, active }: { color: string; active: boolean }) {
 
 const dotStyle = { width: 8, height: 8, borderRadius: 4 }
 
-function useNow(ms = 30000) {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), ms)
-    return () => clearInterval(timer)
-  }, [ms])
-  return now
-}
-
 export function MosqueTabCard({
   mosque,
   travelMode,
@@ -608,7 +600,7 @@ export function MosqueTabCard({
   const { isSubscribed, remindersFor } = useMosqueNotify()
   const [sheetOpen, setSheetOpen] = useState(false)
   const [correctionOpen, setCorrectionOpen] = useState(false)
-  const now = useNow()
+  const now = useSharedNow()
   const broadcast = useMosqueLive(mosque.id)
   const listeners = useLiveSession(mosque.id)?.listeners ?? 0
   const [playing, setPlaying] = useState(

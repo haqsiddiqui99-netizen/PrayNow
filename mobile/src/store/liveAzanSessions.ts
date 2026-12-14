@@ -1,3 +1,4 @@
+import { AppState } from 'react-native'
 import { fetchLiveAzanSessions, type LiveAzanSession } from '@/src/services/api'
 
 /**
@@ -34,7 +35,10 @@ async function poll() {
 function ensurePolling() {
   if (timer) return
   void poll()
-  timer = setInterval(() => void poll(), POLL_INTERVAL_MS)
+  timer = setInterval(() => {
+    // Skip network calls while the app is in the background.
+    if (AppState.currentState === 'active') void poll()
+  }, POLL_INTERVAL_MS)
 }
 
 function maybeStopPolling() {

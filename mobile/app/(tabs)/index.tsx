@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   Pressable,
   RefreshControl,
@@ -55,6 +57,7 @@ import {
 } from '@/src/utils/mosqueSort'
 
 const AnimatedScrollView = Animated.createAnimatedComponent(ScrollView)
+const MOSQUE_PAGE_SIZE = 15
 
 type ViewMode = 'list' | 'map'
 
@@ -148,28 +151,31 @@ export default function HomeScreen() {
   useEffect(() => {
     const t = setInterval(() => {
       const current = new Date()
-      setNow(current)
+      // `now` only drives the Hijri date, so keep the same state (no re-render) unless the day changed.
+      setNow((prev) => (prev.toDateString() === current.toDateString() ? prev : current))
       setPrayerInfo(getLivePrayerInfo(current, cityPrayer))
     }, 30000)
-    const clock = setInterval(() => setNow(new Date()), 1000)
-    return () => {
-      clearInterval(t)
-      clearInterval(clock)
-    }
+    return () => clearInterval(t)
   }, [cityPrayer])
 
-  const filtered = filterMosquesByFacilities(filterMosquesByMadhab(mosques, madhabFilter), facilityFilter)
-  const nearbyByRadius = filterMosquesByRadius(sortMosques(filtered, sortMode), radiusKm)
   const searchQuery = mosqueSearch.trim().toLowerCase()
-  const nearbyAll = searchQuery
-    ? nearbyByRadius.filter((m) => {
-        const latin = `${m.name} ${m.area} ${m.address}`
-        // Match either script, so typing "Jama" or "जामा" both work.
-        const haystack = `${latin} ${placeName(latin)}`.toLowerCase()
-        return haystack.includes(searchQuery)
-      })
-    : nearbyByRadius
-  const nearby = nearbyAll
+  const nearbyAll = useMemo(() => {
+    const filtered = filterMosquesByFacilities(filterMosquesByMadhab(mosques, madhabFilter), facilityFilter)
+    const byRadius = filterMosquesByRadius(sortMosques(filtered, sortMode), radiusKm)
+    if (!searchQuery) return byRadius
+    return byRadius.filter((m) => {
+      const latin = `${m.name} ${m.area} ${m.address}`
+      // Match either script, so typing "Jama" or "जामा" both work.
+      const haystack = `${latin} ${placeName(latin)}`.toLowerCase()
+      return haystack.includes(searchQuery)
+    })
+  }, [mosques, madhabFilter, facilityFilter, sortMode, radiusKm, searchQuery])
+  // Render in pages: building hundreds of cards at once makes the Home screen slow.
+  const [visibleCount, setVisibleCount] = useState(MOSQUE_PAGE_SIZE)
+  useEffect(() => {
+    setVisibleCount(MOSQUE_PAGE_SIZE)
+  }, [mosques, madhabFilter, facilityFilter, sortMode, radiusKm, searchQuery])
+  const nearby = useMemo(() => nearbyAll.slice(0, visibleCount), [nearbyAll, visibleCount])
   const nearbyTotal = nearbyAll.length
   const activeFilterCount =
     (radiusKm !== DEFAULT_MOSQUE_RADIUS_KM ? 1 : 0) + facilityFilter.length
@@ -232,6 +238,12 @@ export default function HomeScreen() {
         overScrollMode="always"
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
           useNativeDriver: true,
+          listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+            const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent
+            if (contentOffset.y + layoutMeasurement.height > contentSize.height - 800) {
+              setVisibleCount((c) => (c < nearbyAll.length ? c + MOSQUE_PAGE_SIZE : c))
+            }
+          },
         })}
         refreshControl={
           <RefreshControl
