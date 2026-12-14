@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Image, Linking, Pressable, Text, View } from 'react-native'
+import { Linking, Pressable, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useLanguage } from '@/src/context/LanguageContext'
+import { RemoteImage } from '@/src/components/RemoteImage'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import type { PersonContact } from '@/src/types'
 
@@ -33,12 +34,7 @@ export function StaffAvatar({ role, person, size = 44 }: { role: StaffRole; pers
 
   if (photo && !photoFailed) {
     return (
-      <Image
-        source={{ uri: photo }}
-        style={[styles.avatarImage, box]}
-        onError={() => setPhotoFailed(true)}
-        accessibilityIgnoresInvertColors
-      />
+      <RemoteImage uri={photo} style={[styles.avatarImage, box]} onError={() => setPhotoFailed(true)} />
     )
   }
 

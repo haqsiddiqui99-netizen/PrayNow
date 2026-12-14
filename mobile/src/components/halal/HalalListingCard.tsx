@@ -1,9 +1,10 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons'
-import { Image, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { GradientFill } from '@/src/components/GradientFill'
 import { HALAL_GOLD, halalCategory, halalTag, sortHalalTags } from '@/src/constants/halalCategories'
 import { paperColors } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
+import { RemoteImage } from '@/src/components/RemoteImage'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import type { HalalListing } from '@/src/services/api'
 
@@ -26,7 +27,7 @@ export function HalalArt({
     <View style={[{ width: size, height: size, borderRadius: radius, overflow: 'hidden' }, style]}>
       <GradientFill colors={info.colors} vertical steps={16} />
       {listing.photoUrl ? (
-        <Image source={{ uri: listing.photoUrl }} style={{ width: size, height: size }} resizeMode="cover" />
+        <RemoteImage uri={listing.photoUrl} style={{ width: size, height: size }} />
       ) : (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <MaterialCommunityIcons name={info.icon} size={iconSize ?? Math.round(size * 0.46)} color="rgba(255,255,255,0.92)" />

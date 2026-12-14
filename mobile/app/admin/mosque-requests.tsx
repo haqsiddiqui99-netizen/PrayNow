@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Image,
   Linking,
   Pressable,
   ScrollView,
@@ -18,6 +17,7 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import type { TranslationKey } from '@/src/i18n/translations'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { isAppAdmin } from '@/src/utils/roles'
+import { RemoteImage } from '@/src/components/RemoteImage'
 import {
   approveMosqueRequest,
   fetchAdminMosqueRequests,
@@ -164,7 +164,7 @@ export default function MosqueRequestsScreen() {
             {request.photoUrls.length > 0 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoRow}>
                 {request.photoUrls.map((url) => (
-                  <Image key={url} source={{ uri: resolveApiUrl(url) }} style={styles.photo} />
+                  <RemoteImage key={url} uri={resolveApiUrl(url)} style={styles.photo} />
                 ))}
               </ScrollView>
             ) : (
