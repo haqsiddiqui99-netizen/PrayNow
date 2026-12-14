@@ -1,82 +1,49 @@
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Ionicons } from '@expo/vector-icons'
+import { StyleSheet, Text, View } from 'react-native'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
-import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { makeStyles } from '@/src/context/ThemeContext'
 import type { Mosque, PersonContact } from '@/src/types'
+import { StaffPersonRow, type StaffRole } from '@/src/components/StaffPerson'
 import { getMosqueImams, getMosqueMoazzins } from '@/src/utils/mosqueStaff'
 
 function StaffGroup({
-  title,
-  icon,
+  role,
+  roleLabel,
   people,
-  showWhenEmpty = false,
 }: {
-  title: string
-  icon: keyof typeof Ionicons.glyphMap
+  role: StaffRole
+  roleLabel: string
   people: PersonContact[]
-  showWhenEmpty?: boolean
 }) {
   const styles = useStyles()
-  const { colors } = useTheme()
-  const { t } = useLanguage()
-
-  if (!people.length && !showWhenEmpty) return null
-
-  if (!people.length) {
-    return (
-      <View style={styles.group}>
-        <Text style={styles.groupTitle}>{title}</Text>
-        <Text style={styles.emptyHint}>{t('mosque.staffUnlisted')}</Text>
-      </View>
-    )
-  }
+  // Nothing saved still shows one row, with the name and mobile marked as not listed.
+  const rows: (PersonContact | null)[] = people.length ? people : [null]
 
   return (
     <View style={styles.group}>
-      <Text style={styles.groupTitle}>{title}</Text>
-      {people.map((person, index) => (
-        <View key={`${person.name}-${person.mobile}-${index}`} style={styles.personRow}>
-          <View style={styles.personIcon}>
-            <Ionicons name={icon} size={15} color={colors.pageAccent} />
-          </View>
-          <View style={styles.personBody}>
-            <Text style={styles.personName}>{person.name}</Text>
-            {person.mobile ? (
-              <Pressable
-                onPress={() => void Linking.openURL(`tel:${person.mobile.replace(/\s/g, '')}`)}
-                hitSlop={6}>
-                <Text style={styles.personMobile}>{person.mobile}</Text>
-              </Pressable>
-            ) : (
-              <Text style={styles.personMobileMuted}>{t('mosque.mobileUnlisted')}</Text>
-            )}
-          </View>
+      {rows.map((person, index) => (
+        <View key={`${role}-${person?.name ?? 'none'}-${person?.mobile ?? ''}-${index}`}>
+          {index > 0 ? <View style={styles.personDivider} /> : null}
+          <StaffPersonRow role={role} roleLabel={roleLabel} person={person} />
         </View>
       ))}
     </View>
   )
 }
 
+/** Imam and Mo'azzin on the mosque detail page. Always shown, so a missing detail reads as "not listed". */
 export function MosqueStaffSection({ mosque }: { mosque: Mosque }) {
   const styles = useStyles()
   const { t } = useLanguage()
   const imams = getMosqueImams(mosque)
   const moazzins = getMosqueMoazzins(mosque)
 
-  if (!imams.length && !moazzins.length) return null
-
   return (
     <View style={styles.card}>
       <Text style={styles.sectionLabel}>{t('mosque.staff')}</Text>
-      <StaffGroup title={t('mosque.imam')} icon="person-outline" people={imams} showWhenEmpty />
+      <StaffGroup role="imam" roleLabel={t('mosque.imam')} people={imams} />
       <View style={styles.groupDivider} />
-      <StaffGroup
-        title={t('mosque.moazzin')}
-        icon="megaphone-outline"
-        people={moazzins}
-        showWhenEmpty
-      />
+      <StaffGroup role="moazzin" roleLabel={t('mosque.moazzin')} people={moazzins} />
     </View>
   )
 }
@@ -85,70 +52,29 @@ const useStyles = makeStyles(({ colors, shadows }) => ({
   card: {
     backgroundColor: colors.surface2,
     borderRadius: radius.lg,
-    padding: 14,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 6,
     borderWidth: 1,
     borderColor: colors.border,
     ...shadows.soft,
   },
   sectionLabel: {
+    fontFamily: 'Figtree_800ExtraBold',
     fontSize: 11,
-    fontWeight: '800',
     color: colors.pageAccent,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 10,
+    letterSpacing: 0.8,
+    marginBottom: 4,
   },
-  group: {
-    gap: 8,
-  },
-  groupTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.textPrimary,
-    letterSpacing: 0.2,
+  group: {},
+  personDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.border,
+    marginLeft: 58,
   },
   groupDivider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,
-    marginVertical: 10,
-  },
-  personRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  personIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.pageAccentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  personBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  personName: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  personMobile: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  personMobileMuted: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  emptyHint: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textMuted,
-    fontStyle: 'italic',
   },
 }))
