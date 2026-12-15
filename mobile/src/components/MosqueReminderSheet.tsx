@@ -57,9 +57,12 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
   const friday = isFriday()
   const juma = getJumaSessions(mosque.jumaTimings, mosque.timings?.Dhuhr?.azan || '')[0]
   const jamatOf = (prayer: PrayerName) =>
-    prayer === 'Dhuhr' && friday && juma?.namaz ? juma.namaz : mosque.timings?.[prayer]?.jamat || ''
-  const labelOf = (prayer: PrayerName) => prayerName(prayer === 'Dhuhr' && friday ? 'juma' : prayer)
+    prayer === 'Dhuhr' && (friday || jumaOnly) && juma?.namaz ? juma.namaz : mosque.timings?.[prayer]?.jamat || ''
+  const labelOf = (prayer: PrayerName) => prayerName(prayer === 'Dhuhr' && (friday || jumaOnly) ? 'juma' : prayer)
   const taraweeh = mosque.taraweeh?.enabled ? mosque.taraweeh : null
+  const jumaOnly = mosque.venueType === 'juma_only'
+  const taraweehOnly = mosque.venueType === 'taraweeh_only'
+  const shownPrayers: PrayerName[] = jumaOnly ? ['Dhuhr'] : PRAYERS
 
   const remindersOn = prefs.jamaat || prefs.azan || prefs.leave
   const setLead = (lead: JamaatLead | 0) => {
@@ -98,7 +101,13 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
     setBusy(true)
     const name = mosqueName(mosque)
     const wasFollowing = isSubscribed(mosque.id)
-    const next = { ...prefs, travel, taraweeh: Boolean(taraweeh && prefs.taraweeh) }
+    const next = {
+      ...prefs,
+      travel,
+      taraweeh: Boolean(taraweeh && prefs.taraweeh),
+      ...(taraweehOnly ? { prayers: [], jamaat: false, azan: false, leave: false } : {}),
+      ...(jumaOnly ? { prayers: ['Dhuhr' as PrayerName] } : {}),
+    }
     try {
       const { result, scheduling } = await saveSettings(mosque.id, follow, next)
       if (result !== 'ok') {
@@ -152,6 +161,8 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
               <Switch value={follow} onValueChange={setFollowing} trackColor={track} thumbColor={thumb(follow)} />
             </View>
 
+            {taraweehOnly ? null : (
+              <>
             <Text style={styles.section}>{t('reminder.beforeJamaat')}</Text>
             <View style={styles.chips}>
               {([0, ...LEADS] as const).map((lead) => {
@@ -191,6 +202,9 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
               <Switch value={prefs.azan} onValueChange={setAzan} trackColor={track} thumbColor={thumb(prefs.azan)} />
             </View>
 
+              </>
+            )}
+
             {taraweeh ? (
               <View style={[styles.row, styles.rowGapSmall]}>
                 <Ionicons name="moon-outline" size={18} color={ink} />
@@ -209,9 +223,11 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
               </View>
             ) : null}
 
+            {taraweehOnly ? null : (
+              <>
             <Text style={styles.section}>{t('reminder.prayers')}</Text>
             <View style={[styles.prayers, !remindersOn && styles.dim]} pointerEvents={remindersOn ? 'auto' : 'none'}>
-              {PRAYERS.map((prayer) => {
+              {shownPrayers.map((prayer) => {
                 const on = prefs.prayers.includes(prayer)
                 const jamat = jamatOf(prayer)
                 return (
@@ -231,6 +247,9 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
                 )
               })}
             </View>
+
+              </>
+            )}
 
             <View style={styles.tip}>
               <Ionicons name="lock-closed-outline" size={14} color={muted} />

@@ -69,6 +69,10 @@ function minutesOf(clock: string | undefined): number | null {
 type Slot = { prayer: PrayerName; label: string; azan: string; jamat: string }
 
 function slotFor(sub: MosqueSubscription, prayer: PrayerName, friday: boolean): Slot | null {
+  const venue = sub.mosque?.venueType
+  // Juma-only places have only the Friday prayer; Taraweeh-only places have no daily prayers.
+  if (venue === 'taraweeh_only') return null
+  if (venue === 'juma_only' && !(prayer === 'Dhuhr' && friday)) return null
   const timings = sub.mosque?.timings
   if (!timings) return null
   const daily = timings[prayer]

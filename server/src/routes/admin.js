@@ -7,6 +7,8 @@ import {
   fetchMosqueRows,
   fetchMosqueById,
   upsertMosqueTimings,
+  saveVenueType,
+  saveTaraweehSettings,
   upsertNightTimings,
   saveMaghribOffset,
   mosqueFieldsFromBody,
@@ -257,6 +259,8 @@ router.post('/admin/mosques', authMiddleware, requireRole('admin'), async (req, 
       ],
     )
     const mosqueId = rows[0].id
+    await saveVenueType(client, mosqueId, body.venueType)
+    await saveTaraweehSettings(client, mosqueId, body.taraweeh)
     if (body.timings) await upsertMosqueTimings(client, mosqueId, body.timings)
     await upsertNightTimings(client, mosqueId, body.nightTimings)
     if (Object.prototype.hasOwnProperty.call(body, 'maghribOffsetMinutes')) {
@@ -303,6 +307,8 @@ router.put('/admin/mosques/:id', authMiddleware, requireRole('admin'), async (re
         f.imams, f.moazzins, f.juma_khutba, f.juma_namaz, f.juma_sessions, f.sermon_language, f.facilities, f.events, f.photos, f.capacity, b.isActive,
       ],
     )
+    await saveVenueType(client, dbId, b.venueType)
+    await saveTaraweehSettings(client, dbId, b.taraweeh)
     if (b.timings) await upsertMosqueTimings(client, dbId, b.timings)
     await upsertNightTimings(client, dbId, b.nightTimings)
     if (Object.prototype.hasOwnProperty.call(b, 'maghribOffsetMinutes')) {
@@ -702,13 +708,12 @@ router.put('/manager/mosques/:id', authMiddleware, requireRole('admin', 'mosque_
 })
 
 router.put('/manager/mosques/:id/taraweeh', authMiddleware, requireRole('admin', 'mosque_manager'), async (req, res) => {
-  const NIGHTS = new Set([10, 15, 20, 27, 29])
   const RAKAHS = new Set([8, 20])
   const body = req.body || {}
   const nights = Number(body.nights)
   const rakahs = Number(body.rakahs)
   let night = Number(body.night)
-  if (!NIGHTS.has(nights)) return res.status(400).json({ error: 'Nights must be 10, 15, 20, 27, or 29' })
+  if (!Number.isInteger(nights) || nights < 1 || nights > 30) return res.status(400).json({ error: 'Nights must be a whole number from 1 to 30' })
   if (!RAKAHS.has(rakahs)) return res.status(400).json({ error: 'Rak‘ahs must be 8 or 20' })
   if (!Number.isFinite(night)) night = 1
   night = Math.min(nights, Math.max(1, Math.round(night)))

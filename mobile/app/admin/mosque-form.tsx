@@ -4,15 +4,17 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
+  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native'
 import { showToast } from '@/src/components/AppToast'
+import { TimePickerField } from '@/src/components/TimePickerField'
 import { radius } from '@/src/constants/theme'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { createAdminMosque, fetchManagerMosques, updateAdminMosque, updateAssignedMosque } from '@/src/services/api'
-import type { JumaSession, Mosque, MosqueTimings, PrayerName } from '@/src/types'
+import type { JumaSession, Mosque, MosqueTimings, PrayerName, VenueType } from '@/src/types'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { isAppAdmin } from '@/src/utils/roles'
@@ -58,6 +60,9 @@ export default function MosqueFormScreen() {
   const [capacity, setCapacity] = useState('500')
   const [timings, setTimings] = useState<MosqueTimings>(DEFAULT_TIMINGS)
   const [juma, setJuma] = useState<JumaSession[]>([DEFAULT_JUMA])
+  const [hasJuma, setHasJuma] = useState(true)
+  const [venueType, setVenueType] = useState<VenueType>('mosque')
+  const [taraweeh, setTaraweeh] = useState({ enabled: false, startTime: '8:45 PM', rakahs: 20, nights: 27, night: 1 })
 
   useEffect(() => {
     if (!user) return
@@ -99,12 +104,18 @@ export default function MosqueFormScreen() {
     setLng(String(m.lng))
     setCapacity(String(m.capacity || 500))
     setTimings(m.timings || DEFAULT_TIMINGS)
+    setVenueType(m.venueType ?? 'mosque')
+    if (m.taraweeh) setTaraweeh({ enabled: m.taraweeh.enabled, startTime: m.taraweeh.startTime || '8:45 PM', rakahs: m.taraweeh.rakahs || 20, nights: m.taraweeh.nights || 27, night: m.taraweeh.night || 1 })
     const sessions = m.jumaTimings?.sessions?.length
       ? m.jumaTimings.sessions
       : m.jumaTimings && (m.jumaTimings.namaz || m.jumaTimings.khutba)
         ? [{ azan: m.jumaTimings.azan || '', khutba: m.jumaTimings.khutba, namaz: m.jumaTimings.namaz }]
         : [DEFAULT_JUMA]
-    setJuma(sessions.map((x) => ({ azan: x.azan || '', khutba: x.khutba || '', namaz: x.namaz || '' })))
+    const rows = sessions.map((x) => ({ azan: x.azan || '', khutba: x.khutba || '', namaz: x.namaz || '' }))
+    // A mosque with every Juma time empty has no Juma prayer.
+    const any = rows.some((x) => x.azan || x.khutba || x.namaz)
+    setHasJuma(any)
+    setJuma(any ? rows : [DEFAULT_JUMA])
   }
 
   const setJumaField = (index: number, key: keyof JumaSession, value: string) =>
@@ -113,6 +124,17 @@ export default function MosqueFormScreen() {
   const save = async () => {
     if (!name.trim() || !address.trim() || !area.trim()) {
       setError(t('owner.formRequired'))
+      return
+    }
+    const showJuma = venueType !== 'taraweeh_only' && (hasJuma || venueType === 'juma_only')
+    const taraweehOn = venueType === 'taraweeh_only' || taraweeh.enabled
+    const valid = (v: string) => /^(1[0-2]|[1-9]):[0-5]\d (AM|PM)$/.test(v.trim())
+    const bad =
+      (venueType !== 'juma_only' && venueType !== 'taraweeh_only' && PRAYERS.some((p) => !valid(timings[p].azan) || !valid(timings[p].jamat))) ||
+      (taraweehOn && !valid(taraweeh.startTime)) ||
+      (showJuma && juma.some((j) => [j.azan, j.khutba, j.namaz].some((v) => v.trim() && !valid(v))))
+    if (bad) {
+      setError(t('owner.badTime'))
       return
     }
     setSaving(true)
@@ -137,11 +159,13 @@ export default function MosqueFormScreen() {
         tahajjud: { start: '12:30 AM', end: '4:40 AM' },
         sehri: { start: '3:10 AM', end: '4:50 AM' },
       },
+      venueType,
+      taraweeh: { ...taraweeh, enabled: taraweehOn },
       jumaTimings: {
-        azan: juma[0]?.azan ?? '',
-        khutba: juma[0]?.khutba ?? '',
-        namaz: juma[0]?.namaz ?? '',
-        sessions: juma,
+        azan: showJuma ? juma[0]?.azan ?? '' : '',
+        khutba: showJuma ? juma[0]?.khutba ?? '' : '',
+        namaz: showJuma ? juma[0]?.namaz ?? '' : '',
+        sessions: showJuma ? juma : [EMPTY_JUMA],
       },
       facilities: [],
       events: [],
@@ -188,8 +212,25 @@ export default function MosqueFormScreen() {
     )
   }
 
+  const dailyHidden = venueType === 'juma_only' || venueType === 'taraweeh_only'
+
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <Text style={styles.label}>{t('venue.type')}</Text>
+      <View style={styles.venueRow}>
+        {(['mosque', 'juma_only', 'taraweeh_only', 'musalla'] as VenueType[]).map((v) => {
+          const on = venueType === v
+          const label = v === 'mosque' ? t('venue.mosque') : v === 'juma_only' ? t('venue.jumaOnly') : v === 'taraweeh_only' ? t('venue.taraweehOnly') : t('venue.musalla')
+          return (
+            <Pressable key={v} onPress={() => setVenueType(v)} style={[styles.venueChip, on && styles.venueChipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+              <Text style={[styles.venueChipText, on && styles.venueChipTextOn]}>{label}</Text>
+            </Pressable>
+          )
+        })}
+      </View>
+      {venueType === 'juma_only' ? <Text style={styles.venueHint}>{t('venue.jumaOnlyHint')}</Text> : null}
+      {venueType === 'taraweeh_only' ? <Text style={styles.venueHint}>{t('venue.taraweehOnlyHint')}</Text> : null}
+
       <Field label={`${t('addMosque.name')} (EN)`} value={name} onChange={setName} />
       <Field label={`${t('addMosque.name')} (HI)`} value={nameHi} onChange={setNameHi} />
       <Field label={`${t('addMosque.name')} (UR)`} value={nameUr} onChange={setNameUr} />
@@ -211,27 +252,37 @@ export default function MosqueFormScreen() {
       </View>
       <Field label={t('owner.capacity')} value={capacity} onChange={setCapacity} />
 
-      <Text style={styles.section}>{t('owner.quickTimes')}</Text>
-      {PRAYERS.map((p) => (
+      {dailyHidden ? null : <Text style={styles.section}>{t('owner.quickTimes')}</Text>}
+      {!dailyHidden && PRAYERS.map((p) => (
         <View key={p} style={styles.timingRow}>
           <Text style={styles.prayer}>{prayerName(p)}</Text>
-          <TextInput
-            style={[styles.input, styles.timingInput]}
+          <TimePickerField
+            label={`${prayerName(p)} · ${t('admin.azan')}`}
+            layout="inline"
+            hideLabel
             value={timings[p].azan}
             placeholder={t('admin.azan')}
-            onChangeText={(v) => setTimings({ ...timings, [p]: { ...timings[p], azan: v, start: v } })}
+            onChange={(v) => setTimings({ ...timings, [p]: { ...timings[p], azan: v, start: v } })}
           />
-          <TextInput
-            style={[styles.input, styles.timingInput]}
+          <TimePickerField
+            label={`${prayerName(p)} · ${t('admin.namaz')}`}
+            layout="inline"
+            hideLabel
             value={timings[p].jamat}
             placeholder={t('admin.namaz')}
-            onChangeText={(v) => setTimings({ ...timings, [p]: { ...timings[p], jamat: v } })}
+            onChange={(v) => setTimings({ ...timings, [p]: { ...timings[p], jamat: v } })}
           />
         </View>
       ))}
 
-      <Text style={styles.section}>{t('owner.juma')}</Text>
-      {juma.map((row, index) => (
+      {venueType !== 'taraweeh_only' ? <Text style={styles.section}>{t('owner.juma')}</Text> : null}
+      {venueType !== 'juma_only' && venueType !== 'taraweeh_only' ? (
+      <View style={styles.jumaSwitch}>
+        <Text style={styles.jumaSwitchText}>{t('owner.hasJuma')}</Text>
+        <Switch value={hasJuma} onValueChange={setHasJuma} />
+      </View>
+      ) : null}
+      {venueType !== 'taraweeh_only' && (hasJuma || venueType === 'juma_only') && juma.map((row, index) => (
         <View key={index} style={styles.jumaCard}>
           <View style={styles.jumaHead}>
             <Text style={styles.prayer}>{t('owner.jumaSitting', { n: index + 1 })}</Text>
@@ -241,25 +292,65 @@ export default function MosqueFormScreen() {
               </Pressable>
             ) : null}
           </View>
-          <View style={styles.row}>
-            <View style={styles.half}>
-              <Text style={styles.label}>{t('admin.azan')}</Text>
-              <TextInput style={styles.input} value={row.azan} placeholder="12:15 PM" onChangeText={(v) => setJumaField(index, 'azan', v)} />
-            </View>
-            <View style={styles.half}>
-              <Text style={styles.label}>{t('owner.jumaKhutba')}</Text>
-              <TextInput style={styles.input} value={row.khutba} placeholder="12:30 PM" onChangeText={(v) => setJumaField(index, 'khutba', v)} />
-            </View>
-            <View style={styles.half}>
-              <Text style={styles.label}>{t('admin.namaz')}</Text>
-              <TextInput style={styles.input} value={row.namaz} placeholder="1:00 PM" onChangeText={(v) => setJumaField(index, 'namaz', v)} />
-            </View>
+          <View style={styles.jumaRow}>
+            <TimePickerField label={t('admin.azan')} layout="third" value={row.azan} placeholder="12:15 PM" onChange={(v) => setJumaField(index, 'azan', v)} />
+            <TimePickerField label={t('owner.jumaKhutba')} layout="third" value={row.khutba} placeholder="12:30 PM" onChange={(v) => setJumaField(index, 'khutba', v)} />
+            <TimePickerField label={t('admin.namaz')} layout="third" value={row.namaz} placeholder="1:00 PM" onChange={(v) => setJumaField(index, 'namaz', v)} />
           </View>
         </View>
       ))}
+      {venueType !== 'taraweeh_only' && (hasJuma || venueType === 'juma_only') ? (
       <Pressable style={styles.addJuma} onPress={() => setJuma((prev) => [...prev, { ...EMPTY_JUMA }])}>
         <Text style={styles.addJumaText}>+ {t('owner.jumaAdd')}</Text>
       </Pressable>
+      ) : null}
+
+      {venueType !== 'juma_only' ? (
+        <>
+          <Text style={styles.section}>{t('venue.taraweehTitle')}</Text>
+          {venueType !== 'taraweeh_only' ? (
+            <View style={styles.jumaSwitch}>
+              <Text style={styles.jumaSwitchText}>{t('venue.taraweehEnable')}</Text>
+              <Switch value={taraweeh.enabled} onValueChange={(v) => setTaraweeh((p) => ({ ...p, enabled: v }))} />
+            </View>
+          ) : null}
+          {venueType === 'taraweeh_only' || taraweeh.enabled ? (
+            <View style={styles.jumaCard}>
+              <View style={styles.jumaRow}>
+                <TimePickerField label={t('venue.startTime')} layout="third" value={taraweeh.startTime} onChange={(v) => setTaraweeh((p) => ({ ...p, startTime: v }))} />
+              </View>
+              <Text style={[styles.label, styles.taraweehLabel]}>{t('venue.rakahs')}</Text>
+              <View style={styles.venueRow}>
+                {[8, 20].map((n) => (
+                  <Pressable key={n} onPress={() => setTaraweeh((p) => ({ ...p, rakahs: n }))} style={[styles.venueChip, taraweeh.rakahs === n && styles.venueChipOn]}>
+                    <Text style={[styles.venueChipText, taraweeh.rakahs === n && styles.venueChipTextOn]}>{n}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={[styles.label, styles.taraweehLabel]}>{t('venue.nights')}</Text>
+              <View style={styles.venueRow}>
+                {[10, 15, 20, 27, 29].map((n) => (
+                  <Pressable key={n} onPress={() => setTaraweeh((p) => ({ ...p, nights: n }))} style={[styles.venueChip, taraweeh.nights === n && styles.venueChipOn]}>
+                    <Text style={[styles.venueChipText, taraweeh.nights === n && styles.venueChipTextOn]}>{n}</Text>
+                  </Pressable>
+                ))}
+                <TextInput
+                  style={[styles.input, styles.customNights, ![10, 15, 20, 27, 29].includes(taraweeh.nights) && styles.customNightsOn]}
+                  value={[10, 15, 20, 27, 29].includes(taraweeh.nights) ? '' : String(taraweeh.nights)}
+                  placeholder={t('venue.customNights')}
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                  onChangeText={(v) => {
+                    const n = Math.min(30, Math.max(1, Number(v.replace(/\D/g, ''))))
+                    if (v.replace(/\D/g, '')) setTaraweeh((p) => ({ ...p, nights: n }))
+                  }}
+                />
+              </View>
+            </View>
+          ) : null}
+        </>
+      ) : null}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable style={styles.save} disabled={saving} onPress={() => void save()}>
@@ -314,10 +405,22 @@ const useStyles = makeStyles(({ colors }) => ({
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 12,
-    padding: 12,
-    marginBottom: 10,
+    padding: 14,
+    marginBottom: 12,
   },
-  jumaHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  venueRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6 },
+  venueChip: { borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2, paddingHorizontal: 14, paddingVertical: 8 },
+  venueChipOn: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
+  venueChipText: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
+  venueChipTextOn: { color: colors.surface2 },
+  customNights: { width: 110, paddingVertical: 8, textAlign: 'center', borderRadius: 999 },
+  customNightsOn: { borderColor: colors.textPrimary, borderWidth: 2 },
+  taraweehLabel: { marginTop: 10 },
+  venueHint: { fontSize: 12, color: colors.textMuted, marginBottom: 10 },
+  jumaSwitch: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  jumaSwitchText: { flex: 1, color: colors.textPrimary, fontWeight: '700', fontSize: 13, paddingRight: 12 },
+  jumaRow: { flexDirection: 'row', gap: 8 },
+  jumaHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
   remove: { color: colors.accent, fontWeight: '700', fontSize: 12 },
   addJuma: {
     borderWidth: 1,

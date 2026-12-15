@@ -99,6 +99,7 @@ export default function HomeScreen() {
   const [sortMode, setSortMode] = useState<MosqueSortMode>('nearest')
   const [madhabFilter, setMadhabFilter] = useState<MosqueMadhabId[]>([])
   const [facilityFilter, setFacilityFilter] = useState<FacilityFilterId[]>([])
+  const [venueFilter, setVenueFilter] = useState<'juma_only' | 'taraweeh_only' | null>(null)
   const [radiusKm, setRadiusKm] = useState<MosqueRadiusKm>(DEFAULT_MOSQUE_RADIUS_KM)
   const [cityPickerOpen, setCityPickerOpen] = useState(false)
   const [now, setNow] = useState(new Date())
@@ -160,7 +161,8 @@ export default function HomeScreen() {
 
   const searchQuery = mosqueSearch.trim().toLowerCase()
   const nearbyAll = useMemo(() => {
-    const filtered = filterMosquesByFacilities(filterMosquesByMadhab(mosques, madhabFilter), facilityFilter)
+    const base = venueFilter ? mosques.filter((m) => m.venueType === venueFilter) : mosques
+    const filtered = filterMosquesByFacilities(filterMosquesByMadhab(base, madhabFilter), facilityFilter)
     const byRadius = filterMosquesByRadius(sortMosques(filtered, sortMode), radiusKm)
     if (!searchQuery) return byRadius
     return byRadius.filter((m) => {
@@ -169,12 +171,12 @@ export default function HomeScreen() {
       const haystack = `${latin} ${placeName(latin)}`.toLowerCase()
       return haystack.includes(searchQuery)
     })
-  }, [mosques, madhabFilter, facilityFilter, sortMode, radiusKm, searchQuery])
+  }, [mosques, madhabFilter, facilityFilter, venueFilter, sortMode, radiusKm, searchQuery])
   // Render in pages: building hundreds of cards at once makes the Home screen slow.
   const [visibleCount, setVisibleCount] = useState(MOSQUE_PAGE_SIZE)
   useEffect(() => {
     setVisibleCount(MOSQUE_PAGE_SIZE)
-  }, [mosques, madhabFilter, facilityFilter, sortMode, radiusKm, searchQuery])
+  }, [mosques, madhabFilter, facilityFilter, venueFilter, sortMode, radiusKm, searchQuery])
   const nearby = useMemo(() => nearbyAll.slice(0, visibleCount), [nearbyAll, visibleCount])
   const nearbyTotal = nearbyAll.length
   const activeFilterCount =
@@ -205,6 +207,13 @@ export default function HomeScreen() {
     <MosqueRadiusChips value={radiusKm} onChange={setRadiusKm} />
   )
 
+  const venueChips = useMemo(() => {
+    const chips: { type: 'juma_only' | 'taraweeh_only'; label: string }[] = []
+    if (mosques.some((m) => m.venueType === 'juma_only')) chips.push({ type: 'juma_only', label: t('venue.jumaOnlyTag') })
+    if (mosques.some((m) => m.venueType === 'taraweeh_only')) chips.push({ type: 'taraweeh_only', label: t('venue.taraweehOnlyTag') })
+    return chips
+  }, [mosques, t])
+
   const nearbySort = (
     <MosqueSortBar
       value={sortMode}
@@ -215,6 +224,19 @@ export default function HomeScreen() {
       hintBackgroundColor={mode === 'dark' ? '#122027' : '#FFFFFF'}
       trailing={
         <>
+          {venueChips.map((v) => {
+            const on = venueFilter === v.type
+            return (
+              <Pressable
+                key={v.type}
+                onPress={() => setVenueFilter(on ? null : v.type)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                style={[styles.jumaChip, on && styles.jumaChipOn]}>
+                <Text style={[styles.jumaChipText, on && styles.jumaChipTextOn]}>{v.label}</Text>
+              </Pressable>
+            )
+          })}
           <MosqueMadhabChip value={madhabFilter} onChange={setMadhabFilter} />
           <MosqueFilterChip
             facilities={facilityFilter}
@@ -421,6 +443,16 @@ export default function HomeScreen() {
 const useStyles = makeStyles(({ mode }) => {
   const paper = paperColors(mode)
   return {
+  jumaChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: paper.line,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  jumaChipOn: { backgroundColor: paper.ink, borderColor: paper.ink },
+  jumaChipText: { fontSize: 12, fontWeight: '700', color: paper.ink },
+  jumaChipTextOn: { color: paper.onInk },
   page: { flex: 1, backgroundColor: paper.page },
   headerWrap: {
     position: 'absolute',

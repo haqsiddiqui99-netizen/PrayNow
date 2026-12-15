@@ -31,6 +31,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
 import { ScriptText } from '@/src/components/ScriptText'
+import { hasDailyPrayers } from '@/src/utils/venue'
 import { GradientFill } from '@/src/components/GradientFill'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { UserMenu } from '@/src/components/UserMenu'
@@ -337,13 +338,13 @@ function useFeedData(nearby: Mosque[], catalog: Mosque[], now: Date, radiusKm: n
   const { subscribedIds } = useMosqueNotify()
   return useMemo(() => {
     const inRange = nearby
-      .filter((mosque) => mosque.distance <= radiusKm)
+      .filter((mosque) => hasDailyPrayers(mosque) && mosque.distance <= radiusKm)
       .sort((a, b) => a.distance - b.distance)
     const live = inRange.filter((mosque) => mosqueOnAir(mosque, now))
     const soon = inRange
       .filter((mosque) => !mosqueOnAir(mosque, now))
       .sort((a, b) => nextAzan(a, now).wait - nextAzan(b, now).wait || a.distance - b.distance)
-    const followed = catalog.filter((mosque) => subscribedIds.has(String(mosque.id)))
+    const followed = catalog.filter((mosque) => hasDailyPrayers(mosque) && subscribedIds.has(String(mosque.id)))
     const followedLive = followed.filter((mosque) => mosqueOnAir(mosque, now)).sort((a, b) => a.distance - b.distance)
     const followedOff = followed
       .filter((mosque) => !mosqueOnAir(mosque, now))

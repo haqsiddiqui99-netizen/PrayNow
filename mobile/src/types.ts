@@ -52,7 +52,11 @@ export type BroadcastPrayer = PrayerName | 'Taraweeh'
 
 export type MosqueTimings = Record<PrayerName, MosquePrayerSlot>
 
+export type VenueType = 'mosque' | 'juma_only' | 'taraweeh_only' | 'musalla'
+
 export interface Mosque {
+  /** Missing means a regular mosque. */
+  venueType?: VenueType
   id: string
   name: string
   nameHi?: string

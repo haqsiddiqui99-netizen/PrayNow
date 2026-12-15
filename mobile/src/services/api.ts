@@ -529,6 +529,7 @@ export type ReminderMosque = {
   timings: Mosque['timings']
   jumaTimings?: Mosque['jumaTimings']
   taraweeh?: Mosque['taraweeh']
+  venueType?: Mosque['venueType']
 }
 
 export type MosqueSubscription = {

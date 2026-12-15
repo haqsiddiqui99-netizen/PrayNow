@@ -52,12 +52,14 @@ export function mosqueMessage(lang: ShareLang, mosque: Mosque): string {
   const lines: string[] = [lang.mosqueName(mosque)]
   const place = [mosque.area, mosque.city].filter(Boolean).map((part) => lang.placeName(part)).join(', ')
   if (place) lines.push(place)
-  const jamaat = PRAYERS.flatMap((p) => {
+  const daily = mosque.venueType !== 'juma_only' && mosque.venueType !== 'taraweeh_only'
+  const jamaat = !daily ? [] : PRAYERS.flatMap((p) => {
     const time = mosque.timings?.[p]?.jamat
     return time ? [`${lang.prayerName(p)}: ${lang.formatClock(time)}`] : []
   })
   if (jamaat.length) lines.push('', lang.t('share.jamaatToday'), ...jamaat)
-  const juma = getJumaSessions(mosque.jumaTimings, mosque.timings?.Dhuhr?.azan || '').filter((s) => s.namaz)
+  const juma = mosque.venueType === 'taraweeh_only' ? [] : getJumaSessions(mosque.jumaTimings, mosque.timings?.Dhuhr?.azan || '').filter((s) => s.namaz)
+  if (mosque.venueType === 'taraweeh_only' && mosque.taraweeh?.enabled) lines.push('', `Taraweeh: ${lang.formatClock(mosque.taraweeh.startTime)} · ${mosque.taraweeh.rakahs} rak‘ahs`)
   if (juma.length) lines.push(`${lang.prayerName('juma')}: ${juma.map((s) => lang.formatClock(s.namaz)).join(' · ')}`)
   if (Number.isFinite(mosque.lat) && Number.isFinite(mosque.lng) && (mosque.lat || mosque.lng)) {
     lines.push('', `${lang.t('share.map')}: ${mapLink(mosque.lat, mosque.lng)}`)

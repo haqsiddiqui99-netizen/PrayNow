@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native'
 import { TimePickerField } from '@/src/components/TimePickerField'
@@ -250,6 +251,20 @@ export default function EditTimingsScreen() {
               <Text style={[styles.choiceText, taraweeh.nights === nights && styles.choiceTextOn]}>{digits(nights)}</Text>
             </Pressable>
           ))}
+          <TextInput
+            style={[styles.choice, { minWidth: 96, paddingVertical: 8, textAlign: 'center', color: colors.textPrimary }, ![10, 15, 20, 27, 29].includes(taraweeh.nights) && { borderWidth: 2, borderColor: colors.textPrimary }]}
+            value={[10, 15, 20, 27, 29].includes(taraweeh.nights) ? '' : String(taraweeh.nights)}
+            placeholder={t('venue.customNights')}
+            placeholderTextColor={colors.textMuted}
+            keyboardType="number-pad"
+            maxLength={2}
+            onChangeText={(v) => {
+              const digitsOnly = v.replace(/\D/g, '')
+              if (!digitsOnly) return
+              const n = Math.min(30, Math.max(1, Number(digitsOnly)))
+              setTaraweeh((prev) => ({ ...prev, nights: n, night: Math.min(prev.night, n) }))
+            }}
+          />
         </View>
         <Text style={styles.fieldLabel}>{t('admin.rakahsNight')}</Text>
         <View style={styles.choiceRow}>

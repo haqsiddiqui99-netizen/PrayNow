@@ -130,7 +130,7 @@ function Panel({ children }: { children: React.ReactNode }) {
 
 export default function MyMosqueTab() {
   const styles = useStyles()
-  const { mode } = useTheme()
+  const { mode, colors } = useTheme()
   const insets = useSafeAreaInsets()
   const { user } = useAuth()
   const { prayerName, placeName, mosqueName, t, facilityName, digits } = useLanguage()
@@ -682,6 +682,20 @@ export default function MyMosqueTab() {
                       <Text style={[styles.chipText, taraweeh.nights === nights && styles.chipTextOn]}>{digits(nights)}</Text>
                     </Pressable>
                   ))}
+                  <TextInput
+                    style={[styles.chip, { minWidth: 96, paddingVertical: 8, textAlign: 'center', color: colors.textPrimary }, ![10, 15, 20, 27, 29].includes(taraweeh.nights) && { borderWidth: 2, borderColor: colors.textPrimary }]}
+                    value={[10, 15, 20, 27, 29].includes(taraweeh.nights) ? '' : String(taraweeh.nights)}
+                    placeholder={t('venue.customNights')}
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="number-pad"
+                    maxLength={2}
+                    onChangeText={(v) => {
+                      const digitsOnly = v.replace(/\D/g, '')
+                      if (!digitsOnly) return
+                      const n = Math.min(30, Math.max(1, Number(digitsOnly)))
+                      setTaraweeh((prev) => ({ ...prev, nights: n, night: Math.min(prev.night, n) }))
+                    }}
+                  />
                 </View>
                 <Text style={styles.fieldLabel}>{t('admin.rakahs')}</Text>
                 <View style={styles.wrapRow}>

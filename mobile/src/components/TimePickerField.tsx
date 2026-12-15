@@ -160,10 +160,34 @@ function WheelColumn<T extends string | number>({
     }, 140)
   }
 
+  // Web: one mouse-wheel notch moves exactly one row, instantly, so the wheel never
+  // rests between rows and then slides into place.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return
+    const node = (ref.current as unknown as { getScrollableNode?: () => HTMLElement } | null)?.getScrollableNode?.()
+    if (!node) return
+    let last = 0
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const now = Date.now()
+      if (now - last < 70) return
+      last = now
+      const h = rowH.current
+      const current = Math.round(node.scrollTop / h)
+      const target = current + (e.deltaY > 0 ? 1 : -1)
+      const clamped = Math.max(0, Math.min(node.scrollHeight / h - 5 + 0, target))
+      node.scrollTop = clamped * h
+    }
+    node.addEventListener('wheel', onWheel, { passive: false })
+    return () => node.removeEventListener('wheel', onWheel)
+  }, [])
+
   return (
     <View style={[styles.wheelCol, { width }]}>
       <ScrollView
         ref={ref}
+        // On web the browser snaps each row to the centre line itself, so the wheel never rests between rows.
+        style={Platform.OS === 'web' ? ({ scrollSnapType: 'y mandatory' } as never) : undefined}
         showsVerticalScrollIndicator={false}
         snapToInterval={rowH.current}
         snapToAlignment="start"
@@ -178,7 +202,9 @@ function WheelColumn<T extends string | number>({
         onContentSizeChange={(_, height) => onRowLayout((height - PAD * 2) / items.length)}
         contentContainerStyle={{ paddingVertical: PAD }}>
         {items.map((item, i) => (
-          <View key={`${String(item)}-${i}`} style={[styles.wheelItem, styles.noPointerEvents]}>
+          <View
+            key={`${String(item)}-${i}`}
+            style={[styles.wheelItem, styles.noPointerEvents, Platform.OS === 'web' ? ({ scrollSnapAlign: 'center' } as never) : null]}>
             <Text style={styles.wheelText}>{format(item)}</Text>
           </View>
         ))}

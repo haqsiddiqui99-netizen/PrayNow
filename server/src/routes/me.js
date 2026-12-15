@@ -75,7 +75,7 @@ function remindersFromRow(row) {
 
 function reminderMosque(mosque) {
   if (!mosque) return null
-  return { name: mosque.name, timings: mosque.timings, jumaTimings: mosque.jumaTimings, taraweeh: mosque.taraweeh }
+  return { name: mosque.name, timings: mosque.timings, jumaTimings: mosque.jumaTimings, taraweeh: mosque.taraweeh, venueType: mosque.venueType }
 }
 
 function normalizeReminders(body) {

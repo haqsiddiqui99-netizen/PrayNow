@@ -259,6 +259,7 @@ ALTER TABLE mosques ADD COLUMN IF NOT EXISTS taraweeh_start VARCHAR(16) NOT NULL
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS taraweeh_nights INTEGER NOT NULL DEFAULT 27;
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS taraweeh_rakahs INTEGER NOT NULL DEFAULT 20;
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS taraweeh_night INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS venue_type VARCHAR(16) NOT NULL DEFAULT 'mosque';
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS voice_note_id UUID;
 
 -- A signed-in user asks for a mosque to be added; an app admin approves or rejects.

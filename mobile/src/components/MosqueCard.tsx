@@ -12,6 +12,7 @@ import { MosqueStaffContactsRow } from '@/src/components/MosqueStaffContactsRow'
 import { MosqueTabCard } from '@/src/components/MosqueTabCard'
 import { GoogleMapsButton } from '@/src/components/GoogleMapsButton'
 import { MosqueNotifyToggle } from '@/src/components/MosqueNotifyToggle'
+import { JumaOnlyVenueCard } from '@/src/components/JumaOnlyVenueCard'
 import { MosqueTimingsGrid } from '@/src/components/MosqueTimingsGrid'
 import { useLongPress } from '@/src/hooks/useLongPress'
 import type { Mosque, TravelMode } from '@/src/types'
@@ -73,7 +74,9 @@ function MosqueCardImpl({
       {homeCompact || explore ? null : <View style={[styles.accentBar, { backgroundColor: accentColor }]} />}
 
       <View style={[styles.body, compact && styles.bodyCompact, homeCompact && styles.bodyHome, (explore || homeCompact) && styles.bodyExplore]}>
-        {explore ? (
+        {(mosque.venueType === 'juma_only' || mosque.venueType === 'taraweeh_only') && (explore || homeCompact) ? (
+          <JumaOnlyVenueCard mosque={mosque} travelMode={travelMode} />
+        ) : explore ? (
           <>
             <MosqueTabCard mosque={mosque} travelMode={travelMode} showAllPrayers />
             <View style={styles.exploreFollow}>

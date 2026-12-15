@@ -143,6 +143,7 @@ function mapMosqueRow(row, timingRows = [], night = null) {
     photos: Array.isArray(row.photos) ? row.photos : [],
     isActive: row.is_active,
     timings,
+    venueType: VENUE_TYPES.includes(row.venue_type) ? row.venue_type : 'mosque',
     maghribOffsetMinutes:
       row.maghrib_offset_minutes == null || row.maghrib_offset_minutes === ''
         ? null
@@ -289,6 +290,33 @@ export async function saveMaghribOffset(client, mosqueId, value) {
   await client.query(
     `UPDATE mosques SET maghrib_offset_minutes = $2, updated_at = NOW() WHERE id = $1`,
     [mosqueId, offset],
+  )
+}
+
+export const VENUE_TYPES = ['mosque', 'juma_only', 'taraweeh_only', 'musalla']
+
+/** Saves the venue type when the request names a valid one; anything else is left unchanged. */
+export async function saveVenueType(client, mosqueId, value) {
+  if (!VENUE_TYPES.includes(value)) return
+  await client.query(`UPDATE mosques SET venue_type = $2, updated_at = NOW() WHERE id = $1`, [mosqueId, value])
+}
+
+const TARAWEEH_RAKAHS = new Set([8, 20])
+
+/** Saves Taraweeh settings from an owner create/update request; invalid values are left unchanged. */
+export async function saveTaraweehSettings(client, mosqueId, t) {
+  if (!t || typeof t !== 'object') return
+  const nights = Number(t.nights)
+  const rakahs = Number(t.rakahs)
+  if (!Number.isInteger(nights) || nights < 1 || nights > 30 || !TARAWEEH_RAKAHS.has(rakahs)) return
+  let night = Number(t.night)
+  if (!Number.isFinite(night)) night = 1
+  night = Math.min(nights, Math.max(1, Math.round(night)))
+  const startTime = String(t.startTime || '8:45 PM').trim().slice(0, 16)
+  await client.query(
+    `UPDATE mosques SET taraweeh_enabled = $2, taraweeh_start = $3, taraweeh_nights = $4,
+       taraweeh_rakahs = $5, taraweeh_night = $6, updated_at = NOW() WHERE id = $1`,
+    [mosqueId, Boolean(t.enabled), startTime, nights, rakahs, night],
   )
 }
 
