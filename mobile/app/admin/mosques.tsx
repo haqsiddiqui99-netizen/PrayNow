@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { radius } from '@/src/constants/theme'
+import { paperColors } from '@/src/constants/theme'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { fetchManagerMosques } from '@/src/services/api'
 import type { Mosque } from '@/src/types'
@@ -32,7 +32,9 @@ function initials(name: string) {
 
 export default function AdminMosquesScreen() {
   const styles = useStyles()
-  const { colors } = useTheme()
+  const { mode } = useTheme()
+  const paper = paperColors(mode)
+  const colors = { textMuted: paper.faint, primary: paper.ink }
   const router = useRouter()
   const { user } = useAuth()
   const { t, placeName, mosqueName } = useLanguage()
@@ -161,7 +163,7 @@ export default function AdminMosquesScreen() {
       refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}>
       <View style={styles.inner}>
         <Pressable style={styles.add} onPress={() => router.push('/admin/mosque-form')}>
-          <Ionicons name="add" size={18} color="#fff" />
+          <Ionicons name="add" size={18} color={paper.onInk} />
           <Text style={styles.addText}>{t('owner.addMosque').replace(/^\+\s*/, '')}</Text>
         </Pressable>
       </View>
@@ -265,96 +267,85 @@ export default function AdminMosquesScreen() {
   )
 }
 
-const useStyles = makeStyles(({ colors }) => ({
-  page: { flex: 1, backgroundColor: colors.surface0 },
-  content: { paddingBottom: 40 },
-  inner: { width: '100%', maxWidth: 880, alignSelf: 'center', paddingHorizontal: 16 },
-  add: {
-    flexDirection: 'row',
-    gap: 6,
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 16,
-    marginBottom: 12,
-  },
-  addText: { color: '#fff', fontWeight: '800' },
-  sticky: { backgroundColor: colors.surface0, paddingBottom: 6, zIndex: 2 },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.surface2,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    marginBottom: 10,
-  },
-  searchInput: { flex: 1, paddingVertical: 12, fontSize: 14, color: colors.textPrimary, outlineStyle: 'none' } as never,
-  chipLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', color: colors.textMuted, marginBottom: 6 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-  chip: {
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface2,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  chipOn: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-  chipText: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
-  chipTextOn: { color: colors.surface2 },
-  chipCount: { color: colors.textMuted, fontWeight: '600' },
-  chipCountOn: { color: colors.surface2, opacity: 0.7, fontWeight: '600' },
-  error: { color: colors.accent, marginVertical: 8 },
-  spinner: { marginTop: 24 },
-  empty: { color: colors.textMuted, textAlign: 'center', paddingVertical: 32 },
-  section: { marginTop: 10 },
-  cityBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.surface2,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-  },
-  cityBarOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomWidth: 0 },
-  cityText: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  sectionHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 8, paddingHorizontal: 4 },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: colors.textPrimary },
-  sectionSub: { flex: 1, fontSize: 12, color: colors.textMuted },
-  count: { backgroundColor: colors.surface1, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 2 },
-  countText: { fontSize: 12, fontWeight: '800', color: colors.textSecondary },
-  card: {
-    backgroundColor: colors.surface2,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
-    borderTopLeftRadius: 0,
-    borderTopRightRadius: 0,
-  },
-  divider: { borderTopWidth: 1, borderTopColor: colors.border },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 11 },
-  pressed: { opacity: 0.7 },
-  avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.successBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: { fontSize: 13, fontWeight: '800', color: colors.successText },
-  rowText: { flex: 1 },
-  name: { color: colors.textPrimary, fontWeight: '700', fontSize: 14 },
-  meta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  more: { alignItems: 'center', paddingVertical: 12 },
-  moreText: { color: colors.primary, fontWeight: '800', fontSize: 13 },
-}))
+const useStyles = makeStyles(({ mode }) => {
+  const paper = paperColors(mode)
+  const bold = { fontFamily: 'Figtree_700Bold' } as const
+  return {
+    page: { flex: 1, backgroundColor: paper.page },
+    content: { paddingBottom: 40 },
+    inner: { width: '100%', maxWidth: 880, alignSelf: 'center', paddingHorizontal: 16 },
+    add: {
+      flexDirection: 'row',
+      gap: 6,
+      backgroundColor: paper.ink,
+      borderRadius: 999,
+      paddingVertical: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 12,
+      marginBottom: 12,
+    },
+    addText: { ...bold, color: paper.onInk, fontSize: 14 },
+    sticky: { backgroundColor: paper.page, paddingBottom: 6, zIndex: 2 },
+    search: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: paper.card,
+      borderWidth: 1,
+      borderColor: paper.line,
+      borderRadius: 16,
+      paddingHorizontal: 14,
+      marginBottom: 10,
+    },
+    searchInput: { flex: 1, paddingVertical: 12, fontSize: 14, fontFamily: 'Figtree_500Medium', color: paper.ink, outlineStyle: 'none' } as never,
+    chipLabel: { ...bold, fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase', color: paper.muted, marginBottom: 6, marginHorizontal: 4 },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+    chip: { borderRadius: 999, borderWidth: 1, borderColor: paper.line, backgroundColor: paper.card, paddingHorizontal: 14, paddingVertical: 8 },
+    chipOn: { backgroundColor: paper.ink, borderColor: paper.ink },
+    chipText: { ...bold, fontSize: 13, color: paper.muted },
+    chipTextOn: { color: paper.onInk },
+    chipCount: { color: paper.faint, fontFamily: 'Figtree_600SemiBold' },
+    chipCountOn: { color: paper.onInk, opacity: 0.7, fontFamily: 'Figtree_600SemiBold' },
+    error: { color: '#B3261E', marginVertical: 8, fontFamily: 'Figtree_600SemiBold' },
+    spinner: { marginTop: 24 },
+    empty: { color: paper.muted, textAlign: 'center', paddingVertical: 32, fontFamily: 'Figtree_500Medium' },
+    section: { marginTop: 10 },
+    cityBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      backgroundColor: paper.card,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: paper.line,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+    },
+    cityBarOpen: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomWidth: 0 },
+    cityText: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+    sectionTitle: { fontFamily: 'Newsreader_600SemiBold', fontSize: 19, color: paper.ink },
+    sectionSub: { flex: 1, fontFamily: 'Figtree_500Medium', fontSize: 12, color: paper.muted },
+    count: { backgroundColor: paper.chip, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+    countText: { ...bold, fontSize: 12, color: paper.ink },
+    card: {
+      backgroundColor: paper.card,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: paper.line,
+      overflow: 'hidden',
+      borderTopLeftRadius: 0,
+      borderTopRightRadius: 0,
+    },
+    divider: { borderTopWidth: 1, borderTopColor: paper.line },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11 },
+    pressed: { opacity: 0.7 },
+    avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: paper.chip, alignItems: 'center', justifyContent: 'center' },
+    avatarText: { ...bold, fontSize: 13, color: paper.ink },
+    rowText: { flex: 1 },
+    name: { ...bold, color: paper.ink, fontSize: 14 },
+    meta: { color: paper.muted, fontFamily: 'Figtree_500Medium', fontSize: 12, marginTop: 2 },
+    more: { alignItems: 'center', paddingVertical: 12 },
+    moreText: { ...bold, color: paper.ink, fontSize: 13 },
+  }
+})

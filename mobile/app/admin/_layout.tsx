@@ -1,5 +1,9 @@
+import { Ionicons } from '@expo/vector-icons'
 import { Stack, useRouter } from 'expo-router'
 import { useEffect } from 'react'
+import { Pressable } from 'react-native'
+import { paperColors } from '@/src/constants/theme'
+import { useTheme } from '@/src/context/ThemeContext'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { canManageMosques, isAppAdmin } from '@/src/utils/roles'
@@ -8,6 +12,8 @@ export default function AdminLayout() {
   const { user, isReady } = useAuth()
   const { t } = useLanguage()
   const router = useRouter()
+  const { mode } = useTheme()
+  const paper = paperColors(mode)
 
   useEffect(() => {
     if (!isReady) return
@@ -22,9 +28,22 @@ export default function AdminLayout() {
     <Stack
       screenOptions={{
         headerShown: true,
-        headerTintColor: '#0d47a1',
-        headerTitleStyle: { fontWeight: '700' },
+        headerTintColor: paper.ink,
+        headerStyle: { backgroundColor: paper.page },
+        headerShadowVisible: false,
+        headerTitleStyle: { fontFamily: 'Newsreader_600SemiBold', fontSize: 20, color: paper.ink },
         headerBackTitle: t('common.back'),
+        // Always show a back arrow, even when the page was opened directly (web refresh or a link).
+        headerLeft: () => (
+          <Pressable
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin'))}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.back')}
+            style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: paper.card, alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
+            <Ionicons name="chevron-back" size={20} color={paper.ink} />
+          </Pressable>
+        ),
       }}>
       <Stack.Screen name="index" options={{ title: isAppAdmin(user) ? t('owner.appAdmin') : t('admin.screenAdmin') }} />
       <Stack.Screen name="my-mosques" options={{ title: t('admin.screenAdmin') }} />
