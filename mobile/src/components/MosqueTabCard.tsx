@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Text,
   View,
+  Platform,
 } from 'react-native'
 import Animated, {
   Easing,
@@ -599,6 +600,9 @@ export function MosqueTabCard({
   const { user } = useAuth()
   const { isSubscribed, remindersFor } = useMosqueNotify()
   const [sheetOpen, setSheetOpen] = useState(false)
+  // A long name takes the whole first line; the share and alert buttons then drop to a second line.
+  const [nameWraps, setNameWraps] = useState(false)
+  useEffect(() => setNameWraps(false), [mosque.id, lang.language])
   const [correctionOpen, setCorrectionOpen] = useState(false)
   const now = useSharedNow()
   const broadcast = useMosqueLive(mosque.id)
@@ -709,37 +713,45 @@ export function MosqueTabCard({
 
   return (
     <View>
-      <View style={styles.head}>
-        <ScriptText style={styles.name} numberOfLines={2}>
+      <View style={nameWraps ? styles.headStack : styles.head}>
+        <ScriptText
+          style={[styles.name, nameWraps && styles.nameFull]}
+          numberOfLines={2}
+          // onTextLayout is not available on web, so a height taller than one line means the name wrapped.
+          onLayout={(event) => {
+            if (!nameWraps && event.nativeEvent.layout.height > 56) setNameWraps(true)
+          }}>
           {mosqueName(mosque)}
         </ScriptText>
-        <Pressable
-          onPress={(event) => {
-            event.stopPropagation?.()
-            void shareToWhatsApp(mosqueMessage(lang, mosque))
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={t('share.whatsapp')}
-          hitSlop={6}
-          style={styles.share}>
-          <Ionicons name="logo-whatsapp" size={15} color={chipInk} />
-        </Pressable>
-        <Pressable
-          onPress={onOpenAlerts}
-          accessibilityRole="button"
-          accessibilityState={{ checked: subscribed }}
-          accessibilityLabel={t('mosque.alertsFor', { name: mosqueName(mosque) })}
-          hitSlop={6}
-          style={[styles.bell, subscribed && styles.bellOn]}>
-          <Ionicons
-            name={reminding ? 'alarm' : subscribed ? 'notifications' : 'notifications-outline'}
-            size={15}
-            color={subscribed ? accent : chipInk}
-          />
-          <View style={[styles.sw, subscribed && styles.swOn]}>
-            <View style={[styles.swKnob, subscribed && styles.swKnobOn]} />
-          </View>
-        </Pressable>
+        <View style={nameWraps ? styles.actionsRow : styles.actions}>
+          <Pressable
+            onPress={(event) => {
+              event.stopPropagation?.()
+              void shareToWhatsApp(mosqueMessage(lang, mosque))
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={t('share.whatsapp')}
+            hitSlop={6}
+            style={styles.share}>
+            <Ionicons name="logo-whatsapp" size={15} color={chipInk} />
+          </Pressable>
+          <Pressable
+            onPress={onOpenAlerts}
+            accessibilityRole="button"
+            accessibilityState={{ checked: subscribed }}
+            accessibilityLabel={t('mosque.alertsFor', { name: mosqueName(mosque) })}
+            hitSlop={6}
+            style={[styles.bell, subscribed && styles.bellOn]}>
+            <Ionicons
+              name={reminding ? 'alarm' : subscribed ? 'notifications' : 'notifications-outline'}
+              size={15}
+              color={subscribed ? accent : chipInk}
+            />
+            <View style={[styles.sw, subscribed && styles.swOn]}>
+              <View style={[styles.swKnob, subscribed && styles.swKnobOn]} />
+            </View>
+          </Pressable>
+        </View>
       </View>
       <MosqueReminderSheet
         mosque={mosque}
@@ -991,13 +1003,22 @@ const useStyles = makeStyles(({ mode }) => {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      paddingTop: 16,
+      paddingTop: 6,
       paddingHorizontal: 16,
       overflow: 'visible',
     },
+    headStack: {
+      paddingTop: 6,
+      paddingHorizontal: 16,
+      overflow: 'visible',
+    },
+    actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    actionsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
+    nameFull: { flex: 0, alignSelf: 'stretch' },
     name: {
       flex: 1,
-      fontFamily: F.display,
+      fontFamily: Platform.select({ web: 'Helvetica, Arial, sans-serif', ios: 'Helvetica', default: 'sans-serif' }),
+      fontWeight: '700',
       fontSize: 22,
       lineHeight: 34,
       color: ink,

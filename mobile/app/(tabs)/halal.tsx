@@ -17,6 +17,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScreenHeader } from '@/src/components/AppHeader'
+import { ScrollRevealRow } from '@/src/components/ScrollRevealRow'
 import { GradientFill } from '@/src/components/GradientFill'
 import { HalalDetailSheet } from '@/src/components/halal/HalalDetailSheet'
 import { HalalJoinSheet } from '@/src/components/halal/HalalJoinSheet'
@@ -274,7 +275,7 @@ export default function HalalScreen() {
           ) : null}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+        <ScrollRevealRow label="filters" contentStyle={styles.filters}>
           {filterChip(verifiedOnly, t('halal.verifiedOnly'), 'shield-checkmark-outline', () => setVerifiedOnly((on) => !on))}
           {filterChip(deliveryOnly, t('halal.delivery'), 'bicycle-outline', () => setDeliveryOnly((on) => !on))}
           {filterChip(
@@ -296,7 +297,7 @@ export default function HalalScreen() {
               </Pressable>
             )
           })}
-        </ScrollView>
+        </ScrollRevealRow>
 
         {loading ? (
           <View style={styles.loading}>
@@ -328,7 +329,7 @@ export default function HalalScreen() {
               </View>
             ) : null}
             {categoryTags.length ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.filters, styles.subFilters]}>
+              <ScrollRevealRow label="filters" contentStyle={[styles.filters, styles.subFilters]}>
                 <Pressable onPress={() => setTagFilter(null)} style={[styles.filter, !activeTag && styles.filterOn]} accessibilityState={{ selected: !activeTag }}>
                   <Text style={[styles.filterText, !activeTag && styles.filterTextOn]}>{t('halal.tag.all')}</Text>
                 </Pressable>
@@ -348,7 +349,7 @@ export default function HalalScreen() {
                     </Pressable>
                   )
                 })}
-              </ScrollView>
+              </ScrollRevealRow>
             ) : null}
             <Text style={styles.section}>{t('halal.results', { count: digits(results.length) })}</Text>
             {results.map(renderCard)}

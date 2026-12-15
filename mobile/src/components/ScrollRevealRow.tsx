@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import {
   LayoutChangeEvent,
   NativeScrollEvent,
@@ -37,18 +37,23 @@ export function ScrollRevealRow({
   const showLeft = overflow && scrollX > 4
   const showRight = overflow && scrollX < maxScrollX - 4
 
-  const refresh = useCallback((x: number, vp: number, cw: number) => {
-    setScrollX(x)
-    setViewportWidth(vp)
-    setContentWidth(cw)
-  }, [])
-
   const scrollToX = (nextX: number) => {
     const x = Math.max(0, Math.min(nextX, maxScrollX))
-    scrollRef.current?.scrollTo({ x, animated: true })
     if (Platform.OS === 'web') {
+      // Some browsers ignore smooth scrolling, so slide the row ourselves.
       const node = scrollRef.current?.getScrollableNode?.() as HTMLElement | undefined
-      node?.scrollTo({ left: x, behavior: 'smooth' })
+      if (node) {
+        const from = node.scrollLeft
+        const start = performance.now()
+        const tick = (now: number) => {
+          const p = Math.min(1, (now - start) / 220)
+          node.scrollLeft = from + (x - from) * (1 - Math.pow(1 - p, 3))
+          if (p < 1) requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }
+    } else {
+      scrollRef.current?.scrollTo({ x, animated: true })
     }
     setScrollX(x)
   }
@@ -73,8 +78,8 @@ export function ScrollRevealRow({
         style={styles.scroll}
         contentContainerStyle={[styles.row, contentStyle]}
         onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => setScrollX(event.nativeEvent.contentOffset.x)}
-        onLayout={(event: LayoutChangeEvent) => refresh(scrollX, event.nativeEvent.layout.width, contentWidth)}
-        onContentSizeChange={(width) => refresh(scrollX, viewportWidth, width)}>
+        onLayout={(event: LayoutChangeEvent) => setViewportWidth(event.nativeEvent.layout.width)}
+        onContentSizeChange={(width) => setContentWidth(width)}>
         {children}
       </ScrollView>
       <Pressable
