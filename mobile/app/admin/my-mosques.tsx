@@ -9,7 +9,8 @@ import {
   View,
 } from 'react-native'
 import { radius } from '@/src/constants/theme'
-import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useTheme } from '@/src/context/ThemeContext'
+import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { fetchLiveAzanSessions, fetchManagerMosques } from '@/src/services/api'
 import type { Mosque } from '@/src/types'
 import { useAuth } from '@/src/context/AuthContext'
@@ -130,7 +131,7 @@ export default function MyMosquesScreen() {
   )
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeAdminStyles(({ colors }) => ({
   page: { flex: 1, backgroundColor: colors.surface0 },
   content: { padding: 16, paddingBottom: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: colors.surface0 },

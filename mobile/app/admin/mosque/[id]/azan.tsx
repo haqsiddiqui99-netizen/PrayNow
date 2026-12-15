@@ -10,7 +10,8 @@ import {
 } from 'react-native'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
-import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useTheme } from '@/src/context/ThemeContext'
+import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { useAzanBroadcast } from '@/src/hooks/useAzanBroadcast'
 import { fetchManagerMosques } from '@/src/services/api'
 import { getLiveSession, refreshLiveSessions, subscribeLiveSessions } from '@/src/store/liveAzanSessions'
@@ -156,7 +157,7 @@ export default function AzanDashboardScreen() {
   )
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeAdminStyles(({ colors }) => ({
   page: { flex: 1, backgroundColor: colors.surface0 },
   content: { padding: 16, paddingBottom: 40 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
@@ -208,7 +209,7 @@ const useStyles = makeStyles(({ colors }) => ({
   btn: { borderRadius: 12, paddingVertical: 16, alignItems: 'center' },
   btnStart: { backgroundColor: colors.success },
   btnStop: { backgroundColor: colors.accent },
-  btnText: {color: '#fff', fontWeight: '800', fontSize: 16 },
+  btnText: {color: colors.surface2, fontWeight: '800', fontSize: 16 },
   hint: {marginTop: 12, fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
   error: {marginTop: 10, color: colors.accent, fontWeight: '600', fontSize: 13 },
   help: {

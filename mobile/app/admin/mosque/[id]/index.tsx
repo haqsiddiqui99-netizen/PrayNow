@@ -12,7 +12,8 @@ import { MosqueAdminTimingsTable } from '@/src/components/MosqueAdminTimingsTabl
 import { MosqueStatsCard } from '@/src/components/MosqueStatsCard'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { radius } from '@/src/constants/theme'
-import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useTheme } from '@/src/context/ThemeContext'
+import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { useAzanBroadcast } from '@/src/hooks/useAzanBroadcast'
 import { fetchManagerMosques, postMosqueAnnouncement } from '@/src/services/api'
 import { subscribeLiveSessions } from '@/src/store/liveAzanSessions'
@@ -211,7 +212,7 @@ export default function MosqueHubScreen() {
   )
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeAdminStyles(({ colors }) => ({
   page: { flex: 1, backgroundColor: colors.surface0 },
   content: { padding: 16, paddingBottom: 40, gap: 4 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
@@ -226,9 +227,9 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   heroAzan: { backgroundColor: colors.success },
   heroTime: { backgroundColor: colors.primary },
-  heroTitle: {color: '#fff', fontSize: 18, fontWeight: '800' },
+  heroTitle: {color: colors.surface2, fontSize: 18, fontWeight: '800' },
   heroMeta: {color: 'rgba(255,255,255,0.9)', fontSize: 13, marginTop: 4, fontWeight: '600' },
-  heroTitleDark: {color: '#fff', fontSize: 18, fontWeight: '800' },
+  heroTitleDark: {color: colors.surface2, fontSize: 18, fontWeight: '800' },
   heroMetaDark: { color: 'rgba(255,255,255,0.9)', fontSize: 13, marginTop: 4, fontWeight: '600' },
   sectionLabel: {marginTop: 12,
     marginBottom: 8,
@@ -268,7 +269,7 @@ const useStyles = makeStyles(({ colors }) => ({
   btn: { borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
   btnStart: { backgroundColor: colors.success },
   btnStop: { backgroundColor: colors.accent },
-  btnText: {color: '#fff', fontWeight: '800', fontSize: 15 },
+  btnText: {color: colors.surface2, fontWeight: '800', fontSize: 15 },
   hint: {marginTop: 10, fontSize: 11, color: colors.textSecondary, lineHeight: 16 },
   error: {color: colors.accent, fontWeight: '600', textAlign: 'center' },
   errorInline: {marginTop: 8, color: colors.accent, fontWeight: '600', fontSize: 12 },

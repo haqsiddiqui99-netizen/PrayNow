@@ -9,7 +9,8 @@ import {
   View,
 } from 'react-native'
 import { radius } from '@/src/constants/theme'
-import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useTheme } from '@/src/context/ThemeContext'
+import { makeAdminStyles } from '@/src/utils/adminTheme'
 import {
   fetchAdminCityDays,
   fetchAdminCitySettings,
@@ -254,7 +255,7 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
   )
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeAdminStyles(({ colors }) => ({
   page: { flex: 1, backgroundColor: colors.surface0 },
   content: { padding: 16, paddingBottom: 40 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
@@ -287,7 +288,7 @@ const useStyles = makeStyles(({ colors }) => ({
     paddingVertical: 14,
     alignItems: 'center',
   },
-  saveText: {color: '#fff', fontWeight: '800' },
+  saveText: {color: colors.surface2, fontWeight: '800' },
   outline: {
     marginTop: 8,
     borderWidth: 1,

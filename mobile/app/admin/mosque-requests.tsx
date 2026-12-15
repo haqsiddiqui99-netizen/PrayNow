@@ -15,7 +15,8 @@ import { radius } from '@/src/constants/theme'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import type { TranslationKey } from '@/src/i18n/translations'
-import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useTheme } from '@/src/context/ThemeContext'
+import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { isAppAdmin } from '@/src/utils/roles'
 import { RemoteImage } from '@/src/components/RemoteImage'
 import {
@@ -239,7 +240,7 @@ export default function MosqueRequestsScreen() {
   )
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeAdminStyles(({ colors }) => ({
   page: { flex: 1, backgroundColor: colors.surface0 },
   content: { padding: 16, paddingBottom: 40 },
   lead: {fontSize: 12.5, color: colors.textSecondary, lineHeight: 18, marginBottom: 12 },
@@ -337,7 +338,7 @@ const useStyles = makeStyles(({ colors }) => ({
     paddingVertical: 12,
     alignItems: 'center',
   },
-  approveText: {color: '#fff', fontWeight: '800', fontSize: 13 },
+  approveText: {color: colors.surface2, fontWeight: '800', fontSize: 13 },
   rejectBtn: {
     paddingHorizontal: 18,
     borderRadius: 10,

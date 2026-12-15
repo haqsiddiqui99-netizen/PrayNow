@@ -5,7 +5,8 @@ import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { radius } from '@/src/constants/theme'
-import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useTheme } from '@/src/context/ThemeContext'
+import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { fetchAdminCorrections, fetchAdminMosqueRequests, fetchManagerMosques } from '@/src/services/api'
 import type { Mosque } from '@/src/types'
 import { filterMosquesByMadhab, MOSQUE_MADHAB_OPTIONS, type MosqueMadhabId } from '@/src/utils/mosqueSort'
@@ -190,7 +191,7 @@ export default function AdminIndex() {
   )
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeAdminStyles(({ colors }) => ({
   page: { flex: 1, backgroundColor: colors.surface0 },
   content: { padding: 16, paddingBottom: 40 },
   inner: { width: '100%', maxWidth: 880, alignSelf: 'center' },

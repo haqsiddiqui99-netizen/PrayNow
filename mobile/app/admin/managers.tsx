@@ -10,7 +10,8 @@ import {
   View,
 } from 'react-native'
 import { radius } from '@/src/constants/theme'
-import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useTheme } from '@/src/context/ThemeContext'
+import { makeAdminStyles } from '@/src/utils/adminTheme'
 import {
   createMosqueManager,
   fetchAdminChanges,
@@ -374,7 +375,7 @@ export default function ManagersScreen() {
   )
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeAdminStyles(({ colors }) => ({
   page: { flex: 1, backgroundColor: colors.surface0 },
   content: { padding: 16, paddingBottom: 40 },
   lead: {fontSize: 13, color: colors.textSecondary, marginBottom: 12, lineHeight: 18 },
@@ -385,7 +386,7 @@ const useStyles = makeStyles(({ colors }) => ({
     alignItems: 'center',
     marginBottom: 12,
   },
-  addText: {color: '#fff', fontWeight: '800' },
+  addText: {color: colors.surface2, fontWeight: '800' },
   form: {
     backgroundColor: colors.surface2,
     borderRadius: radius.md,
@@ -420,7 +421,7 @@ const useStyles = makeStyles(({ colors }) => ({
     paddingVertical: 12,
     alignItems: 'center',
   },
-  saveText: {color: '#fff', fontWeight: '800' },
+  saveText: {color: colors.surface2, fontWeight: '800' },
   card: {
     backgroundColor: colors.surface2,
     borderRadius: radius.md,

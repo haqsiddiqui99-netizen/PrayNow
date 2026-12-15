@@ -5,7 +5,8 @@ import { CorrectionItem } from '@/src/components/MosqueCorrectionsManager'
 import { radius } from '@/src/constants/theme'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
-import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useTheme } from '@/src/context/ThemeContext'
+import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { fetchAdminCorrections, type MosqueCorrection } from '@/src/services/api'
 import { isAppAdmin } from '@/src/utils/roles'
 
@@ -84,7 +85,7 @@ export default function CorrectionsScreen() {
   )
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeAdminStyles(({ colors }) => ({
   page: { flex: 1, backgroundColor: colors.surface0 },
   content: { padding: 16, paddingBottom: 32 },
   lead: {fontSize: 13, color: colors.textSecondary, marginBottom: 12, lineHeight: 18 },

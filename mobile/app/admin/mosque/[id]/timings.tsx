@@ -12,7 +12,8 @@ import {
 import { TimePickerField } from '@/src/components/TimePickerField'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
-import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useTheme } from '@/src/context/ThemeContext'
+import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { fetchManagerMosques, updateManagerMosqueTimings, updateMosqueTaraweeh } from '@/src/services/api'
 import type { JumaSession, Mosque, MosqueTimings, PrayerName, TaraweehSettings } from '@/src/types'
 import { getJumaSessions, toJumaTimingsPayload } from '@/src/utils/jumaTimings'
@@ -307,7 +308,7 @@ export default function EditTimingsScreen() {
   )
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeAdminStyles(({ colors }) => ({
   page: { flex: 1, backgroundColor: colors.surface0 },
   content: { padding: 12, paddingBottom: 28 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
@@ -390,7 +391,7 @@ const useStyles = makeStyles(({ colors }) => ({
     paddingVertical: 13,
     alignItems: 'center',
   },
-  saveText: {color: '#fff', fontWeight: '800' },
+  saveText: {color: colors.surface2, fontWeight: '800' },
   error: {color: colors.accent, fontWeight: '600', marginTop: 8 },
   ok: {color: colors.success, fontWeight: '700', marginTop: 8 },
   taraweehHint: {fontSize: 12, color: colors.textMuted, lineHeight: 17, marginBottom: 10, marginTop: 8 },
@@ -405,7 +406,7 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   toggleOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   toggleText: {fontWeight: '800', color: colors.textPrimary },
-  toggleTextOn: { color: '#fff' },
+  toggleTextOn: { color: colors.surface2 },
   choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
     minWidth: 48,
@@ -419,7 +420,7 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   choiceOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   choiceText: {fontWeight: '800', color: colors.textPrimary },
-  choiceTextOn: { color: '#fff' },
+  choiceTextOn: { color: colors.surface2 },
   nightRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
   step: {
     width: 36,
