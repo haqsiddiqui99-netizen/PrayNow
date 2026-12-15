@@ -433,6 +433,14 @@ export function LiveAzanFeed({
       const wasOn = isSubscribed(mosque.id)
       const result = await toggle(mosque.id)
       if (result === 'need_login') {
+        // Alert.alert is a no-op on web, so use the browser confirm there.
+        if (Platform.OS === 'web') {
+          if (typeof window !== 'undefined' && window.confirm(`${t('mosque.signInTitle')}\n\n${t('feed.signInBody')}`)) {
+            setSheet(false)
+            router.push('/login')
+          }
+          return
+        }
         Alert.alert(t('mosque.signInTitle'), t('feed.signInBody'), [
           { text: t('mosque.cancel'), style: 'cancel' },
           { text: t('mosque.logIn'), onPress: () => router.push('/login') },
@@ -440,6 +448,10 @@ export function LiveAzanFeed({
         return
       }
       if (result === 'error') {
+        if (Platform.OS === 'web') {
+          if (typeof window !== 'undefined') window.alert(`${t('mosque.updateFailTitle')}\n\n${t('mosque.updateFailBody')}`)
+          return
+        }
         Alert.alert(t('mosque.updateFailTitle'), t('mosque.updateFailBody'))
         return
       }
