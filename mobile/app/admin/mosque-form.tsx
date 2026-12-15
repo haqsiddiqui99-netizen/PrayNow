@@ -12,7 +12,7 @@ import { showToast } from '@/src/components/AppToast'
 import { radius } from '@/src/constants/theme'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { createAdminMosque, fetchManagerMosques, updateAdminMosque, updateAssignedMosque } from '@/src/services/api'
-import type { Mosque, MosqueTimings, PrayerName } from '@/src/types'
+import type { JumaSession, Mosque, MosqueTimings, PrayerName } from '@/src/types'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { isAppAdmin } from '@/src/utils/roles'
@@ -26,6 +26,9 @@ const DEFAULT_TIMINGS: MosqueTimings = {
   Maghrib: { start: '6:45 PM', azan: '6:45 PM', jamat: '6:50 PM', end: '8:00 PM' },
   Isha: { start: '8:00 PM', azan: '8:00 PM', jamat: '8:15 PM', end: '4:55 AM' },
 }
+
+const EMPTY_JUMA: JumaSession = { azan: '', khutba: '', namaz: '' }
+const DEFAULT_JUMA: JumaSession = { azan: '12:15 PM', khutba: '12:30 PM', namaz: '1:00 PM' }
 
 export default function MosqueFormScreen() {
   const styles = useStyles()
@@ -54,6 +57,7 @@ export default function MosqueFormScreen() {
   const [lng, setLng] = useState('77.2090')
   const [capacity, setCapacity] = useState('500')
   const [timings, setTimings] = useState<MosqueTimings>(DEFAULT_TIMINGS)
+  const [juma, setJuma] = useState<JumaSession[]>([DEFAULT_JUMA])
 
   useEffect(() => {
     if (!user) return
@@ -95,7 +99,16 @@ export default function MosqueFormScreen() {
     setLng(String(m.lng))
     setCapacity(String(m.capacity || 500))
     setTimings(m.timings || DEFAULT_TIMINGS)
+    const sessions = m.jumaTimings?.sessions?.length
+      ? m.jumaTimings.sessions
+      : m.jumaTimings && (m.jumaTimings.namaz || m.jumaTimings.khutba)
+        ? [{ azan: m.jumaTimings.azan || '', khutba: m.jumaTimings.khutba, namaz: m.jumaTimings.namaz }]
+        : [DEFAULT_JUMA]
+    setJuma(sessions.map((x) => ({ azan: x.azan || '', khutba: x.khutba || '', namaz: x.namaz || '' })))
   }
+
+  const setJumaField = (index: number, key: keyof JumaSession, value: string) =>
+    setJuma((prev) => prev.map((row, i) => (i === index ? { ...row, [key]: value } : row)))
 
   const save = async () => {
     if (!name.trim() || !address.trim() || !area.trim()) {
@@ -124,7 +137,12 @@ export default function MosqueFormScreen() {
         tahajjud: { start: '12:30 AM', end: '4:40 AM' },
         sehri: { start: '3:10 AM', end: '4:50 AM' },
       },
-      jumaTimings: { khutba: '12:15 PM', namaz: '12:30 PM' },
+      jumaTimings: {
+        azan: juma[0]?.azan ?? '',
+        khutba: juma[0]?.khutba ?? '',
+        namaz: juma[0]?.namaz ?? '',
+        sessions: juma,
+      },
       facilities: [],
       events: [],
       photos: [],
@@ -212,6 +230,37 @@ export default function MosqueFormScreen() {
         </View>
       ))}
 
+      <Text style={styles.section}>{t('owner.juma')}</Text>
+      {juma.map((row, index) => (
+        <View key={index} style={styles.jumaCard}>
+          <View style={styles.jumaHead}>
+            <Text style={styles.prayer}>{t('owner.jumaSitting', { n: index + 1 })}</Text>
+            {juma.length > 1 ? (
+              <Pressable onPress={() => setJuma((prev) => prev.filter((_, i) => i !== index))} hitSlop={8}>
+                <Text style={styles.remove}>{t('owner.jumaRemove')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <View style={styles.row}>
+            <View style={styles.half}>
+              <Text style={styles.label}>{t('admin.azan')}</Text>
+              <TextInput style={styles.input} value={row.azan} placeholder="12:15 PM" onChangeText={(v) => setJumaField(index, 'azan', v)} />
+            </View>
+            <View style={styles.half}>
+              <Text style={styles.label}>{t('owner.jumaKhutba')}</Text>
+              <TextInput style={styles.input} value={row.khutba} placeholder="12:30 PM" onChangeText={(v) => setJumaField(index, 'khutba', v)} />
+            </View>
+            <View style={styles.half}>
+              <Text style={styles.label}>{t('admin.namaz')}</Text>
+              <TextInput style={styles.input} value={row.namaz} placeholder="1:00 PM" onChangeText={(v) => setJumaField(index, 'namaz', v)} />
+            </View>
+          </View>
+        </View>
+      ))}
+      <Pressable style={styles.addJuma} onPress={() => setJuma((prev) => [...prev, { ...EMPTY_JUMA }])}>
+        <Text style={styles.addJumaText}>+ {t('owner.jumaAdd')}</Text>
+      </Pressable>
+
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable style={styles.save} disabled={saving} onPress={() => void save()}>
         <Text style={styles.saveText}>
@@ -260,6 +309,25 @@ const useStyles = makeStyles(({ colors }) => ({
   timingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   prayer: {color: colors.textPrimary, width: 64, fontWeight: '700', fontSize: 12 },
   timingInput: {color: colors.textPrimary, flex: 1, paddingVertical: 8 },
+  jumaCard: {
+    backgroundColor: colors.surface2,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+  },
+  jumaHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  remove: { color: colors.accent, fontWeight: '700', fontSize: 12 },
+  addJuma: {
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderStyle: 'dashed',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  addJumaText: { color: colors.primary, fontWeight: '800' },
   save: {
     marginTop: 12,
     backgroundColor: colors.primary,
