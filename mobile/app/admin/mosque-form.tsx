@@ -11,10 +11,12 @@ import {
 } from 'react-native'
 import { showToast } from '@/src/components/AppToast'
 import { TimePickerField } from '@/src/components/TimePickerField'
-import { radius } from '@/src/constants/theme'
+import { FacilityToggles } from '@/src/components/FacilityToggles'
+import { StaffListEditor } from '@/src/components/StaffListEditor'
+import { paperColors, radius } from '@/src/constants/theme'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { createAdminMosque, fetchManagerMosques, updateAdminMosque, updateAssignedMosque } from '@/src/services/api'
-import type { JumaSession, Mosque, MosqueTimings, PrayerName, VenueType } from '@/src/types'
+import type { JumaSession, Mosque, MosqueTimings, PersonContact, PrayerName, VenueType } from '@/src/types'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { isAppAdmin } from '@/src/utils/roles'
@@ -34,7 +36,7 @@ const DEFAULT_JUMA: JumaSession = { azan: '12:15 PM', khutba: '12:30 PM', namaz:
 
 export default function MosqueFormScreen() {
   const styles = useStyles()
-  const { colors } = useTheme()
+  const { colors, mode } = useTheme()
   const { id } = useLocalSearchParams<{ id?: string }>()
   const router = useRouter()
   const { user } = useAuth()
@@ -61,6 +63,10 @@ export default function MosqueFormScreen() {
   const [timings, setTimings] = useState<MosqueTimings>(DEFAULT_TIMINGS)
   const [juma, setJuma] = useState<JumaSession[]>([DEFAULT_JUMA])
   const [hasJuma, setHasJuma] = useState(true)
+  const [facilities, setFacilities] = useState<string[]>([])
+  const [imams, setImams] = useState<PersonContact[]>([])
+  const [moazzins, setMoazzins] = useState<PersonContact[]>([])
+  const [maghribOffset, setMaghribOffset] = useState('')
   const [venueType, setVenueType] = useState<VenueType>('mosque')
   const [taraweeh, setTaraweeh] = useState({ enabled: false, startTime: '8:45 PM', rakahs: 20, nights: 27, night: 1 })
 
@@ -105,6 +111,10 @@ export default function MosqueFormScreen() {
     setCapacity(String(m.capacity || 500))
     setTimings(m.timings || DEFAULT_TIMINGS)
     setVenueType(m.venueType ?? 'mosque')
+    setFacilities(m.facilities ?? [])
+    setImams(m.imams?.length ? m.imams : m.imamDetails?.name ? [m.imamDetails] : [])
+    setMoazzins(m.moazzins?.length ? m.moazzins : m.moazzinDetails?.name ? [m.moazzinDetails] : [])
+    setMaghribOffset(m.maghribOffsetMinutes == null ? '' : String(m.maghribOffsetMinutes))
     if (m.taraweeh) setTaraweeh({ enabled: m.taraweeh.enabled, startTime: m.taraweeh.startTime || '8:45 PM', rakahs: m.taraweeh.rakahs || 20, nights: m.taraweeh.nights || 27, night: m.taraweeh.night || 1 })
     const sessions = m.jumaTimings?.sessions?.length
       ? m.jumaTimings.sessions
@@ -167,7 +177,10 @@ export default function MosqueFormScreen() {
         namaz: showJuma ? juma[0]?.namaz ?? '' : '',
         sessions: showJuma ? juma : [EMPTY_JUMA],
       },
-      facilities: [],
+      facilities,
+      imams: imams.filter((p) => p.name.trim()).map((p) => ({ ...p, name: p.name.trim(), mobile: p.mobile.trim() })),
+      moazzins: moazzins.filter((p) => p.name.trim()).map((p) => ({ ...p, name: p.name.trim(), mobile: p.mobile.trim() })),
+      maghribOffsetMinutes: maghribOffset === '' ? null : Math.min(45, Number(maghribOffset)),
       events: [],
       photos: [],
     }
@@ -212,6 +225,7 @@ export default function MosqueFormScreen() {
     )
   }
 
+  const paper = paperColors(mode)
   const dailyHidden = venueType === 'juma_only' || venueType === 'taraweeh_only'
 
   return (
@@ -274,6 +288,25 @@ export default function MosqueFormScreen() {
           />
         </View>
       ))}
+      {dailyHidden ? null : (
+        <View style={styles.offsetBox}>
+          <Text style={styles.offsetLabel}>{prayerName('Maghrib')}</Text>
+          <TextInput
+            style={styles.offsetInput}
+            value={maghribOffset}
+            placeholder="5"
+            placeholderTextColor={paper.faint}
+            keyboardType="number-pad"
+            maxLength={2}
+            onChangeText={(v) => {
+              const d = v.replace(/\D/g, '').slice(0, 2)
+              setMaghribOffset(d === '' ? '' : String(Math.min(45, Number(d))))
+            }}
+          />
+          <Text style={styles.offsetUnit}>{t('addMosque.maghribAfter')}</Text>
+        </View>
+      )}
+      {dailyHidden ? null : <Text style={styles.venueHint}>{t('owner.maghribSunset')}</Text>}
 
       {venueType !== 'taraweeh_only' ? <Text style={styles.section}>{t('owner.juma')}</Text> : null}
       {venueType !== 'juma_only' && venueType !== 'taraweeh_only' ? (
@@ -352,6 +385,13 @@ export default function MosqueFormScreen() {
         </>
       ) : null}
 
+      <Text style={styles.section}>{t('filter.facilities')}</Text>
+      <FacilityToggles value={facilities} onChange={setFacilities} />
+
+      <Text style={styles.section}>{`${t('mosque.imam')} & ${t('mosque.moazzin')}`}</Text>
+      <StaffListEditor title={t('staff.imams')} people={imams} onChange={setImams} addLabel={t('staff.addImam')} />
+      <StaffListEditor title={t('staff.moazzins')} people={moazzins} onChange={setMoazzins} addLabel={t('staff.addMoazzin')} />
+
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable style={styles.save} disabled={saving} onPress={() => void save()}>
         <Text style={styles.saveText}>
@@ -380,64 +420,94 @@ function Field({
   )
 }
 
-const useStyles = makeStyles(({ colors }) => ({
-  page: { flex: 1, backgroundColor: colors.surface0 },
-  content: { padding: 16, paddingBottom: 40 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  field: { marginBottom: 10 },
-  label: {fontSize: 11, fontWeight: '700', color: colors.textMuted, marginBottom: 4 },
-  input: {color: colors.textPrimary, borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: colors.surface2,
-    fontSize: 14,
-  },
-  row: { flexDirection: 'row', gap: 8 },
-  half: { flex: 1 },
-  section: {fontWeight: '800', marginTop: 8, marginBottom: 8, color: colors.primary },
-  timingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  prayer: {color: colors.textPrimary, width: 64, fontWeight: '700', fontSize: 12 },
-  timingInput: {color: colors.textPrimary, flex: 1, paddingVertical: 8 },
-  jumaCard: {
-    backgroundColor: colors.surface2,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 12,
-  },
-  venueRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6 },
-  venueChip: { borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2, paddingHorizontal: 14, paddingVertical: 8 },
-  venueChipOn: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-  venueChipText: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
-  venueChipTextOn: { color: colors.surface2 },
-  customNights: { width: 110, paddingVertical: 8, textAlign: 'center', borderRadius: 999 },
-  customNightsOn: { borderColor: colors.textPrimary, borderWidth: 2 },
-  taraweehLabel: { marginTop: 10 },
-  venueHint: { fontSize: 12, color: colors.textMuted, marginBottom: 10 },
-  jumaSwitch: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  jumaSwitchText: { flex: 1, color: colors.textPrimary, fontWeight: '700', fontSize: 13, paddingRight: 12 },
-  jumaRow: { flexDirection: 'row', gap: 8 },
-  jumaHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  remove: { color: colors.accent, fontWeight: '700', fontSize: 12 },
-  addJuma: {
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderStyle: 'dashed',
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  addJumaText: { color: colors.primary, fontWeight: '800' },
-  save: {
-    marginTop: 12,
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  saveText: {color: '#fff', fontWeight: '800' },
-  error: {color: colors.accent, fontWeight: '600', marginTop: 8 },
-}))
+const useStyles = makeStyles(({ mode }) => {
+  const paper = paperColors(mode)
+  return {
+    page: { flex: 1, backgroundColor: paper.page },
+    content: { padding: 16, paddingBottom: 40 },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    field: { marginBottom: 10 },
+    label: { fontFamily: 'Figtree_600SemiBold', fontSize: 12.5, color: paper.ink, marginBottom: 5, marginHorizontal: 4 },
+    input: {
+      color: paper.ink,
+      borderWidth: 1,
+      borderColor: paper.line,
+      borderRadius: 16,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      backgroundColor: paper.card,
+      fontFamily: 'Figtree_500Medium',
+      fontSize: 14,
+    },
+    row: { flexDirection: 'row', gap: 8 },
+    half: { flex: 1 },
+    section: {
+      fontFamily: 'Figtree_700Bold',
+      fontSize: 12,
+      letterSpacing: 0.7,
+      textTransform: 'uppercase',
+      color: paper.muted,
+      marginTop: 20,
+      marginBottom: 8,
+      marginHorizontal: 4,
+    },
+    timingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+    prayer: { color: paper.ink, width: 64, fontFamily: 'Figtree_700Bold', fontSize: 13 },
+    jumaCard: {
+      backgroundColor: paper.card,
+      borderWidth: 1,
+      borderColor: paper.line,
+      borderRadius: 20,
+      padding: 14,
+      marginBottom: 12,
+    },
+    venueRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6 },
+    venueChip: { borderRadius: 999, borderWidth: 1, borderColor: paper.line, backgroundColor: paper.card, paddingHorizontal: 14, paddingVertical: 8 },
+    venueChipOn: { backgroundColor: paper.ink, borderColor: paper.ink },
+    venueChipText: { fontFamily: 'Figtree_700Bold', fontSize: 13, color: paper.muted },
+    venueChipTextOn: { color: paper.onInk },
+    customNights: { width: 110, paddingVertical: 8, textAlign: 'center', borderRadius: 999 },
+    customNightsOn: { borderColor: paper.ink, borderWidth: 2 },
+    taraweehLabel: { marginTop: 10 },
+    venueHint: { fontFamily: 'Figtree_500Medium', fontSize: 12, color: paper.muted, lineHeight: 17, marginHorizontal: 4, marginBottom: 10 },
+    offsetBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginBottom: 6 },
+    offsetLabel: { color: paper.ink, width: 64, fontFamily: 'Figtree_700Bold', fontSize: 13 },
+    offsetInput: {
+      width: 52,
+      height: 40,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: paper.line,
+      backgroundColor: paper.chip,
+      textAlign: 'center',
+      color: paper.ink,
+      fontFamily: 'Figtree_700Bold',
+      fontSize: 15,
+      paddingVertical: 0,
+    },
+    offsetUnit: { flex: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 12, color: paper.muted },
+    jumaSwitch: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+    jumaSwitchText: { flex: 1, color: paper.ink, fontFamily: 'Figtree_700Bold', fontSize: 13, paddingRight: 12 },
+    jumaRow: { flexDirection: 'row', gap: 8 },
+    jumaHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+    remove: { color: paper.muted, fontFamily: 'Figtree_700Bold', fontSize: 12 },
+    addJuma: {
+      borderWidth: 1,
+      borderColor: paper.ink,
+      borderStyle: 'dashed',
+      borderRadius: 16,
+      paddingVertical: 12,
+      alignItems: 'center',
+    },
+    addJumaText: { color: paper.ink, fontFamily: 'Figtree_700Bold' },
+    save: {
+      marginTop: 20,
+      backgroundColor: paper.ink,
+      borderRadius: 999,
+      paddingVertical: 14,
+      alignItems: 'center',
+    },
+    saveText: { color: paper.onInk, fontFamily: 'Figtree_700Bold', fontSize: 14 },
+    error: { color: '#B3261E', fontFamily: 'Figtree_600SemiBold', marginTop: 12, marginHorizontal: 4 },
+  }
+})

@@ -868,6 +868,9 @@ export type MosqueRequestInput = {
   nightTimings: { sehriEnd: string; iftar: string }
   /** Minutes after sunset for Maghrib azan. Null when the mosque has not set one. */
   maghribOffsetMinutes: number | null
+  pinCode?: string
+  imams?: Array<{ name: string; mobile: string }>
+  moazzins?: Array<{ name: string; mobile: string }>
   /** Each entry is a `data:image/...;base64,` URL produced on the device. */
   photos: string[]
 }

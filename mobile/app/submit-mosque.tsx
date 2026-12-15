@@ -13,6 +13,8 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { PageHeader, pageBackground } from '@/src/components/PageHeader'
+import { StaffListEditor } from '@/src/components/StaffListEditor'
+import type { PersonContact } from '@/src/types'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { renderFacilityIcon } from '@/src/utils/facilities'
@@ -282,7 +284,9 @@ export default function SubmitMosqueScreen() {
   const [address, setAddress] = useState('')
   const [area, setArea] = useState('')
   const [city, setCity] = useState(location.city || '')
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null)
+  const [pinCode, setPinCode] = useState('')
+  const [latText, setLatText] = useState('')
+  const [lngText, setLngText] = useState('')
   const [ownerName, setOwnerName] = useState('')
   const [ownerMobile, setOwnerMobile] = useState('')
   const [ownerEmail, setOwnerEmail] = useState('')
@@ -290,6 +294,8 @@ export default function SubmitMosqueScreen() {
   const [facilities, setFacilities] = useState<string[]>([])
   const [slots, setSlots] = useState(blankSlots)
   const [maghribOffset, setMaghribOffset] = useState('')
+  const [imams, setImams] = useState<PersonContact[]>([])
+  const [moazzins, setMoazzins] = useState<PersonContact[]>([])
   const [photos, setPhotos] = useState<PickedPhoto[]>([])
   const live = useRef<Record<string, { shown: string; period: 'AM' | 'PM' }>>({})
 
@@ -364,6 +370,20 @@ export default function SubmitMosqueScreen() {
       }
       nextSlots[prayer][field] = value
     }
+    const latNum = latText.trim() === '' ? null : Number(latText)
+    const lngNum = lngText.trim() === '' ? null : Number(lngText)
+    if (
+      (latNum !== null && (!Number.isFinite(latNum) || Math.abs(latNum) > 90)) ||
+      (lngNum !== null && (!Number.isFinite(lngNum) || Math.abs(lngNum) > 180)) ||
+      (latNum === null) !== (lngNum === null)
+    ) {
+      setError(t('addMosque.coordsInvalid'))
+      return
+    }
+    if (pinCode && pinCode.length !== 6) {
+      setError(t('addMosque.pinInvalid'))
+      return
+    }
     const offsetDigits = maghribOffset.replace(/\D/g, '')
     const offset = offsetDigits === '' ? null : Math.min(45, Number(offsetDigits))
 
@@ -375,8 +395,9 @@ export default function SubmitMosqueScreen() {
         address: address.trim(),
         area: area.trim(),
         city: city.trim(),
-        lat: coords?.lat ?? null,
-        lng: coords?.lng ?? null,
+        lat: latNum,
+        lng: lngNum,
+        pinCode,
         ownerName: ownerName.trim(),
         ownerMobile: ownerMobile.trim(),
         ownerEmail: ownerEmail.trim(),
@@ -385,6 +406,8 @@ export default function SubmitMosqueScreen() {
         timings: nextSlots,
         nightTimings: { sehriEnd: '', iftar: '' },
         maghribOffsetMinutes: offset,
+        imams: imams.filter((p) => p.name.trim()).map((p) => ({ name: p.name.trim(), mobile: p.mobile.trim() })),
+        moazzins: moazzins.filter((p) => p.name.trim()).map((p) => ({ name: p.name.trim(), mobile: p.mobile.trim() })),
         photos: photos.map((photo) => photo.dataUrl),
       })
       setSubmitted(true)
@@ -400,7 +423,9 @@ export default function SubmitMosqueScreen() {
     setName('')
     setAddress('')
     setArea('')
-    setCoords(null)
+    setPinCode('')
+    setLatText('')
+    setLngText('')
     setOwnerName('')
     setOwnerMobile('')
     setOwnerEmail('')
@@ -408,6 +433,8 @@ export default function SubmitMosqueScreen() {
     setFacilities([])
     setSlots(blankSlots())
     setMaghribOffset('')
+    setImams([])
+    setMoazzins([])
     live.current = {}
     setPhotos([])
     setSubmitted(false)
@@ -475,22 +502,33 @@ export default function SubmitMosqueScreen() {
               <Field label={t('addMosque.city')} value={city} onChange={setCity} />
             </View>
           </View>
+          <Field
+            label={t('addMosque.pinCode')}
+            value={pinCode}
+            onChange={(v) => setPinCode(v.replace(/\D/g, '').slice(0, 6))}
+            keyboardType="number-pad"
+            placeholder="110001"
+          />
 
           <Text style={styles.section}>{t('addMosque.sectionLocation')}</Text>
           <Pressable
             style={styles.locationBtn}
-            onPress={() => setCoords({ lat: location.lat, lng: location.lng })}>
+            onPress={() => {
+              setLatText(location.lat.toFixed(5))
+              setLngText(location.lng.toFixed(5))
+            }}>
             <Ionicons name="locate" size={16} color={ink} />
             <Text style={styles.locationBtnText}>{t('addMosque.useCurrentLocation')}</Text>
           </Pressable>
-          <Text style={styles.hint}>
-            {coords
-              ? t('addMosque.coordsSet', {
-                  lat: coords.lat.toFixed(5),
-                  lng: coords.lng.toFixed(5),
-                })
-              : t('addMosque.coordsNone')}
-          </Text>
+          <View style={styles.row}>
+            <View style={styles.half}>
+              <Field label={t('owner.lat')} value={latText} onChange={setLatText} keyboardType="numbers-and-punctuation" placeholder="28.61390" />
+            </View>
+            <View style={styles.half}>
+              <Field label={t('owner.lng')} value={lngText} onChange={setLngText} keyboardType="numbers-and-punctuation" placeholder="77.20900" />
+            </View>
+          </View>
+          <Text style={styles.hint}>{t('addMosque.coordsNone')}</Text>
 
           <Text style={styles.section}>{t('addMosque.sectionTimings')}</Text>
           <Text style={styles.hint}>{t('addMosque.timingsHint')}</Text>
@@ -610,6 +648,10 @@ export default function SubmitMosqueScreen() {
               )
             })}
           </View>
+
+          <Text style={styles.section}>{`${t('mosque.imam')} & ${t('mosque.moazzin')}`}</Text>
+          <StaffListEditor title={t('staff.imams')} people={imams} onChange={setImams} addLabel={t('staff.addImam')} />
+          <StaffListEditor title={t('staff.moazzins')} people={moazzins} onChange={setMoazzins} addLabel={t('staff.addMoazzin')} />
 
           <Text style={styles.section}>{t('addMosque.sectionOwner')}</Text>
           <Field

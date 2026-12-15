@@ -106,6 +106,17 @@ function parseJsonObject(value) {
   }
 }
 
+export function parseJsonList(value) {
+  if (Array.isArray(value)) return value
+  if (!value) return []
+  try {
+    const parsed = JSON.parse(value)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 function facilities(value) {
   if (value == null) return []
   if (!Array.isArray(value)) throw new RequestValidationError('facilities must be an array')
@@ -118,6 +129,27 @@ function facilities(value) {
     if (!picked.includes(name)) picked.push(name)
   }
   return picked
+}
+
+/** Imam / mo'azzin entries: a name is required, the mobile is optional. */
+function staffList(value, label) {
+  if (value == null) return []
+  if (!Array.isArray(value)) throw new RequestValidationError(`${label} must be a list`)
+  const out = []
+  for (const item of value.slice(0, 6)) {
+    const name = text(item?.name, { field: `${label} name`, max: 255 })
+    if (!name) continue
+    const mobile = String(item?.mobile ?? '').replace(/\D/g, '').slice(0, 15)
+    out.push({ name, mobile, photo: '' })
+  }
+  return out
+}
+
+function pinCode(value) {
+  const digits = String(value ?? '').replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.length !== 6) throw new RequestValidationError('PIN code must be 6 digits')
+  return digits
 }
 
 function coordinate(value, { field, limit }) {
@@ -213,6 +245,9 @@ export function normalizeRequestInput(body) {
     timings: prayerTimings(body),
     nightTimings: nightTimes(body),
     maghribOffsetMinutes: maghribOffset(body?.maghribOffsetMinutes),
+    pinCode: pinCode(body?.pinCode),
+    imams: staffList(body?.imams, 'Imam'),
+    moazzins: staffList(body?.moazzins, "Mo'azzin"),
     photos,
   }
 }
@@ -237,14 +272,17 @@ export async function insertMosqueRequest(client, userId, input) {
     `INSERT INTO mosque_requests
        (id, submitted_by, name, address, area, city, lat, lng,
         owner_name, owner_mobile, owner_email, notes, facilities,
-        timings, night_timings, maghrib_offset_minutes)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        timings, night_timings, maghrib_offset_minutes, imams, moazzins, pin_code)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
     [
       id, userId, input.name, input.address, input.area, input.city, input.lat, input.lng,
       input.ownerName, input.ownerMobile, input.ownerEmail, input.notes, input.facilities,
       JSON.stringify(input.timings),
       JSON.stringify(input.nightTimings),
       input.maghribOffsetMinutes,
+      JSON.stringify(input.imams),
+      JSON.stringify(input.moazzins),
+      input.pinCode,
     ],
   )
   for (const [index, photo] of input.photos.entries()) {
@@ -282,6 +320,9 @@ function mapRequestRow(row, photoIds = []) {
       row.maghrib_offset_minutes == null || row.maghrib_offset_minutes === ''
         ? null
         : Number(row.maghrib_offset_minutes),
+    pinCode: row.pin_code || '',
+    imams: parseJsonList(row.imams),
+    moazzins: parseJsonList(row.moazzins),
     status: row.status,
     reviewNote: row.review_note || '',
     reviewedAt: row.reviewed_at,

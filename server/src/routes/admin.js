@@ -46,6 +46,7 @@ import {
   fetchRequestById,
   listRequestsForAdmin,
   markRequestReviewed,
+  parseJsonList,
   photoUrl,
   requestPhotoIds,
   scheduleFromRequest,
@@ -1322,7 +1323,10 @@ router.post('/admin/mosque-requests/:id/approve', authMiddleware, requireRole('a
     const photoIds = await requestPhotoIds(client, request.id)
     const f = mosqueFieldsFromBody({
       name: request.name,
-      address: request.address,
+      // The mosque list has no PIN column, so keep the PIN inside the address.
+      address: request.pin_code && !String(request.address).includes(request.pin_code)
+        ? `${request.address}, ${request.pin_code}`
+        : request.address,
       area: request.area || request.city || '',
       city: request.city || null,
       phone: request.owner_mobile,
@@ -1330,6 +1334,8 @@ router.post('/admin/mosque-requests/:id/approve', authMiddleware, requireRole('a
       lng: request.lng,
       photos: photoIds.map(photoUrl),
       facilities: toTextArray(request.facilities),
+      imams: parseJsonList(request.imams),
+      moazzins: parseJsonList(request.moazzins),
       capacity: 0,
     })
     const mosqueId = randomUUID()
