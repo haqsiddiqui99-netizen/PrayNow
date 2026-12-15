@@ -5,6 +5,7 @@ import { useBottomTabBarHeight } from 'expo-router/js-tabs'
 import { useCallback, useMemo, useState } from 'react'
 import { Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ScrollRevealRow } from '@/src/components/ScrollRevealRow'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { AFTER_SALAH, DHIKR, DUAS, DUA_CATEGORIES, type Dua, type DhikrId } from '@/src/data/duas'
@@ -119,7 +120,8 @@ function TasbihPanel() {
 
   return (
     <View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <View style={styles.chipsWrap}>
+      <ScrollRevealRow label="dhikr" contentStyle={styles.chips}>
         {DHIKR.map((item) => {
           const on = item.id === current.id
           return (
@@ -133,7 +135,8 @@ function TasbihPanel() {
             </Pressable>
           )
         })}
-      </ScrollView>
+      </ScrollRevealRow>
+      </View>
 
       <View style={styles.card}>
         <Text style={styles.arabicBig}>{current.arabic}</Text>
@@ -281,7 +284,8 @@ const useStyles = makeStyles(({ mode }) => {
     segBtnOn: { backgroundColor: card },
     segText: { fontFamily: 'Figtree_700Bold', fontSize: 14, color: muted },
     segTextOn: { color: ink },
-    chips: { gap: 8, paddingHorizontal: 12, paddingBottom: 12 },
+    chipsWrap: { marginHorizontal: 12, marginBottom: 12 },
+    chips: { gap: 8, paddingHorizontal: 4 },
     chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: card, borderWidth: 1, borderColor: line },
     chipOn: { backgroundColor: ink, borderColor: ink },
     chipText: { fontFamily: 'Figtree_700Bold', fontSize: 13, color: ink },
