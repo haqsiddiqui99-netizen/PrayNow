@@ -1,3 +1,4 @@
+import { recordDeletion } from '../services/appUsers.js'
 import { Router } from 'express'
 import bcrypt from 'bcryptjs'
 import { randomUUID } from 'node:crypto'
@@ -389,6 +390,7 @@ router.delete('/me', authMiddleware, async (req, res) => {
             return { status: 409, error: 'Add another admin before deleting the last admin account' }
           }
         }
+        await recordDeletion(client, user.id)
         await client.query(`DELETE FROM users WHERE id = $1`, [user.id])
         await client.query('COMMIT')
         return { status: 200 }

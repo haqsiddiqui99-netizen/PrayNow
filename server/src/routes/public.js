@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 import { randomUUID } from 'node:crypto'
 import { getPool } from '../db/pool.js'
 import { signToken } from '../middleware/auth.js'
+import { recordLogin } from '../services/appUsers.js'
 import { fetchMosqueRows, fetchMosqueById, resolveMosqueDbId } from '../services/mosques.js'
 import { buildLiveAzanFeeds } from '../services/liveAzan.js'
 import { listUpcomingEvents } from '../services/mosqueEvents.js'
@@ -55,6 +56,7 @@ router.post('/register', async (req, res) => {
       [randomUUID(), email, hash, name.trim(), cleanMobile],
     )
     const user = rows[0]
+    await recordLogin(client, user.id)
     const token = signToken({ ...user, full_name: user.full_name })
     res.status(201).json({
       token,

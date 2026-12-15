@@ -30,9 +30,11 @@ type Props = {
   onWhatsapp: () => void
   onDirections: () => void
   onWebsite: () => void
+  /** Shown for businesses that quote on request, such as Hajj and Umrah operators. */
+  onEnquire?: () => void
 }
 
-export function HalalDetailSheet({ listing, km, saved, onClose, onToggleSave, onCall, onWhatsapp, onDirections, onWebsite }: Props) {
+export function HalalDetailSheet({ listing, km, saved, onClose, onToggleSave, onCall, onWhatsapp, onDirections, onWebsite, onEnquire }: Props) {
   const styles = useStyles()
   const insets = useSafeAreaInsets()
   const { mode } = useTheme()
@@ -151,6 +153,12 @@ export function HalalDetailSheet({ listing, km, saved, onClose, onToggleSave, on
               </Pressable>
             ) : null}
           </View>
+          {onEnquire ? (
+            <Pressable onPress={onEnquire} style={styles.quoteBtn} accessibilityRole="button">
+              <Ionicons name="chatbubble-ellipses-outline" size={18} color={paper.onInk} />
+              <Text style={styles.quoteText}>{t('halal.enquire')}</Text>
+            </Pressable>
+          ) : null}
           {!hasPhone ? <Text style={styles.muted}>{t('halal.noContact')}</Text> : null}
 
           {listing.description ? (
@@ -243,6 +251,17 @@ const useStyles = makeStyles(({ mode }) => {
     certTitle: { fontFamily: 'Figtree_800ExtraBold', fontSize: 14.5, color: paper.ink },
     certLine: { fontFamily: 'Figtree_500Medium', fontSize: 12.5, lineHeight: 18, color: paper.muted, marginTop: 2 },
     certLapsed: { color: '#B5541E' },
+    quoteBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      marginTop: 12,
+      paddingVertical: 14,
+      borderRadius: 999,
+      backgroundColor: paper.ink,
+    },
+    quoteText: { fontFamily: 'Figtree_800ExtraBold', fontSize: 15, color: paper.onInk },
     bigActions: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 16, marginBottom: 4 },
     bigAction: { alignItems: 'center', gap: 6, minWidth: 64 },
     bigIcon: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },

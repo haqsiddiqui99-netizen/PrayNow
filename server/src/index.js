@@ -8,6 +8,7 @@ import adminRoutes from './routes/admin.js'
 import meRoutes from './routes/me.js'
 import halalRoutes from './routes/halal.js'
 import adminAccessRoutes from './routes/adminAccess.js'
+import adminUsersRoutes from './routes/adminUsers.js'
 import { ensureDatabaseReady } from './db/ensureReady.js'
 import { isMemoryDatabase } from './db/pool.js'
 
@@ -112,6 +113,7 @@ app.use('/api', adminRoutes)
 app.use('/api', meRoutes)
 app.use('/api', halalRoutes)
 app.use('/api', adminAccessRoutes)
+app.use('/api', adminUsersRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)

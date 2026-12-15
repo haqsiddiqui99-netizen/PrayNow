@@ -1,6 +1,15 @@
 import { Router } from 'express'
 import { withClient } from '../db/pool.js'
-import { authMiddleware, requireRole } from '../middleware/auth.js'
+import { authMiddleware, optionalAuthMiddleware, requireRole } from '../middleware/auth.js'
+import {
+  ENQUIRY_STATUSES,
+  EVENT_KINDS,
+  enquiryFromBody,
+  insertEnquiry,
+  leadReport,
+  listEnquiries,
+  recordEvent,
+} from '../services/halalLeads.js'
 import {
   HALAL_CATEGORIES,
   HALAL_REQUEST_STATUSES,
@@ -34,14 +43,77 @@ router.get('/halal/listings', async (_req, res) => {
   }
 })
 
-router.post('/halal/listings/:id/track', async (req, res) => {
+router.post('/halal/listings/:id/track', optionalAuthMiddleware, async (req, res) => {
   if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Listing not found' })
-  const kind = req.body?.kind === 'contact' ? 'contact' : 'view'
+  const asked = String(req.body?.kind || 'view')
+  const kind = EVENT_KINDS.includes(asked) ? asked : 'view'
   try {
-    await withClient((client) => trackListing(client, req.params.id, kind))
+    await withClient((client) =>
+      recordEvent(client, {
+        listingId: req.params.id,
+        kind,
+        userId: req.user?.sub,
+        ip: req.ip,
+        agent: req.headers['user-agent'],
+      }),
+    )
     res.json({ ok: true })
   } catch (err) {
     fail(res, 'Halal tracking', err)
+  }
+})
+
+/** A signed-in user asks a business for a quote. Counted as a lead and passed on by the owner. */
+router.post('/halal/listings/:id/enquiries', authMiddleware, async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Listing not found' })
+  const { error, fields } = enquiryFromBody(req.body)
+  if (error) return res.status(400).json({ error })
+  try {
+    const result = await withClient((client) => insertEnquiry(client, req.params.id, req.user.sub, fields))
+    if (result.error) return res.status(result.status).json({ error: result.error })
+    res.status(201).json({ ok: true, id: result.id })
+  } catch (err) {
+    fail(res, 'Halal enquiry', err)
+  }
+})
+
+router.get('/admin/halal/leads', ...ownerOnly, async (req, res) => {
+  try {
+    res.json(await withClient((client) => leadReport(client, req.query.days)))
+  } catch (err) {
+    fail(res, 'Halal lead report', err)
+  }
+})
+
+router.get('/admin/halal/enquiries', ...ownerOnly, async (req, res) => {
+  const listingId = String(req.query.listingId || '')
+  if (listingId && !UUID_RE.test(listingId)) return res.status(400).json({ error: 'Bad listing' })
+  try {
+    const enquiries = await withClient((client) =>
+      listEnquiries(client, { status: String(req.query.status || ''), listingId, limit: req.query.limit }),
+    )
+    res.json({ enquiries })
+  } catch (err) {
+    fail(res, 'Halal enquiries', err)
+  }
+})
+
+router.patch('/admin/halal/enquiries/:id', ...ownerOnly, async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Enquiry not found' })
+  const { status, note } = req.body || {}
+  if (status !== undefined && !ENQUIRY_STATUSES.includes(status)) return res.status(400).json({ error: 'Unknown status' })
+  if (status === undefined && typeof note !== 'string') return res.status(400).json({ error: 'Nothing to update' })
+  try {
+    const { rowCount } = await withClient((client) =>
+      client.query(
+        `UPDATE halal_enquiries SET status = COALESCE($2, status), note = COALESCE($3, note), updated_at = NOW() WHERE id = $1`,
+        [req.params.id, status ?? null, typeof note === 'string' ? note.slice(0, 1000) : null],
+      ),
+    )
+    if (!rowCount) return res.status(404).json({ error: 'Enquiry not found' })
+    res.json({ ok: true })
+  } catch (err) {
+    fail(res, 'Halal enquiry update', err)
   }
 })
 

@@ -1,5 +1,7 @@
+import Constants from 'expo-constants'
+import { Platform } from 'react-native'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { fetchMyAdminChanges, fetchMyAdminRequest, login as apiLogin, onSessionExpired, register as apiRegister } from '@/src/services/api'
+import { fetchMyAdminChanges, fetchMyAdminRequest, login as apiLogin, onSessionExpired, pingActivity, register as apiRegister } from '@/src/services/api'
 import {
   clearAuthSession,
   getGuestSession,
@@ -39,6 +41,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })()
   }, [])
+
+  // Lets the owner's Users dashboard see who is active, on which device and app version.
+  const signedInId = user?.id ?? null
+  useEffect(() => {
+    if (!signedInId) return
+    void pingActivity(Platform.OS, Constants.expoConfig?.version ?? '').catch(() => {})
+  }, [signedInId])
 
   const login = useCallback(async (mobile: string, password: string) => {
     const { token, user: loggedIn } = await apiLogin(mobile, password)

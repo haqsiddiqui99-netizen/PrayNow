@@ -1,5 +1,7 @@
 import dotenv from 'dotenv'
 import jwt from 'jsonwebtoken'
+import { getPool } from '../db/pool.js'
+import { touchUser } from '../services/appUsers.js'
 
 dotenv.config()
 
@@ -29,6 +31,8 @@ export function authMiddleware(req, res, next) {
   }
   try {
     req.user = jwt.verify(header.slice(7), JWT_SECRET)
+    // Fire and forget: activity tracking must never slow down or break a request.
+    touchUser(getPool(), req.user.sub).catch(() => {})
     next()
   } catch {
     return res.status(401).json({ error: 'Invalid token' })

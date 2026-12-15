@@ -250,6 +250,26 @@ CREATE TABLE IF NOT EXISTS mosque_voice_notes (
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON notifications(user_id) WHERE read_at IS NULL;
 
+-- User activity and plan (owner dashboard; plan is groundwork for paid tiers)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS login_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS platform VARCHAR(32) NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS app_version VARCHAR(32) NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan VARCHAR(16) NOT NULL DEFAULT 'free';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_expires_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_note TEXT NOT NULL DEFAULT '';
+
+-- Accounts are removed for good when a user deletes them; this keeps only a count-safe trace.
+CREATE TABLE IF NOT EXISTS user_deletions (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  role        VARCHAR(32) NOT NULL DEFAULT '',
+  plan        VARCHAR(16) NOT NULL DEFAULT 'free',
+  signed_up_at TIMESTAMPTZ,
+  last_seen_at TIMESTAMPTZ,
+  deleted_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Multi imam / mo'azzin (idempotent for existing databases)
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS imams JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS moazzins JSONB NOT NULL DEFAULT '[]';
@@ -494,3 +514,35 @@ CREATE INDEX IF NOT EXISTS idx_mosque_requests_status ON mosque_requests(status,
 CREATE INDEX IF NOT EXISTS idx_mosque_requests_user ON mosque_requests(submitted_by, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_mosque_request_photos_request
   ON mosque_request_photos(request_id, sort_order);
+
+-- Halal / Hajj & Umrah lead tracking. One row per visitor, action and day, so the numbers
+-- shown to a business are people, not repeated taps.
+CREATE TABLE IF NOT EXISTS halal_events (
+  id          UUID PRIMARY KEY,
+  listing_id  UUID NOT NULL REFERENCES halal_listings(id) ON DELETE CASCADE,
+  kind        VARCHAR(16) NOT NULL,
+  visitor     VARCHAR(64) NOT NULL DEFAULT '',
+  user_id     UUID REFERENCES users(id) ON DELETE SET NULL,
+  day         VARCHAR(10) NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_halal_events_daily ON halal_events(listing_id, kind, visitor, day);
+CREATE INDEX IF NOT EXISTS idx_halal_events_listing ON halal_events(listing_id, day);
+
+-- A user asking a business for a quote through the app. The owner passes it on and tracks the outcome.
+CREATE TABLE IF NOT EXISTS halal_enquiries (
+  id          UUID PRIMARY KEY,
+  listing_id  UUID NOT NULL REFERENCES halal_listings(id) ON DELETE CASCADE,
+  user_id     UUID REFERENCES users(id) ON DELETE SET NULL,
+  name        VARCHAR(120) NOT NULL,
+  mobile      VARCHAR(20) NOT NULL,
+  message     TEXT NOT NULL DEFAULT '',
+  group_size  SMALLINT NOT NULL DEFAULT 0,
+  travel_when VARCHAR(60) NOT NULL DEFAULT '',
+  status      VARCHAR(12) NOT NULL DEFAULT 'new',
+  note        TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_halal_enquiries_listing ON halal_enquiries(listing_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_halal_enquiries_status ON halal_enquiries(status, created_at DESC);

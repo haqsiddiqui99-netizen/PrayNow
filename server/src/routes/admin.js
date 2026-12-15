@@ -42,6 +42,7 @@ import {
 } from '../services/cityPrayerDays.js'
 import { fetchSunTimes, generateYearFromAladhan } from '../services/aladhanCityDays.js'
 import { ensureCityYear, generateYearFromSunCalc, ensureAllCatalogCityYears } from '../services/ensureCityPrayer.js'
+import { recordLogin } from '../services/appUsers.js'
 import {
   fetchRequestById,
   listRequestsForAdmin,
@@ -103,6 +104,7 @@ router.post('/login', async (req, res) => {
       console.warn('[login] bad password for', user.mobile || user.email, 'len=', password.length)
       return res.status(401).json({ error: 'Invalid credentials' })
     }
+    await recordLogin(client, user.id)
     const token = signToken(user)
     res.json({
       token,

@@ -1183,13 +1183,103 @@ export async function fetchHalalListings(): Promise<HalalListing[]> {
   return ((await res.json()) as { listings?: HalalListing[] }).listings ?? []
 }
 
-/** Fire-and-forget: counts an opened listing or a tap on call, WhatsApp or directions. */
-export function trackHalalListing(id: string, kind: 'view' | 'contact') {
-  void fetchWithTimeout(`${getApiBaseUrl()}/api/halal/listings/${id}/track`, {
+export type HalalEventKind = 'view' | 'call' | 'whatsapp' | 'website' | 'directions' | 'save'
+
+/** Fire-and-forget: counts an opened listing or a tap on call, WhatsApp, website, directions or save. */
+export function trackHalalListing(id: string, kind: HalalEventKind) {
+  void (async () => {
+    try {
+      await fetchWithTimeout(`${getApiBaseUrl()}/api/halal/listings/${id}/track`, {
+        method: 'POST',
+        headers: await authHeaders(),
+        body: JSON.stringify({ kind }),
+      })
+    } catch {
+      // Counting must never get in the way of the tap itself.
+    }
+  })()
+}
+
+export type HalalEnquiryInput = { name: string; mobile: string; groupSize: number; travelWhen: string; message: string }
+
+/** Asks a business for a quote; the owner passes it on and tracks the outcome. */
+export async function sendHalalEnquiry(listingId: string, body: HalalEnquiryInput): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/halal/listings/${listingId}/enquiries`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind }),
-  }).catch(() => {})
+    headers: await authHeaders(),
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) await parseError(res, 'Could not send your enquiry')
+}
+
+export type HalalLeadRow = {
+  id: string
+  name: string
+  category: string
+  city: string
+  featured: boolean
+  verified: boolean
+  phone: string
+  whatsapp: string
+  views: number
+  calls: number
+  whatsapps: number
+  websites: number
+  directions: number
+  saves: number
+  otherTaps: number
+  reached: number
+  enquiries: number
+  booked: number
+}
+
+export type HalalLeadReport = {
+  days: number
+  from: string
+  totals: { views: number; reached: number; enquiries: number; booked: number }
+  listings: HalalLeadRow[]
+}
+
+export type EnquiryStatus = 'new' | 'sent' | 'quoted' | 'booked' | 'lost'
+
+export type HalalEnquiry = {
+  id: string
+  listingId: string
+  listingName: string
+  listingPhone: string
+  listingWhatsapp: string
+  name: string
+  mobile: string
+  message: string
+  groupSize: number
+  travelWhen: string
+  status: EnquiryStatus
+  note: string
+  createdAt: string | null
+}
+
+export async function fetchHalalLeadReport(days: number): Promise<HalalLeadReport> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/halal/leads?days=${days}`, { headers: await authHeaders(false) })
+  if (!res.ok) await parseError(res, 'Failed to load the lead report')
+  return (await res.json()) as HalalLeadReport
+}
+
+export async function fetchHalalEnquiries(params: { status?: string; listingId?: string } = {}): Promise<HalalEnquiry[]> {
+  const q = new URLSearchParams()
+  if (params.status) q.set('status', params.status)
+  if (params.listingId) q.set('listingId', params.listingId)
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/halal/enquiries?${q.toString()}`, { headers: await authHeaders(false) })
+  if (!res.ok) await parseError(res, 'Failed to load enquiries')
+  return ((await res.json()) as { enquiries?: HalalEnquiry[] }).enquiries ?? []
+}
+
+export async function updateHalalEnquiry(id: string, body: { status?: EnquiryStatus; note?: string }): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/halal/enquiries/${id}`, {
+    method: 'PATCH',
+    headers: await authHeaders(),
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) await parseError(res, 'Failed to update the enquiry')
 }
 
 export type HalalListingRequestInput = {
@@ -1212,3 +1302,98 @@ export async function submitHalalListingRequest(body: HalalListingRequestInput):
   if (!res.ok) await parseError(res, 'Failed to send your request')
 }
 
+
+// --- App users (owner dashboard) ---
+
+export type UserPlan = 'free' | 'premium'
+
+export type AppUserSummary = {
+  total: number
+  accounts: { active: number; deactivated: number; deleted: number; deleted30d: number }
+  roles: { appUsers: number; managers: number; admins: number }
+  activity: { onlineNow: number; today: number; week: number; month: number; inactive: number; neverOpened: number }
+  signups: { today: number; week: number; month: number; perDay: Array<{ date: string; signups: number }> }
+  engagement: { followingMosques: number; pushEnabled: number }
+  platforms: Array<{ platform: string; users: number }>
+  plans: { free: number; premium: number }
+}
+
+export type AppUserRow = {
+  id: string
+  name: string
+  mobile: string
+  email: string
+  role: 'admin' | 'mosque_manager' | 'app_user'
+  status: 'active' | 'deactivated'
+  activity: 'online' | 'recent' | 'inactive' | 'never'
+  plan: UserPlan
+  planExpiresAt: string | null
+  platform: string
+  appVersion: string
+  loginCount: number
+  lastSeenAt: string | null
+  lastLoginAt: string | null
+  createdAt: string | null
+}
+
+export type AppUserDetail = AppUserRow & {
+  adminNote: string
+  managedMosques: Array<{ id: string; name: string; city: string }>
+  followedMosques: Array<{ id: string; name: string; city: string; since: string | null }>
+  devices: Array<{ platform: string; lastSeenAt: string | null }>
+  mosqueRequests: number
+}
+
+export type AppUserQuery = {
+  search?: string
+  role?: string
+  status?: string
+  plan?: string
+  activity?: string
+  sort?: 'newest' | 'seen' | 'name'
+  limit?: number
+  offset?: number
+}
+
+export async function fetchAppUserSummary(): Promise<AppUserSummary> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/app-users/summary`, { headers: await authHeaders(false) })
+  if (!res.ok) await parseError(res, 'Failed to load user numbers')
+  return (await res.json()) as AppUserSummary
+}
+
+export async function fetchAppUsers(query: AppUserQuery): Promise<{ total: number; users: AppUserRow[] }> {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '') params.set(key, String(value))
+  }
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/app-users?${params.toString()}`, { headers: await authHeaders(false) })
+  if (!res.ok) await parseError(res, 'Failed to load users')
+  return (await res.json()) as { total: number; users: AppUserRow[] }
+}
+
+export async function fetchAppUser(id: string): Promise<AppUserDetail> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/app-users/${id}`, { headers: await authHeaders(false) })
+  if (!res.ok) await parseError(res, 'Failed to load the user')
+  return (await res.json()) as AppUserDetail
+}
+
+export async function updateAppUser(
+  id: string,
+  body: { isActive?: boolean; plan?: UserPlan; planExpiresAt?: string | null; adminNote?: string },
+): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/app-users/${id}`, {
+    method: 'PATCH',
+    headers: await authHeaders(),
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) await parseError(res, 'Failed to update the user')
+}
+
+/** Tells the server the signed-in user just opened the app (for the owner's activity numbers). */
+export async function pingActivity(platform: string, appVersion: string): Promise<void> {
+  await fetchWithTimeout(`${getApiBaseUrl()}/api/me/ping`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ platform, appVersion }),
+  })
+}

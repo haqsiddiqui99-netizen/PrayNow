@@ -27,7 +27,8 @@ import { paperColors } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { useLocation } from '@/src/hooks/useLocation'
-import { fetchHalalListings, trackHalalListing, type HalalCategory, type HalalListing } from '@/src/services/api'
+import { fetchHalalListings, trackHalalListing, type HalalCategory, type HalalEventKind, type HalalListing } from '@/src/services/api'
+import { HalalEnquirySheet } from '@/src/components/halal/HalalEnquirySheet'
 import { haversineKm } from '@/src/utils/geo'
 import { callListing, directionsToListing, openListingWebsite, whatsappListing } from '@/src/utils/halalContact'
 
@@ -67,6 +68,7 @@ export default function HalalScreen() {
   const [saved, setSaved] = useState<string[]>([])
   const [openId, setOpenId] = useState<string | null>(null)
   const [join, setJoin] = useState<{ featured: boolean } | null>(null)
+  const [enquiryFor, setEnquiryFor] = useState<HalalListing | null>(null)
   const [slide, setSlide] = useState(0)
   const [allTiles, setAllTiles] = useState(false)
 
@@ -99,6 +101,7 @@ export default function HalalScreen() {
   }, [])
 
   const toggleSaved = (id: string) => {
+    if (!saved.includes(id)) trackHalalListing(id, 'save')
     setSaved((current) => {
       const next = current.includes(id) ? current.filter((item) => item !== id) : [id, ...current]
       void AsyncStorage.setItem(SAVED_KEY, JSON.stringify(next))
@@ -186,14 +189,14 @@ export default function HalalScreen() {
   const open = ranked.find(({ listing }) => listing.id === openId) ?? null
 
   const failText = t('halal.openFail')
-  const contact = (listing: HalalListing, run: () => Promise<void>) => {
-    trackHalalListing(listing.id, 'contact')
+  const contact = (listing: HalalListing, kind: HalalEventKind, run: () => Promise<void>) => {
+    trackHalalListing(listing.id, kind)
     void run()
   }
   const actionsFor = (listing: HalalListing) => ({
-    onCall: () => contact(listing, () => callListing(listing, failText)),
-    onWhatsapp: () => contact(listing, () => whatsappListing(listing, t('halal.waHello'), failText)),
-    onDirections: () => contact(listing, () => directionsToListing(listing, failText)),
+    onCall: () => contact(listing, 'call', () => callListing(listing, failText)),
+    onWhatsapp: () => contact(listing, 'whatsapp', () => whatsappListing(listing, t('halal.waHello'), failText)),
+    onDirections: () => contact(listing, 'directions', () => directionsToListing(listing, failText)),
   })
   const openListing = (listing: HalalListing) => {
     trackHalalListing(listing.id, 'view')
@@ -534,9 +537,11 @@ export default function HalalScreen() {
         saved={open ? saved.includes(open.listing.id) : false}
         onClose={() => setOpenId(null)}
         onToggleSave={() => open && toggleSaved(open.listing.id)}
-        onWebsite={() => open && contact(open.listing, () => openListingWebsite(open.listing, failText))}
+        onWebsite={() => open && contact(open.listing, 'website', () => openListingWebsite(open.listing, failText))}
+        onEnquire={open && open.listing.category === 'travel' ? () => setEnquiryFor(open.listing) : undefined}
         {...(open ? actionsFor(open.listing) : { onCall: () => {}, onWhatsapp: () => {}, onDirections: () => {} })}
       />
+      <HalalEnquirySheet listing={enquiryFor} onClose={() => setEnquiryFor(null)} />
       <HalalJoinSheet
         visible={join != null}
         city={cityName}

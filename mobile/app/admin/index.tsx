@@ -17,6 +17,8 @@ type Href =
   | '/admin/mosque-requests'
   | '/admin/corrections'
   | '/admin/managers'
+  | '/admin/users'
+  | '/admin/halal-leads'
   | '/admin/city'
   | '/admin/my-mosques'
 
@@ -112,6 +114,8 @@ export default function AdminIndex() {
 
   const manage: Tile[] = [
     { title: t('owner.mosquesTile'), desc: t('owner.mosquesDesc'), href: '/admin/mosques', icon: 'business-outline', tone: 'success' },
+    { title: 'Users', desc: 'Who is using the app: active, inactive, deleted, plans', href: '/admin/users', icon: 'pulse-outline', tone: 'accent' },
+    { title: 'Leads & enquiries', desc: 'Views, taps and quote requests sent to Halal and Hajj & Umrah businesses', href: '/admin/halal-leads', icon: 'trending-up-outline', tone: 'success' },
     { title: t('owner.admins'), desc: t('owner.adminsDesc'), href: '/admin/managers', icon: 'people-outline', tone: 'accent' },
     { title: t('owner.city'), desc: t('owner.cityDesc'), href: '/admin/city', icon: 'calendar-outline', tone: 'neutral' },
     { title: t('owner.broadcast'), desc: t('owner.broadcastDesc'), href: '/admin/my-mosques', icon: 'radio-outline', tone: 'accent' },
