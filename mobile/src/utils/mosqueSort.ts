@@ -61,11 +61,19 @@ function normalizeMadhab(value: string) {
     .replace(/\s+/g, '-')
 }
 
+/** The listed madhab a saved value names ("Shafi'i", "shafi"…), or null for anything else. */
+export function madhabIdOf(value: string): MosqueMadhabId | null {
+  const normalized = normalizeMadhab(value)
+  return (
+    MOSQUE_MADHAB_IDS.find(
+      (id) => normalized === id || MADHAB_ALIASES[id].some((alias) => normalizeMadhab(alias) === normalized),
+    ) ?? null
+  )
+}
+
 function mosqueMatchesMadhab(mosqueSect: string, madhab: Exclude<MosqueMadhabFilter, 'all'>): boolean {
   const normalized = normalizeMadhab(mosqueSect)
-  if (normalized === madhab) return true
-  if (MADHAB_ALIASES[madhab].some((alias) => normalizeMadhab(alias) === normalized)) return true
-  return LEGACY_SECT_TO_MADHAB[normalized] === madhab
+  return madhabIdOf(mosqueSect) === madhab || LEGACY_SECT_TO_MADHAB[normalized] === madhab
 }
 
 /** Keeps mosques matching any selected madhab. Empty / `all` means no madhab filter. */

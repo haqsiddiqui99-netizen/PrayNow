@@ -15,6 +15,7 @@ import {
 import { showToast } from '@/src/components/AppToast'
 import { TimePickerField } from '@/src/components/TimePickerField'
 import { FacilityToggles } from '@/src/components/FacilityToggles'
+import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MembersEditor } from '@/src/components/MembersEditor'
 import { fromEditorMembers, toEditorMembers, type EditorMember } from '@/src/utils/members'
 import { paperColors, radius } from '@/src/constants/theme'
@@ -109,7 +110,8 @@ export default function MosqueFormScreen() {
     setAddressAr(m.addressAr || '')
     setArea(m.area)
     setPhone(m.phone || '')
-    setSect(m.sect || 'Hanafi')
+    // Left empty when none is saved, so saving another field never marks the mosque Hanafi.
+    setSect(m.sect || '')
     setLat(String(m.lat))
     setLng(String(m.lng))
     setCapacity(String(m.capacity || 500))
@@ -274,7 +276,7 @@ export default function MosqueFormScreen() {
       <Field label={`${t('owner.address')} (AR)`} value={addressAr} onChange={setAddressAr} />
       <Field label={t('owner.area')} value={area} onChange={setArea} />
       <Field label={t('owner.phone')} value={phone} onChange={setPhone} />
-      <Field label={t('owner.madhab')} value={sect} onChange={setSect} />
+      <MadhabSelect value={sect} onChange={setSect} />
       <View style={styles.locRow}>
         <Pressable style={styles.locBtn} onPress={fillMyLocation} disabled={locating}>
           {locating ? (
