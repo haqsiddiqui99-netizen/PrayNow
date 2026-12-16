@@ -2,9 +2,16 @@ import { StyleSheet, Text, View } from 'react-native'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles } from '@/src/context/ThemeContext'
+import type { TranslationKey } from '@/src/i18n/translations'
 import type { Mosque, PersonContact } from '@/src/types'
 import { StaffPersonRow, type StaffRole } from '@/src/components/StaffPerson'
 import { getMosqueImams, getMosqueMoazzins } from '@/src/utils/mosqueStaff'
+import { getMosqueCommittee, isCommitteeRole } from '@/src/utils/committee'
+
+function committeeRoleLabel(role: string | undefined, t: (key: TranslationKey) => string) {
+  if (isCommitteeRole(role)) return t(`committee.role.${role}` as TranslationKey)
+  return role?.trim() || t('committee.role.member')
+}
 
 function StaffGroup({
   role,
@@ -37,18 +44,33 @@ export function MosqueStaffSection({ mosque }: { mosque: Mosque }) {
   const { t } = useLanguage()
   const imams = getMosqueImams(mosque)
   const moazzins = getMosqueMoazzins(mosque)
+  const committee = getMosqueCommittee(mosque)
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.sectionLabel}>{t('mosque.staff')}</Text>
-      <StaffGroup role="imam" roleLabel={t('mosque.imam')} people={imams} />
-      <View style={styles.groupDivider} />
-      <StaffGroup role="moazzin" roleLabel={t('mosque.moazzin')} people={moazzins} />
+    <View style={styles.stack}>
+      <View style={styles.card}>
+        <Text style={styles.sectionLabel}>{t('mosque.staff')}</Text>
+        <StaffGroup role="imam" roleLabel={t('mosque.imam')} people={imams} />
+        <View style={styles.groupDivider} />
+        <StaffGroup role="moazzin" roleLabel={t('mosque.moazzin')} people={moazzins} />
+      </View>
+      {committee.length > 0 ? (
+        <View style={styles.card}>
+          <Text style={styles.sectionLabel}>{t('committee.title')}</Text>
+          {committee.map((person, index) => (
+            <View key={`committee-${person.name}-${person.mobile}-${index}`}>
+              {index > 0 ? <View style={styles.personDivider} /> : null}
+              <StaffPersonRow role="committee" roleLabel={committeeRoleLabel(person.role, t)} person={person} />
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   )
 }
 
 const useStyles = makeStyles(({ colors, shadows }) => ({
+  stack: { gap: 12 },
   card: {
     backgroundColor: colors.surface2,
     borderRadius: radius.lg,

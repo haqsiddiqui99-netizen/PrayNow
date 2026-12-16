@@ -6,11 +6,12 @@ import { RemoteImage } from '@/src/components/RemoteImage'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import type { PersonContact } from '@/src/types'
 
-export type StaffRole = 'imam' | 'moazzin'
+export type StaffRole = 'imam' | 'moazzin' | 'committee'
 
 const ROLE_ICON: Record<StaffRole, keyof typeof Ionicons.glyphMap> = {
   imam: 'person',
   moazzin: 'megaphone',
+  committee: 'people',
 }
 
 function initialsOf(name: string) {
@@ -85,6 +86,42 @@ export function CallButton({ person, compact = false }: { person: PersonContact 
   )
 }
 
+/** WhatsApp chat link for an Indian-style mobile number (10 digits gets the 91 prefix). */
+export function whatsappUrl(mobile: string) {
+  let digits = mobile.replace(/\D/g, '')
+  if (digits.startsWith('00')) digits = digits.slice(2)
+  else if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1)
+  if (digits.length === 10) digits = `91${digits}`
+  return digits.length >= 11 ? `https://wa.me/${digits}` : ''
+}
+
+/** WhatsApp button. Hidden while there is no usable mobile number. */
+export function WhatsAppButton({ person, compact = false }: { person: PersonContact | null; compact?: boolean }) {
+  const styles = useStyles()
+  const url = whatsappUrl(person?.mobile?.trim() || '')
+  const size = compact ? 34 : 40
+  if (!url) return null
+
+  return (
+    <Pressable
+      onPress={(event) => {
+        event.stopPropagation?.()
+        void Linking.openURL(url)
+      }}
+      style={({ pressed }) => [
+        styles.callBtn,
+        styles.waBtn,
+        { width: size, height: size, borderRadius: size / 2 },
+        pressed && styles.callBtnPressed,
+      ]}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={`WhatsApp ${person?.name || ''}`.trim()}>
+      <Ionicons name="logo-whatsapp" size={compact ? 18 : 20} color="#fff" />
+    </Pressable>
+  )
+}
+
 /** One person: avatar, role, name and mobile, with "not listed" shown when a field is empty. */
 export function StaffPersonRow({
   role,
@@ -120,7 +157,10 @@ export function StaffPersonRow({
           </Text>
         </View>
       </View>
-      <CallButton person={person} compact={compact} />
+      <View style={styles.actions}>
+        <WhatsAppButton person={person} compact={compact} />
+        <CallButton person={person} compact={compact} />
+      </View>
     </View>
   )
 }
@@ -187,6 +227,8 @@ const useStyles = makeStyles(({ colors }) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  waBtn: { backgroundColor: '#25D366' },
   callBtnOn: { backgroundColor: colors.primary },
   callBtnOff: { backgroundColor: colors.pageAccentSoft },
   callBtnPressed: { opacity: 0.8 },

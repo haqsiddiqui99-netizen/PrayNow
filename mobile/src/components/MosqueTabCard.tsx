@@ -1119,17 +1119,19 @@ const useStyles = makeStyles(({ mode }) => {
     pTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     pTitle: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 },
     pName: { fontFamily: F.display, fontSize: 24, lineHeight: 28, color: panelInk, letterSpacing: -0.3 },
-    pTimes: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
-    pSplit: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: tileLine, marginVertical: 2 },
-    pTime: { alignItems: 'flex-end' },
+    // Two equal cells (Azan | Namaz), centred, so the labels and times line up whatever the digits.
+    pTimes: { flexDirection: 'row', alignItems: 'stretch', flexShrink: 0 },
+    pSplit: { width: 1, alignSelf: 'stretch', backgroundColor: tileLine, marginVertical: 4 },
+    pTime: { alignItems: 'center', justifyContent: 'center', minWidth: 78, paddingHorizontal: 12 },
     pTimeLabel: {
       fontFamily: F.semi,
       fontSize: 10,
       letterSpacing: 0.7,
       textTransform: 'uppercase',
       color: panelMuted,
+      textAlign: 'center',
     },
-    pTimeValue: { fontFamily: F.bold, fontSize: 15, lineHeight: 19, color: panelInk, marginTop: 1, letterSpacing: -0.2 },
+    pTimeValue: { fontFamily: F.bold, fontSize: 15, lineHeight: 19, color: panelInk, marginTop: 2, letterSpacing: -0.2, textAlign: 'center' },
     pMer: { fontFamily: F.semi, fontSize: 10, color: panelMuted },
     badgeLive: {
       flexDirection: 'row',

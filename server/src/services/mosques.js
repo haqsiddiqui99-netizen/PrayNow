@@ -61,6 +61,43 @@ function parseStaffList(raw, fallback = null) {
   return []
 }
 
+const COMMITTEE_ROLES = [
+  'chairman', 'president', 'vice_president', 'secretary', 'joint_secretary',
+  'treasurer', 'mutawalli', 'trustee', 'member',
+]
+
+/** Committee list: [{ role, name, mobile, photo }]. An unknown role is kept as typed text. */
+function parseCommittee(raw) {
+  if (!raw) return []
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .map((person) => {
+        const role = String(person?.role || '').trim()
+        return {
+          role: COMMITTEE_ROLES.includes(role) || !role ? role || 'member' : role.slice(0, 40),
+          name: String(person?.name || '').trim().slice(0, 120),
+          mobile: String(person?.mobile || '').trim().slice(0, 20),
+          photo: String(person?.photo || '').trim(),
+        }
+      })
+      .filter((person) => person.name)
+      .slice(0, 30)
+  } catch {
+    return []
+  }
+}
+
+/** Saves the committee list. Skipped when the request does not carry one. */
+export async function saveCommittee(client, mosqueId, body) {
+  if (!body || !Object.prototype.hasOwnProperty.call(body, 'committee')) return
+  await client.query(`UPDATE mosques SET committee = $2 WHERE id = $1`, [
+    mosqueId,
+    JSON.stringify(parseCommittee(body.committee)),
+  ])
+}
+
 function parseJumaSessions(row) {
   if (row.juma_sessions) {
     try {
@@ -129,6 +166,7 @@ function mapMosqueRow(row, timingRows = [], night = null) {
     imams,
     moazzinDetails: moazzins[0] || moazzinDetails,
     moazzins,
+    committee: parseCommittee(row.committee),
     jumaTimings: {
       azan: sessions[0]?.azan || '',
       khutba: sessions[0]?.khutba || '',

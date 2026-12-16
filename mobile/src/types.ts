@@ -15,6 +15,8 @@ export interface PersonContact {
   name: string
   mobile: string
   photo: string
+  /** Committee members only: a COMMITTEE_ROLES key (or free text). */
+  role?: string
 }
 
 export interface JumaSession {
@@ -84,6 +86,8 @@ export interface Mosque {
   moazzinDetails: PersonContact
   /** Multiple mo'azzins when provided by API. */
   moazzins?: PersonContact[]
+  /** Committee members: chairman, secretary, treasurer and so on. */
+  committee?: PersonContact[]
   jumaTimings: JumaTimings
   sermonLanguage: string
   events: string[]

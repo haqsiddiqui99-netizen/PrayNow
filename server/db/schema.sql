@@ -288,6 +288,8 @@ CREATE TABLE IF NOT EXISTS user_deletions (
 -- Multi imam / mo'azzin (idempotent for existing databases)
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS imams JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS moazzins JSONB NOT NULL DEFAULT '[]';
+-- Committee members: [{ role, name, mobile, photo }]
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS committee JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS facility_options TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS taraweeh_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS taraweeh_start VARCHAR(16) NOT NULL DEFAULT '8:45 PM';
