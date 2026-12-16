@@ -2,7 +2,8 @@ import { Router } from 'express'
 import bcrypt from 'bcryptjs'
 import { randomUUID } from 'node:crypto'
 import { getPool } from '../db/pool.js'
-import { signToken } from '../middleware/auth.js'
+import { optionalAuthMiddleware, signToken } from '../middleware/auth.js'
+import { closeListen, openListen } from '../services/azanUsage.js'
 import { recordLogin } from '../services/appUsers.js'
 import { fetchMosqueRows, fetchMosqueById, resolveMosqueDbId } from '../services/mosques.js'
 import { buildLiveAzanFeeds } from '../services/liveAzan.js'
@@ -429,18 +430,26 @@ async function changeLiveListeners(req, res, delta) {
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
     const dbId = await resolveMosqueDbId(client, req.params.id)
     if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
+    const who = { mosqueDbId: dbId, userId: req.user?.sub || null, ip: req.ip, agent: req.get('user-agent') }
     const listeners = delta > 0
       ? await joinLiveListener(client, dbId)
       : await leaveLiveListener(client, dbId)
     if (listeners == null) return res.status(404).json({ error: 'Not live' })
-    res.json({ listeners })
+    let listenId = null
+    try {
+      if (delta > 0) listenId = await openListen(client, who)
+      else await closeListen(client, { ...who, listenId: req.body?.listenId || null })
+    } catch (err) {
+      console.error('azan usage tracking failed', err)
+    }
+    res.json({ listeners, listenId })
   } finally {
     client.release()
   }
 }
 
-router.post('/mosques/:id/azan/join', (req, res) => changeLiveListeners(req, res, 1))
-router.post('/mosques/:id/azan/leave', (req, res) => changeLiveListeners(req, res, -1))
+router.post('/mosques/:id/azan/join', optionalAuthMiddleware, (req, res) => changeLiveListeners(req, res, 1))
+router.post('/mosques/:id/azan/leave', optionalAuthMiddleware, (req, res) => changeLiveListeners(req, res, -1))
 
 router.post('/chat', async (req, res) => {
   try {

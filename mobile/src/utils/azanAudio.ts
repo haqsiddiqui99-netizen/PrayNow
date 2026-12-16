@@ -11,6 +11,7 @@ let recording: AudioPlayer | null = null
 let lastPlayer: AudioPlayer | null = null
 let lastUrl: string | null = null
 let countedMosqueId: string | null = null
+let countedListenId: string | null = null
 let currentMosqueId: string | null = null
 let currentSessionKey: string | null = null
 let playing = false
@@ -52,10 +53,12 @@ function recordingPlayer() {
 
 async function leaveCounted() {
   const id = countedMosqueId
+  const listenId = countedListenId
   countedMosqueId = null
+  countedListenId = null
   if (!id) return
   try {
-    await leaveLiveAzan(id)
+    await leaveLiveAzan(id, listenId)
   } catch {
     /* the session may already have ended */
   }
@@ -64,7 +67,7 @@ async function leaveCounted() {
 async function countIfLive(mosqueId: string) {
   if (!isMosqueLive(mosqueId)) return
   try {
-    await joinLiveAzan(mosqueId)
+    countedListenId = await joinLiveAzan(mosqueId)
     countedMosqueId = mosqueId
   } catch {
     countedMosqueId = null

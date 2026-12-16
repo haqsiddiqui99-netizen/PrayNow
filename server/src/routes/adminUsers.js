@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { getPool } from '../db/pool.js'
 import { authMiddleware, requireRole } from '../middleware/auth.js'
+import { usageReport } from '../services/azanUsage.js'
 import { PLANS, listUsers, touchUser, userDetail, userSummary } from '../services/appUsers.js'
 
 const router = Router()
@@ -15,6 +16,16 @@ async function withClient(fn) {
     client.release()
   }
 }
+
+router.get('/admin/azan-usage', authMiddleware, requireRole('admin'), async (req, res) => {
+  try {
+    const days = Math.min(365, Math.max(1, Number(req.query.days) || 30))
+    res.json(await withClient((client) => usageReport(client, days)))
+  } catch (err) {
+    console.error('azan usage failed', err)
+    res.status(500).json({ error: err.message || 'Failed to load azan usage' })
+  }
+})
 
 /** Called by the app when it opens, so the owner can see who is active and on what device. */
 router.post('/me/ping', authMiddleware, async (req, res) => {

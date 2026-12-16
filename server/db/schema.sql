@@ -112,6 +112,21 @@ CREATE TABLE IF NOT EXISTS mosque_live_azan_sessions (
 CREATE INDEX IF NOT EXISTS idx_azan_sessions_mosque ON mosque_live_azan_sessions(mosque_id);
 CREATE INDEX IF NOT EXISTS idx_azan_sessions_status ON mosque_live_azan_sessions(status);
 
+-- One row per person listening to a live azan. Minutes here (plus the broadcast
+-- minutes of the sessions) are what the owner needs to plan Agora usage.
+CREATE TABLE IF NOT EXISTS azan_listens (
+  id         UUID PRIMARY KEY,
+  session_id UUID REFERENCES mosque_live_azan_sessions(id) ON DELETE SET NULL,
+  mosque_id  UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  user_id    UUID REFERENCES users(id) ON DELETE SET NULL,
+  visitor    VARCHAR(64) NOT NULL,
+  joined_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  left_at    TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_azan_listens_mosque ON azan_listens(mosque_id, joined_at);
+CREATE INDEX IF NOT EXISTS idx_azan_listens_user ON azan_listens(user_id, joined_at);
+
 -- City-wide prayer schedule (home page)
 CREATE TABLE IF NOT EXISTS city_settings (
   id              SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),

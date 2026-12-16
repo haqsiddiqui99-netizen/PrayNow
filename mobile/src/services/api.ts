@@ -277,13 +277,22 @@ export async function updateManagerMosqueTimings(
   return (await res.json()) as Mosque
 }
 
-export async function joinLiveAzan(mosqueId: string): Promise<void> {
-  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/mosques/${mosqueId}/azan/join`, { method: 'POST' })
+export async function joinLiveAzan(mosqueId: string): Promise<string | null> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/mosques/${mosqueId}/azan/join`, {
+    method: 'POST',
+    headers: await authHeaders().catch(() => ({})),
+  })
   if (!res.ok) await parseError(res, 'Could not join live azan')
+  const body = (await res.json().catch(() => ({}))) as { listenId?: string | null }
+  return body.listenId ?? null
 }
 
-export async function leaveLiveAzan(mosqueId: string): Promise<void> {
-  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/mosques/${mosqueId}/azan/leave`, { method: 'POST' })
+export async function leaveLiveAzan(mosqueId: string, listenId?: string | null): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/mosques/${mosqueId}/azan/leave`, {
+    method: 'POST',
+    headers: await authHeaders().catch(() => ({})),
+    body: JSON.stringify({ listenId: listenId || undefined }),
+  })
   if (!res.ok) await parseError(res, 'Could not leave live azan')
 }
 
@@ -1396,4 +1405,55 @@ export async function pingActivity(platform: string, appVersion: string): Promis
     headers: await authHeaders(),
     body: JSON.stringify({ platform, appVersion }),
   })
+}
+
+export type AzanUsageMosque = {
+  mosqueId: string
+  name: string
+  city: string
+  area: string
+  sessions: number
+  broadcastMinutes: number
+  listenMinutes: number
+  totalMinutes: number
+  uniqueListeners: number
+  lastAt: string | null
+}
+
+export type AzanUsagePerson = {
+  userId: string | null
+  name: string
+  mobile: string
+  role: string
+  sessions: number
+  listens: number
+  broadcastMinutes: number
+  listenMinutes: number
+  totalMinutes: number
+  mosques: string[]
+  lastAt: string | null
+}
+
+export type AzanUsageReport = {
+  days: number
+  totals: {
+    broadcastMinutes: number
+    listenMinutes: number
+    totalMinutes: number
+    sessions: number
+    listens: number
+    uniqueListeners: number
+  }
+  agora: { monthMinutes: number; freeMinutes: number; estimatedMonthCostUsd: number; usdPer1000: number }
+  daily: { day: string; broadcast: number; listen: number }[]
+  mosques: AzanUsageMosque[]
+  people: AzanUsagePerson[]
+}
+
+export async function fetchAzanUsage(days: number): Promise<AzanUsageReport> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/azan-usage?days=${days}`, {
+    headers: await authHeaders(),
+  })
+  if (!res.ok) await parseError(res, 'Could not load azan usage')
+  return (await res.json()) as AzanUsageReport
 }

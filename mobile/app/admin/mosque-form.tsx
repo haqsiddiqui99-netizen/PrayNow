@@ -1,7 +1,10 @@
+import { Ionicons } from '@expo/vector-icons'
+import * as Location from 'expo-location'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   Switch,
@@ -57,6 +60,7 @@ export default function MosqueFormScreen() {
   const [area, setArea] = useState('')
   const [phone, setPhone] = useState('')
   const [sect, setSect] = useState('Hanafi')
+  const [locating, setLocating] = useState(false)
   const [lat, setLat] = useState('28.6139')
   const [lng, setLng] = useState('77.2090')
   const [capacity, setCapacity] = useState('500')
@@ -226,6 +230,23 @@ export default function MosqueFormScreen() {
   }
 
   const paper = paperColors(mode)
+  const fillMyLocation = async () => {
+    setLocating(true)
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync()
+      if (perm.status !== 'granted') {
+        showToast(t('owner.locationDenied'))
+        return
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
+      setLat(pos.coords.latitude.toFixed(6))
+      setLng(pos.coords.longitude.toFixed(6))
+    } catch {
+      showToast(t('owner.locationFailed'))
+    } finally {
+      setLocating(false)
+    }
+  }
   const dailyHidden = venueType === 'juma_only' || venueType === 'taraweeh_only'
 
   return (
@@ -256,6 +277,27 @@ export default function MosqueFormScreen() {
       <Field label={t('owner.area')} value={area} onChange={setArea} />
       <Field label={t('owner.phone')} value={phone} onChange={setPhone} />
       <Field label={t('owner.madhab')} value={sect} onChange={setSect} />
+      <View style={styles.locRow}>
+        <Pressable style={styles.locBtn} onPress={fillMyLocation} disabled={locating}>
+          {locating ? (
+            <ActivityIndicator size="small" color={paper.ink} />
+          ) : (
+            <Ionicons name="locate" size={16} color={paper.ink} />
+          )}
+          <Text style={styles.locBtnText}>{t('addMosque.useCurrentLocation')}</Text>
+        </Pressable>
+        <Pressable
+          style={styles.locBtn}
+          onPress={() => {
+            const la = Number(lat)
+            const ln = Number(lng)
+            if (!Number.isFinite(la) || !Number.isFinite(ln)) return
+            Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${la},${ln}`)
+          }}>
+          <Ionicons name="map-outline" size={16} color={paper.ink} />
+          <Text style={styles.locBtnText}>{t('owner.openInMaps')}</Text>
+        </Pressable>
+      </View>
       <View style={styles.row}>
         <View style={styles.half}>
           <Field label={t('owner.lat')} value={lat} onChange={setLat} />
@@ -441,6 +483,17 @@ const useStyles = makeStyles(({ mode }) => {
     },
     row: { flexDirection: 'row', gap: 8 },
     half: { flex: 1 },
+    locRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
+    locBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: 999,
+      backgroundColor: paper.chip,
+    },
+    locBtnText: { fontFamily: 'Figtree_700Bold', fontSize: 13, color: paper.ink },
     section: {
       fontFamily: 'Figtree_700Bold',
       fontSize: 12,

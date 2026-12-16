@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { channelForMosque } from './agora.js'
+import { closeAllListens } from './azanUsage.js'
 
 /**
  * Live azan session state management.
@@ -22,6 +23,7 @@ export async function getLiveSessionForMosque(client, mosqueDbId) {
  * Ends any stale live sessions for the same mosque first.
  */
 export async function startSession(client, { mosqueDbId, prayerName = null, userId = null }) {
+  await closeAllListens(client, mosqueDbId)
   await client.query(
     `UPDATE mosque_live_azan_sessions
      SET status = 'ended', ended_at = NOW()
@@ -42,6 +44,7 @@ export async function startSession(client, { mosqueDbId, prayerName = null, user
 
 /** End the live session for a mosque, optionally attaching a recording URL. */
 export async function stopSession(client, { mosqueDbId, recordingUrl = null }) {
+  await closeAllListens(client, mosqueDbId)
   const { rows } = await client.query(
     `UPDATE mosque_live_azan_sessions
      SET status = 'ended', ended_at = NOW(),

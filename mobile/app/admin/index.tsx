@@ -19,6 +19,7 @@ type Href =
   | '/admin/managers'
   | '/admin/users'
   | '/admin/halal-leads'
+  | '/admin/azan-usage'
   | '/admin/city'
   | '/admin/my-mosques'
 
@@ -116,6 +117,7 @@ export default function AdminIndex() {
     { title: t('owner.mosquesTile'), desc: t('owner.mosquesDesc'), href: '/admin/mosques', icon: 'business-outline', tone: 'success' },
     { title: 'Users', desc: 'Who is using the app: active, inactive, deleted, plans', href: '/admin/users', icon: 'pulse-outline', tone: 'accent' },
     { title: 'Leads & enquiries', desc: 'Views, taps and quote requests sent to Halal and Hajj & Umrah businesses', href: '/admin/halal-leads', icon: 'trending-up-outline', tone: 'success' },
+    { title: 'Azan usage', desc: 'Minutes broadcast and listened, per mosque and per user, to plan Agora minutes', href: '/admin/azan-usage', icon: 'mic-outline', tone: 'warning' },
     { title: t('owner.admins'), desc: t('owner.adminsDesc'), href: '/admin/managers', icon: 'people-outline', tone: 'accent' },
     { title: t('owner.city'), desc: t('owner.cityDesc'), href: '/admin/city', icon: 'calendar-outline', tone: 'neutral' },
     { title: t('owner.broadcast'), desc: t('owner.broadcastDesc'), href: '/admin/my-mosques', icon: 'radio-outline', tone: 'accent' },
