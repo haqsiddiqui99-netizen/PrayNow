@@ -26,17 +26,18 @@ export default function AdminLayout() {
 
   return (
     <Stack
-      screenOptions={{
+      screenOptions={({ route }) => ({
         headerShown: true,
         headerTintColor: paper.ink,
         headerStyle: { backgroundColor: paper.page },
         headerShadowVisible: false,
         headerTitleStyle: { fontFamily: 'Newsreader_600SemiBold', fontSize: 20, color: paper.ink },
         headerBackTitle: t('common.back'),
-        // Always show a back arrow, even when the page was opened directly (web refresh or a link).
+        // Always show a back arrow, even when the page was opened directly (sign-in, web refresh or a link).
+        // With no history, the admin home goes to the app's Home and every other page to the admin home.
         headerLeft: () => (
           <Pressable
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin'))}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace(route.name === 'index' ? '/(tabs)' : '/admin'))}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel={t('common.back')}
@@ -44,7 +45,7 @@ export default function AdminLayout() {
             <Ionicons name="chevron-back" size={20} color={paper.ink} />
           </Pressable>
         ),
-      }}>
+      })}>
       <Stack.Screen name="index" options={{ title: isAppAdmin(user) ? t('owner.appAdmin') : t('admin.screenAdmin') }} />
       <Stack.Screen name="my-mosques" options={{ title: t('admin.screenAdmin') }} />
       <Stack.Screen name="mosque/[id]/index" options={{ title: t('admin.screenHub') }} />
