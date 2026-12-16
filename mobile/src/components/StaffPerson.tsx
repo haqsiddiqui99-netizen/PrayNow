@@ -139,6 +139,9 @@ export function StaffPersonRow({
   const { t } = useLanguage()
   const name = person?.name?.trim() || ''
   const mobile = person?.mobile?.trim() || ''
+  const gender = person?.gender === 'male' ? t('members.male') : person?.gender === 'female' ? t('members.female') : ''
+  const age = person?.age ? t('members.years', { count: person.age }) : ''
+  const meta = [gender, age].filter(Boolean).join(' · ')
 
   return (
     <View style={[styles.row, compact && styles.rowCompact]}>
@@ -150,6 +153,11 @@ export function StaffPersonRow({
         <Text style={name ? styles.name : styles.nameEmpty} numberOfLines={1}>
           {name || t('mosque.nameUnlisted')}
         </Text>
+        {meta ? (
+          <Text style={styles.meta} numberOfLines={1}>
+            {meta}
+          </Text>
+        ) : null}
         <View style={styles.mobileRow}>
           <Ionicons name="call-outline" size={12} color={mobile ? colors.primary : colors.textMuted} />
           <Text style={mobile ? styles.mobile : styles.mobileEmpty} numberOfLines={1}>
@@ -188,6 +196,11 @@ const useStyles = makeStyles(({ colors }) => ({
     fontFamily: 'Figtree_700Bold',
     fontSize: 15,
     color: colors.textPrimary,
+  },
+  meta: {
+    fontFamily: 'Figtree_500Medium',
+    fontSize: 12,
+    color: colors.textMuted,
   },
   nameEmpty: {
     fontFamily: 'Figtree_500Medium',

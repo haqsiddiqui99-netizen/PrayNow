@@ -1,34 +1,42 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles } from '@/src/context/ThemeContext'
 import type { Mosque } from '@/src/types'
 import { StaffPersonRow } from '@/src/components/StaffPerson'
-import { getMosqueImams, getMosqueMoazzins } from '@/src/utils/mosqueStaff'
+import { getMosqueMembers, memberRoleLabel } from '@/src/utils/members'
 
 /**
- * Compact Imam and Mo'azzin block for mosque cards: the first of each, and a count when there are more.
- * Both are always shown, so a missing name or mobile number reads as "not listed" instead of vanishing.
+ * Imam, mo'azzin and committee as one list, in the order the owner set (1, 2, 3…).
+ * When nobody is listed it still shows Imam and Mo'azzin, marked as not listed.
  */
 export function MosqueStaffContactsRow({ mosque }: { mosque: Mosque }) {
   const styles = useStyles()
   const { t } = useLanguage()
-  const imams = getMosqueImams(mosque)
-  const moazzins = getMosqueMoazzins(mosque)
+  const members = getMosqueMembers(mosque)
 
   return (
     <View style={styles.wrap}>
-      <StaffPersonRow role="imam" roleLabel={t('mosque.imam')} person={imams[0] ?? null} compact />
-      {imams.length > 1 ? <Text style={styles.more}>{t('mosque.staffMore', { count: imams.length - 1 })}</Text> : null}
-      <View style={styles.divider} />
-      <StaffPersonRow role="moazzin" roleLabel={t('mosque.moazzin')} person={moazzins[0] ?? null} compact />
-      {moazzins.length > 1 ? <Text style={styles.more}>{t('mosque.staffMore', { count: moazzins.length - 1 })}</Text> : null}
+      {members.length ? (
+        members.map((member, index) => (
+          <View key={`${member.kind}-${member.name}-${member.mobile}-${index}`}>
+            {index > 0 ? <View style={styles.divider} /> : null}
+            <StaffPersonRow role={member.kind} roleLabel={memberRoleLabel(member, t)} person={member} compact />
+          </View>
+        ))
+      ) : (
+        <>
+          <StaffPersonRow role="imam" roleLabel={t('mosque.imam')} person={null} compact />
+          <View style={styles.divider} />
+          <StaffPersonRow role="moazzin" roleLabel={t('mosque.moazzin')} person={null} compact />
+        </>
+      )}
     </View>
   )
 }
 
 export function mosqueHasStaffContacts(mosque: Mosque) {
-  return Boolean(getMosqueImams(mosque)[0]?.name || getMosqueMoazzins(mosque)[0]?.name)
+  return getMosqueMembers(mosque).length > 0
 }
 
 const useStyles = makeStyles(({ colors }) => ({
@@ -44,13 +52,5 @@ const useStyles = makeStyles(({ colors }) => ({
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,
-  },
-  more: {
-    fontFamily: 'Figtree_600SemiBold',
-    fontSize: 11.5,
-    color: colors.textMuted,
-    marginLeft: 48,
-    marginTop: -2,
-    marginBottom: 4,
   },
 }))

@@ -1,3 +1,4 @@
+import type { TranslationKey } from '@/src/i18n/translations'
 import type { Mosque, PersonContact } from '@/src/types'
 
 /** Roles the owner can pick for a committee member. The key is what gets saved. */
@@ -17,6 +18,12 @@ export type CommitteeRole = (typeof COMMITTEE_ROLES)[number]
 
 export function isCommitteeRole(value: string | undefined): value is CommitteeRole {
   return COMMITTEE_ROLES.includes(value as CommitteeRole)
+}
+
+/** Translated role name; free text a mosque typed in is shown as it is. */
+export function committeeRoleLabel(role: string | undefined, t: (key: TranslationKey) => string) {
+  if (isCommitteeRole(role)) return t(`committee.role.${role}` as TranslationKey)
+  return role?.trim() || t('committee.role.member')
 }
 
 /** Committee members that have a name, ordered by role (chairman first). */

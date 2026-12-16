@@ -8,7 +8,7 @@ import {
   fetchMosqueById,
   upsertMosqueTimings,
   saveVenueType,
-  saveCommittee,
+  savePeople,
   saveTaraweehSettings,
   upsertNightTimings,
   saveMaghribOffset,
@@ -264,7 +264,7 @@ router.post('/admin/mosques', authMiddleware, requireRole('admin'), async (req, 
     )
     const mosqueId = rows[0].id
     await saveVenueType(client, mosqueId, body.venueType)
-    await saveCommittee(client, mosqueId, body)
+    await savePeople(client, mosqueId, body)
     await saveTaraweehSettings(client, mosqueId, body.taraweeh)
     if (body.timings) await upsertMosqueTimings(client, mosqueId, body.timings)
     await upsertNightTimings(client, mosqueId, body.nightTimings)
@@ -313,7 +313,7 @@ router.put('/admin/mosques/:id', authMiddleware, requireRole('admin'), async (re
       ],
     )
     await saveVenueType(client, dbId, b.venueType)
-    await saveCommittee(client, dbId, b)
+    await savePeople(client, dbId, b)
     await saveTaraweehSettings(client, dbId, b.taraweeh)
     if (b.timings) await upsertMosqueTimings(client, dbId, b.timings)
     await upsertNightTimings(client, dbId, b.nightTimings)
@@ -690,6 +690,7 @@ router.put('/manager/mosques/:id', authMiddleware, requireRole('admin', 'mosque_
         }
       }
     }
+    await savePeople(client, dbId, b)
     if (b.timings) await upsertMosqueTimings(client, dbId, b.timings)
     if (b.nightTimings) await upsertNightTimings(client, dbId, b.nightTimings)
     const mosque = await fetchMosqueById(client, dbId)

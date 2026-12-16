@@ -15,12 +15,12 @@ import {
 import { showToast } from '@/src/components/AppToast'
 import { TimePickerField } from '@/src/components/TimePickerField'
 import { FacilityToggles } from '@/src/components/FacilityToggles'
-import { StaffListEditor } from '@/src/components/StaffListEditor'
-import { CommitteeEditor } from '@/src/components/CommitteeEditor'
+import { MembersEditor } from '@/src/components/MembersEditor'
+import { fromEditorMembers, toEditorMembers, type EditorMember } from '@/src/utils/members'
 import { paperColors, radius } from '@/src/constants/theme'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { createAdminMosque, fetchManagerMosques, updateAdminMosque, updateAssignedMosque } from '@/src/services/api'
-import type { JumaSession, Mosque, MosqueTimings, PersonContact, PrayerName, VenueType } from '@/src/types'
+import type { JumaSession, Mosque, MosqueTimings, PrayerName, VenueType } from '@/src/types'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { isAppAdmin } from '@/src/utils/roles'
@@ -69,9 +69,7 @@ export default function MosqueFormScreen() {
   const [juma, setJuma] = useState<JumaSession[]>([DEFAULT_JUMA])
   const [hasJuma, setHasJuma] = useState(true)
   const [facilities, setFacilities] = useState<string[]>([])
-  const [imams, setImams] = useState<PersonContact[]>([])
-  const [moazzins, setMoazzins] = useState<PersonContact[]>([])
-  const [committee, setCommittee] = useState<PersonContact[]>([])
+  const [members, setMembers] = useState<EditorMember[]>([])
   const [maghribOffset, setMaghribOffset] = useState('')
   const [venueType, setVenueType] = useState<VenueType>('mosque')
   const [taraweeh, setTaraweeh] = useState({ enabled: false, startTime: '8:45 PM', rakahs: 20, nights: 27, night: 1 })
@@ -118,9 +116,7 @@ export default function MosqueFormScreen() {
     setTimings(m.timings || DEFAULT_TIMINGS)
     setVenueType(m.venueType ?? 'mosque')
     setFacilities(m.facilities ?? [])
-    setImams(m.imams?.length ? m.imams : m.imamDetails?.name ? [m.imamDetails] : [])
-    setMoazzins(m.moazzins?.length ? m.moazzins : m.moazzinDetails?.name ? [m.moazzinDetails] : [])
-    setCommittee(m.committee ?? [])
+    setMembers(toEditorMembers(m))
     setMaghribOffset(m.maghribOffsetMinutes == null ? '' : String(m.maghribOffsetMinutes))
     if (m.taraweeh) setTaraweeh({ enabled: m.taraweeh.enabled, startTime: m.taraweeh.startTime || '8:45 PM', rakahs: m.taraweeh.rakahs || 20, nights: m.taraweeh.nights || 27, night: m.taraweeh.night || 1 })
     const sessions = m.jumaTimings?.sessions?.length
@@ -185,9 +181,7 @@ export default function MosqueFormScreen() {
         sessions: showJuma ? juma : [EMPTY_JUMA],
       },
       facilities,
-      imams: imams.filter((p) => p.name.trim()).map((p) => ({ ...p, name: p.name.trim(), mobile: p.mobile.trim() })),
-      moazzins: moazzins.filter((p) => p.name.trim()).map((p) => ({ ...p, name: p.name.trim(), mobile: p.mobile.trim() })),
-      committee: committee.filter((p) => p.name.trim()).map((p) => ({ ...p, name: p.name.trim(), mobile: p.mobile.trim() })),
+      ...fromEditorMembers(members),
       maghribOffsetMinutes: maghribOffset === '' ? null : Math.min(45, Number(maghribOffset)),
       events: [],
       photos: [],
@@ -434,10 +428,8 @@ export default function MosqueFormScreen() {
       <Text style={styles.section}>{t('filter.facilities')}</Text>
       <FacilityToggles value={facilities} onChange={setFacilities} />
 
-      <Text style={styles.section}>{`${t('mosque.imam')} & ${t('mosque.moazzin')}`}</Text>
-      <StaffListEditor title={t('staff.imams')} people={imams} onChange={setImams} addLabel={t('staff.addImam')} />
-      <StaffListEditor title={t('staff.moazzins')} people={moazzins} onChange={setMoazzins} addLabel={t('staff.addMoazzin')} />
-      <CommitteeEditor people={committee} onChange={setCommittee} />
+      <Text style={styles.section}>{t('members.title')}</Text>
+      <MembersEditor members={members} onChange={setMembers} />
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable style={styles.save} disabled={saving} onPress={() => void save()}>

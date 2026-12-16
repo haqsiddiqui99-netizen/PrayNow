@@ -10,6 +10,9 @@ function normalizePerson(raw: Partial<PersonContact> | null | undefined): Person
     name: raw.name.trim(),
     mobile: raw.mobile?.trim() || '',
     photo: raw.photo?.trim() || '',
+    age: raw.age ?? null,
+    gender: raw.gender ?? '',
+    order: raw.order ?? null,
   }
 }
 

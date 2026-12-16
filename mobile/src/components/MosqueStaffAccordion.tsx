@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { LayoutAnimation, Platform, Pressable, Text, UIManager, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -10,11 +10,9 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
   UIManager.setLayoutAnimationEnabledExperimental(true)
 }
 
-/** Collapsed-by-default Imam / Mo'azzin block for Home mosque cards. Always shown. */
-export function MosqueStaffAccordion({ mosque }: { mosque: Mosque }) {
+function Fold({ label, children }: { label: string; children: ReactNode }) {
   const styles = useStyles()
   const { colors } = useTheme()
-  const { t } = useLanguage()
   const [open, setOpen] = useState(false)
 
   const toggle = () => {
@@ -32,12 +30,23 @@ export function MosqueStaffAccordion({ mosque }: { mosque: Mosque }) {
         style={styles.toggle}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={t('mosque.staff')}>
-        <Text style={styles.toggleText}>{t('mosque.staff')}</Text>
+        accessibilityLabel={label}>
+        <Text style={styles.toggleText}>{label}</Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
       </Pressable>
-      {open ? <MosqueStaffContactsRow mosque={mosque} /> : null}
+      {open ? children : null}
     </View>
+  )
+}
+
+/** Collapsed-by-default "Imam & members contact" block: imam, mo'azzin and committee in the owner's order. */
+export function MosqueStaffAccordion({ mosque }: { mosque: Mosque }) {
+  const { t } = useLanguage()
+
+  return (
+    <Fold label={t('members.title')}>
+      <MosqueStaffContactsRow mosque={mosque} />
+    </Fold>
   )
 }
 

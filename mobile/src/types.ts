@@ -17,6 +17,10 @@ export interface PersonContact {
   photo: string
   /** Committee members only: a COMMITTEE_ROLES key (or free text). */
   role?: string
+  age?: number | null
+  gender?: 'male' | 'female' | ''
+  /** Position in the combined member list, 1 = first. */
+  order?: number | null
 }
 
 export interface JumaSession {
