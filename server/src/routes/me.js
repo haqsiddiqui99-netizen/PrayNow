@@ -358,6 +358,33 @@ router.post('/mosques/:id/corrections', authMiddleware, async (req, res) => {
   }
 })
 
+/** Changes the signed-in person's own password, once they give the current one. */
+router.post('/me/password', authMiddleware, async (req, res) => {
+  const current = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : ''
+  // Sign-in trims the password, so save it trimmed too.
+  const next = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : ''
+  if (!current) return res.status(400).json({ error: 'Enter your current password' })
+  if (next.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' })
+  try {
+    const result = await withClient(async (client) => {
+      const { rows } = await client.query(`SELECT id, password_hash, is_active FROM users WHERE id = $1`, [req.user.sub])
+      const user = rows[0]
+      if (!user || user.is_active === false) return { status: 404, error: 'Account not found' }
+      const matches =
+        (await bcrypt.compare(current, user.password_hash)) || (await bcrypt.compare(current.trim(), user.password_hash))
+      if (!matches) return { status: 400, error: 'Your current password is not correct' }
+      const hash = await bcrypt.hash(next, 10)
+      await client.query(`UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1`, [user.id, hash])
+      return { status: 200 }
+    })
+    if (result.error) return res.status(result.status).json({ error: result.error })
+    res.json({ ok: true })
+  } catch (err) {
+    console.error('change password failed', err)
+    res.status(500).json({ error: 'Could not change the password' })
+  }
+})
+
 /** Removes the signed-in account and the personal rows that point at it. */
 router.delete('/me', authMiddleware, async (req, res) => {
   const password = String(req.body?.password || '')

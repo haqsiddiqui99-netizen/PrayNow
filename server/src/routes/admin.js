@@ -138,7 +138,9 @@ router.get('/admin/users', authMiddleware, requireRole('admin'), async (_req, re
     const rows = []
     for (const user of users) {
       const { rows: assignments } = await client.query(
-        `SELECT mosque_assignments.mosque_id, mosques.name AS mosque_name
+        `SELECT mosque_assignments.mosque_id, mosques.name AS mosque_name,
+                mosques.area, mosques.city, mosques.address, mosque_assignments.role_at_mosque,
+                COALESCE(mosques.legacy_id::text, mosques.id::text) AS public_mosque_id
          FROM mosque_assignments
          INNER JOIN mosques ON mosques.id = mosque_assignments.mosque_id
          WHERE mosque_assignments.user_id = $1`,

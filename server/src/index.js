@@ -69,6 +69,13 @@ const adminChangeLimiter = rateLimit({
   skip: (req) => req.method !== 'POST',
   message: { error: 'Too many requests today. Please try again tomorrow.' },
 })
+const passwordLimiter = rateLimit({
+  ...limitJson,
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skip: (req) => req.method !== 'POST',
+  message: { error: 'Too many attempts. Try again in a few minutes.' },
+})
 const halalLimiter = rateLimit({
   ...limitJson,
   windowMs: 60 * 1000,
@@ -93,6 +100,7 @@ app.use('/api/login', authLimiter)
 app.use('/api/register', authLimiter)
 app.use('/api/chat', chatLimiter)
 app.use('/api/me', deleteLimiter)
+app.use('/api/me/password', passwordLimiter)
 app.use('/api/halal', halalLimiter)
 app.use('/api/me/admin-request', adminRequestLimiter)
 app.use('/api/me/admin-changes', adminChangeLimiter)

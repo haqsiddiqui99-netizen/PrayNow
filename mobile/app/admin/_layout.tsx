@@ -55,6 +55,7 @@ export default function AdminLayout() {
       <Stack.Screen name="mosque-requests" options={{ title: t('owner.requests') }} />
       <Stack.Screen name="corrections" options={{ title: t('correction.ownerTile') }} />
       <Stack.Screen name="managers" options={{ title: t('owner.admins') }} />
+      <Stack.Screen name="manager-add" options={{ title: t('owner.adm.pageAdd') }} />
       <Stack.Screen name="halal-leads" options={{ title: 'Leads & enquiries' }} />
       <Stack.Screen name="azan-usage" options={{ title: 'Azan usage' }} />
       <Stack.Screen name="users" options={{ title: 'Users' }} />

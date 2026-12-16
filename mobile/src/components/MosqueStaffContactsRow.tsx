@@ -9,14 +9,15 @@ import { getMosqueMembers, memberRoleLabel } from '@/src/utils/members'
 /**
  * Imam, mo'azzin and committee as one list, in the order the owner set (1, 2, 3…).
  * When nobody is listed it still shows Imam and Mo'azzin, marked as not listed.
+ * `bare` drops the box, for use inside a card that already has one.
  */
-export function MosqueStaffContactsRow({ mosque }: { mosque: Mosque }) {
+export function MosqueStaffContactsRow({ mosque, bare = false }: { mosque: Mosque; bare?: boolean }) {
   const styles = useStyles()
   const { t } = useLanguage()
   const members = getMosqueMembers(mosque)
 
   return (
-    <View style={styles.wrap}>
+    <View style={bare ? null : styles.wrap}>
       {members.length ? (
         members.map((member, index) => (
           <View key={`${member.kind}-${member.name}-${member.mobile}-${index}`}>

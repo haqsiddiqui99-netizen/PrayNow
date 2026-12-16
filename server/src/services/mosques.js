@@ -77,7 +77,7 @@ function parseStaffList(raw, fallback = null) {
   return []
 }
 
-const COMMITTEE_ROLES = [
+export const COMMITTEE_ROLES = [
   'chairman', 'president', 'vice_president', 'secretary', 'joint_secretary',
   'treasurer', 'mutawalli', 'trustee', 'member',
 ]

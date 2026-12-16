@@ -84,6 +84,15 @@ export async function deleteAccount(password: string): Promise<void> {
   if (!res.ok) await parseError(res, 'Could not delete the account')
 }
 
+export async function changeMyPassword(currentPassword: string, newPassword: string): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/password`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ currentPassword, newPassword }),
+  })
+  if (!res.ok) await parseError(res, 'Could not change the password')
+}
+
 export async function register(
   name: string,
   mobile: string,
@@ -371,7 +380,16 @@ export interface AdminUserRow {
   mobile?: string | null
   role: string
   is_active: boolean
-  assignments: Array<{ mosque_id: string; mosque_name: string }>
+  assignments: Array<{
+    mosque_id: string
+    mosque_name: string
+    area?: string | null
+    city?: string | null
+    address?: string | null
+    role_at_mosque?: string | null
+    /** The id the rest of the app uses for this mosque. */
+    public_mosque_id?: string
+  }>
 }
 
 export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
@@ -382,25 +400,49 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
   return (await res.json()) as AdminUserRow[]
 }
 
-export async function createMosqueManager(body: {
-  fullName: string
-  mobile: string
-  password: string
-  mosqueIds: string[]
-}): Promise<{ id: string; email: string; full_name: string; mobile?: string; role: string }> {
-  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/users`, {
+export type NewMosqueAdmin = { fullName: string; mobile: string; password: string; role: string }
+
+/** A problem with one admin row: which row, and which field of it. */
+export class AdminRowError extends Error {
+  constructor(
+    message: string,
+    readonly index: number,
+    readonly field: 'name' | 'mobile' | 'role' | 'password',
+  ) {
+    super(message)
+  }
+}
+
+/** Creates all the admins or, if any row has a problem, none of them. */
+export async function createMosqueAdmins(mosqueIds: string[], admins: NewMosqueAdmin[]): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/mosque-admins`, {
     method: 'POST',
     headers: await authHeaders(),
-    body: JSON.stringify({
-      fullName: body.fullName,
-      mobile: body.mobile,
-      password: body.password,
-      role: 'mosque_manager',
-      mosqueIds: body.mosqueIds,
-    }),
+    body: JSON.stringify({ mosqueIds, admins }),
   })
-  if (!res.ok) await parseError(res, 'Failed to create mosque admin')
-  return (await res.json()) as { id: string; email: string; full_name: string; mobile?: string; role: string }
+  if (res.ok) return
+  const body = (await res.clone().json().catch(() => ({}))) as Partial<AdminRowError> & { error?: string }
+  if (body.error && typeof body.index === 'number' && body.field) throw new AdminRowError(body.error, body.index, body.field)
+  await parseError(res, 'Failed to create mosque admin')
+}
+
+/** Gives someone a new password; their old one stops working. */
+export async function setUserPassword(userId: string, password: string): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/users/${userId}`, {
+    method: 'PATCH',
+    headers: await authHeaders(),
+    body: JSON.stringify({ password }),
+  })
+  if (!res.ok) await parseError(res, 'Could not set the new password')
+}
+
+export async function setMosqueAdminRole(mosqueId: string, userId: string, role: string): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/mosques/${mosqueId}/assign/${userId}`, {
+    method: 'PATCH',
+    headers: await authHeaders(),
+    body: JSON.stringify({ role }),
+  })
+  if (!res.ok) await parseError(res, 'Could not save the role')
 }
 
 export async function assignMosqueToUser(mosqueId: string, userId: string) {

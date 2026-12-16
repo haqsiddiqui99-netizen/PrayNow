@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { getPool } from '../db/pool.js'
 import { authMiddleware, requireRole, signToken } from '../middleware/auth.js'
 import { resolveMosqueDbId } from '../services/mosques.js'
+import { createMosqueAdmins, setAdminRole } from '../services/mosqueAdmins.js'
 import { createRequest, latestRequestFor, listRequests, reviewRequest } from '../services/adminRequests.js'
 import { applyDetailChange, listDetailChanges } from '../services/mosqueDetailChanges.js'
 import { changesFor, createChange, listChanges, reviewChange, tell, unassignMosque } from '../services/adminChanges.js'
@@ -100,6 +101,38 @@ router.post('/admin/admin-requests/:requestId/:decision', authMiddleware, requir
   } catch (err) {
     console.error('review admin request failed', err)
     res.status(500).json({ error: 'Could not save the decision' })
+  }
+})
+
+// Owner creates one or more admins, each with a role, for the same mosques.
+router.post('/admin/mosque-admins', authMiddleware, requireRole('admin'), async (req, res) => {
+  try {
+    await withClient(async (client) => {
+      const { error, status, index, field, admins } = await createMosqueAdmins(client, req.body || {})
+      if (error) return res.status(status).json({ error, index, field })
+      res.status(201).json({ admins })
+    })
+  } catch (err) {
+    console.error('create mosque admins failed', err)
+    res.status(500).json({ error: 'Could not create the admins' })
+  }
+})
+
+// Owner changes what an admin is at one mosque.
+router.patch('/admin/mosques/:id/assign/:userId', authMiddleware, requireRole('admin'), async (req, res) => {
+  try {
+    await withClient(async (client) => {
+      const { error, status, ...result } = await setAdminRole(client, {
+        userId: req.params.userId,
+        mosqueId: req.params.id,
+        role: req.body?.role,
+      })
+      if (error) return res.status(status).json({ error })
+      res.json(result)
+    })
+  } catch (err) {
+    console.error('set admin role failed', err)
+    res.status(500).json({ error: 'Could not save the role' })
   }
 })
 

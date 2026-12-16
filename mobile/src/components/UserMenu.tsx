@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Modal, Pressable, Text, TextInput, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
+import { ChangePasswordBox } from '@/src/components/ChangePasswordBox'
 import { userInitials } from '@/src/components/UserMenu.utils'
 import { HEADER_CONTROL_HEIGHT } from '@/src/constants/layout'
 import { paperColors, radius } from '@/src/constants/theme'
@@ -30,6 +31,7 @@ export function UserMenu() {
   const [busy, setBusy] = useState(false)
   const [nameDraft, setNameDraft] = useState<string | null>(null)
   const [nameError, setNameError] = useState('')
+  const [changingPassword, setChangingPassword] = useState(false)
 
   const close = () => {
     setOpen(false)
@@ -38,6 +40,7 @@ export function UserMenu() {
     setDeleteError('')
     setNameDraft(null)
     setNameError('')
+    setChangingPassword(false)
   }
 
   const onSaveName = async () => {
@@ -130,7 +133,7 @@ export function UserMenu() {
                       : t('userMenu.welcomeSub')}
                 </Text>
               </View>
-              {user && nameDraft === null ? (
+              {user && nameDraft === null && !changingPassword ? (
                 <Pressable
                   onPress={() => {
                     setNameDraft(user.name)
@@ -177,7 +180,17 @@ export function UserMenu() {
               </View>
             ) : null}
 
-            {user && !deleting && nameDraft === null ? (
+            {user && changingPassword ? <ChangePasswordBox onClose={() => setChangingPassword(false)} /> : null}
+
+            {user && !deleting && !changingPassword && nameDraft === null ? (
+              <Pressable
+                style={({ pressed }) => [styles.authBtn, pressed && styles.rowPressed]}
+                onPress={() => setChangingPassword(true)}
+                accessibilityRole="button">
+                <Text style={styles.authText}>{t('userMenu.changePassword')}</Text>
+              </Pressable>
+            ) : null}
+            {user && !deleting && !changingPassword && nameDraft === null ? (
               <Pressable
                 style={({ pressed }) => [styles.authBtn, pressed && styles.rowPressed]}
                 onPress={() => setDeleting(true)}

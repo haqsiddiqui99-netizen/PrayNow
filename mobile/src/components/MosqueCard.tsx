@@ -291,7 +291,7 @@ const useStyles = makeStyles(({ colors, shadows, mode }) => ({
   body: { flex: 1, minWidth: 0, padding: 14, paddingLeft: 12 },
   bodyCompact: { padding: 10, paddingLeft: 10 },
   bodyHome: { paddingTop: 12, paddingHorizontal: 12, paddingBottom: 0 },
-  homeStaff: { paddingHorizontal: 12, paddingBottom: 8 },
+  homeStaff: { paddingHorizontal: 10, paddingBottom: 10 },
   exploreHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',

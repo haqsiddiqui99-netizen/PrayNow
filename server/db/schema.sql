@@ -94,6 +94,9 @@ CREATE TABLE IF NOT EXISTS mosque_assignments (
   PRIMARY KEY (user_id, mosque_id)
 );
 
+-- What this admin is at the mosque (imam, moazzin, secretary…). A label only; '' until the owner picks one.
+ALTER TABLE mosque_assignments ADD COLUMN IF NOT EXISTS role_at_mosque VARCHAR(32) NOT NULL DEFAULT '';
+
 -- Live azan broadcast sessions. A row with status='live' means the mosque is
 -- currently broadcasting its azan (started by a mosque_manager/admin from the app).
 CREATE TABLE IF NOT EXISTS mosque_live_azan_sessions (

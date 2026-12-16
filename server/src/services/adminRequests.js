@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { adminRoleFromRequest } from './mosqueAdmins.js'
 import { notifyUsers } from './notifications.js'
 
 export const ROLES_AT_MOSQUE = ['imam', 'committee', 'muezzin', 'other']
@@ -107,7 +108,7 @@ export async function createRequest(client, { user, mosqueDbId, roleAtMosque, no
 /** Approving assigns the mosque and makes an everyday user a mosque admin. */
 export async function reviewRequest(client, id, approve, reviewerId, reviewNote) {
   const { rows } = await client.query(
-    `SELECT id, user_id, mosque_id, status FROM mosque_admin_requests WHERE id = $1`,
+    `SELECT id, user_id, mosque_id, role_at_mosque, status FROM mosque_admin_requests WHERE id = $1`,
     [id],
   )
   const row = rows[0]
@@ -123,8 +124,8 @@ export async function reviewRequest(client, id, approve, reviewerId, reviewNote)
     )
     if (approve) {
       await client.query(
-        `INSERT INTO mosque_assignments (user_id, mosque_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-        [row.user_id, row.mosque_id],
+        `INSERT INTO mosque_assignments (user_id, mosque_id, role_at_mosque) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        [row.user_id, row.mosque_id, adminRoleFromRequest(row.role_at_mosque)],
       )
       await client.query(
         `UPDATE users SET role = 'mosque_manager', updated_at = NOW() WHERE id = $1 AND role = 'app_user'`,
