@@ -122,7 +122,7 @@ function Panel({ children }: { children: React.ReactNode }) {
   const dark = mode === 'dark'
   return (
     <View style={styles.panel}>
-      <GradientFill colors={dark ? ['#16302C', '#102421'] : ['#FBFBFC', '#F2F3F6']} vertical />
+      <GradientFill colors={dark ? ['#18213D', '#121930'] : ['#FBFBFC', '#F2F3F6']} vertical />
       {children}
     </View>
   )
@@ -134,7 +134,9 @@ export default function MyMosqueTab() {
   const insets = useSafeAreaInsets()
   const { user } = useAuth()
   const { prayerName, placeName, mosqueName, t, facilityName, digits } = useLanguage()
-  const muted = mode === 'dark' ? '#9DBAB4' : '#5A6676'
+  const muted = mode === 'dark' ? '#BDC7E3' : '#5A6676'
+  const ink = mode === 'dark' ? '#EEF1FA' : '#0F1F2E'
+  const onInk = mode === 'dark' ? '#0F1F2E' : '#FFFFFF'
 
   const [mosque, setMosque] = useState<Mosque | null>(null)
   const [loading, setLoading] = useState(true)
@@ -390,7 +392,7 @@ export default function MyMosqueTab() {
       style={styles.page}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: insets.bottom + 110 }}>
-      {loading && !mosque ? <ActivityIndicator color="#0F1F2E" style={{ marginTop: 40 }} /> : null}
+      {loading && !mosque ? <ActivityIndicator color={ink} style={{ marginTop: 40 }} /> : null}
       {!loading && !mosque ? <Text style={styles.muted}>{t('admin.noneLogin')}</Text> : null}
       {error ? <Text style={styles.warn}>{error}</Text> : null}
 
@@ -407,7 +409,7 @@ export default function MyMosqueTab() {
           <Panel>
             <View style={styles.pTop}>
               <View style={[styles.pIcon, broadcast.live && styles.pIconLive]}>
-                <Ionicons name={prayerIcon(selected)} size={18} color={broadcast.live ? '#C2321F' : mode === 'dark' ? '#EAF3F0' : '#0F1F2E'} />
+                <Ionicons name={prayerIcon(selected)} size={18} color={broadcast.live ? '#C2321F' : mode === 'dark' ? '#EEF1FA' : '#0F1F2E'} />
               </View>
               <View style={styles.pTitle}>
                 <Text style={styles.pName} numberOfLines={1}>
@@ -423,7 +425,7 @@ export default function MyMosqueTab() {
                 <Ionicons
                   name={alertOn ? 'notifications' : 'notifications-outline'}
                   size={14}
-                  color={alertOn ? '#0F1F2E' : muted}
+                  color={alertOn ? ink : muted}
                 />
                 <Text style={[styles.alertText, alertOn && styles.alertTextOn]}>{(alertOn ? t('admin.stateOn') : t('admin.stateOff')).toUpperCase()}</Text>
                 <Switch on={alertOn} onPress={() => void toggleAlert()} label={t('admin.alertSwitch')} />
@@ -494,7 +496,7 @@ export default function MyMosqueTab() {
             ) : (
               <Pressable style={styles.voiceRow} onPress={() => void startRecording()}>
                 <View style={styles.micKnob}>
-                  <Ionicons name="mic" size={16} color="#fff" />
+                  <Ionicons name="mic" size={16} color={onInk} />
                 </View>
                 <Text style={styles.voiceText}>{t('admin.voice')}</Text>
                 <Text style={styles.voiceLimit}>{t('admin.voiceHint')}</Text>
@@ -505,7 +507,7 @@ export default function MyMosqueTab() {
               style={[styles.sendBtn, (sending || recording) && styles.btnDim]}
               disabled={sending || recording}
               onPress={() => void sendMessage()}>
-              <Ionicons name="paper-plane" size={16} color="#fff" />
+              <Ionicons name="paper-plane" size={16} color={onInk} />
               <Text style={styles.sendText}>{sending ? t('admin.sending') : t('admin.send')}</Text>
             </Pressable>
             {messageNote ? <Text style={styles.ok}>{messageNote}</Text> : null}
@@ -542,13 +544,13 @@ export default function MyMosqueTab() {
                     <Text style={styles.cancelText}>{t('admin.cancel')}</Text>
                   </Pressable>
                   <Pressable style={styles.editBtn} disabled={savingTimes} onPress={() => void saveTimes()}>
-                    <Ionicons name="checkmark" size={14} color="#fff" />
+                    <Ionicons name="checkmark" size={14} color={onInk} />
                     <Text style={styles.editBtnText}>{savingTimes ? t('admin.saving') : t('admin.save')}</Text>
                   </Pressable>
                 </View>
               ) : (
                 <Pressable style={styles.editBtn} onPress={() => setEditing(true)}>
-                  <Ionicons name="create-outline" size={14} color="#fff" />
+                  <Ionicons name="create-outline" size={14} color={onInk} />
                   <Text style={styles.editBtnText}>{t('admin.edit')}</Text>
                 </Pressable>
               )}
@@ -713,7 +715,7 @@ export default function MyMosqueTab() {
                   <Pressable
                     style={styles.step}
                     onPress={() => setTaraweeh((prev) => ({ ...prev, night: Math.max(1, prev.night - 1) }))}>
-                    <Ionicons name="remove" size={16} color="#0F1F2E" />
+                    <Ionicons name="remove" size={16} color={ink} />
                   </Pressable>
                   <Text style={styles.stepValue}>
                     {digits(taraweeh.night)} / {digits(taraweeh.nights)}
@@ -721,7 +723,7 @@ export default function MyMosqueTab() {
                   <Pressable
                     style={styles.step}
                     onPress={() => setTaraweeh((prev) => ({ ...prev, night: Math.min(prev.nights, prev.night + 1) }))}>
-                    <Ionicons name="add" size={16} color="#0F1F2E" />
+                    <Ionicons name="add" size={16} color={ink} />
                   </Pressable>
                 </View>
               </View>
@@ -740,7 +742,7 @@ export default function MyMosqueTab() {
             {features.map((row) => (
               <View key={row.name} style={styles.featureRow}>
                 <View style={[styles.featureIcon, !row.enabled && styles.featureIconOff]}>
-                  {renderFacilityIcon(row.name, 16, row.enabled ? '#0F1F2E' : muted)}
+                  {renderFacilityIcon(row.name, 16, row.enabled ? ink : muted)}
                 </View>
                 <View style={styles.featureCopy}>
                   <Text style={[styles.featureName, !row.enabled && styles.featureNameOff]} numberOfLines={1}>
@@ -776,7 +778,7 @@ export default function MyMosqueTab() {
               <View style={[styles.wrapRow, { marginTop: 12 }]}>
                 {suggestions.map((name) => (
                   <Pressable key={name} style={styles.addChip} onPress={() => addFeature(name)}>
-                    <Ionicons name="add" size={13} color="#0F1F2E" />
+                    <Ionicons name="add" size={13} color={ink} />
                     <Text style={styles.addChipText}>{facilityName(name)}</Text>
                   </Pressable>
                 ))}
@@ -793,7 +795,7 @@ export default function MyMosqueTab() {
                 returnKeyType="done"
               />
               <Pressable style={styles.addBtn} onPress={() => addFeature(featureDraft)}>
-                <Ionicons name="add" size={18} color="#fff" />
+                <Ionicons name="add" size={18} color={onInk} />
               </Pressable>
             </View>
             {featureNote ? <Text style={styles.ok}>{featureNote}</Text> : null}
@@ -807,19 +809,20 @@ export default function MyMosqueTab() {
 
 const useStyles = makeStyles(({ mode }) => {
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
-  const chip = dark ? '#1C3330' : '#EEF1F6'
-  const chipInk = dark ? '#EAF3F0' : '#0F1F2E'
-  const tile = dark ? '#1A3330' : '#FFFFFF'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const onInk = dark ? '#0F1F2E' : '#FFFFFF'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
+  const chip = dark ? '#1E2745' : '#EEF1F6'
+  const chipInk = dark ? '#EEF1FA' : '#0F1F2E'
+  const tile = dark ? '#1A2340' : '#FFFFFF'
   const line = dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,31,46,0.09)'
   return {
-    page: { flex: 1, backgroundColor: dark ? '#122027' : '#FFFFFF' },
+    page: { flex: 1, backgroundColor: dark ? '#141B31' : '#FFFFFF' },
     center: {
       flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: dark ? '#122027' : '#FFFFFF',
+      backgroundColor: dark ? '#141B31' : '#FFFFFF',
       padding: 24,
     },
     header: { paddingHorizontal: 18, paddingBottom: 6 },
@@ -861,18 +864,18 @@ const useStyles = makeStyles(({ mode }) => {
     },
     alertPillOn: { backgroundColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(15,31,46,0.1)' },
     alertText: { fontFamily: F.heavy, fontSize: 11, letterSpacing: 0.6, color: muted },
-    alertTextOn: { color: '#0F1F2E' },
+    alertTextOn: { color: ink },
     sw: { width: 34, height: 20, borderRadius: 10, backgroundColor: 'rgba(91,113,112,0.35)', padding: 2 },
-    swOn: { backgroundColor: '#0F1F2E' },
+    swOn: { backgroundColor: ink },
     swKnob: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#FFFFFF' },
-    swKnobOn: { marginLeft: 14 },
+    swKnobOn: { marginLeft: 14, backgroundColor: onInk },
     hint: { fontFamily: F.medium, fontSize: 12, lineHeight: 17, color: muted, marginTop: 10 },
     chips: { gap: 8, paddingTop: 12 },
     wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: { paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999, backgroundColor: chip },
-    chipOn: { backgroundColor: '#0F1F2E' },
+    chipOn: { backgroundColor: ink },
     chipText: { fontFamily: F.semi, fontSize: 13, color: chipInk },
-    chipTextOn: { color: '#FFFFFF' },
+    chipTextOn: { color: onInk },
     liveWrap: { marginTop: 14 },
     sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
     sectionTitleWrap: { flex: 1, minWidth: 0 },
@@ -908,7 +911,7 @@ const useStyles = makeStyles(({ mode }) => {
       width: 30,
       height: 30,
       borderRadius: 15,
-      backgroundColor: '#0F1F2E',
+      backgroundColor: ink,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -926,10 +929,10 @@ const useStyles = makeStyles(({ mode }) => {
       marginTop: 12,
       paddingVertical: 13,
       borderRadius: 999,
-      backgroundColor: '#0F1F2E',
+      backgroundColor: ink,
     },
     btnDim: { opacity: 0.6 },
-    sendText: { fontFamily: F.bold, fontSize: 15, color: '#FFFFFF' },
+    sendText: { fontFamily: F.bold, fontSize: 15, color: onInk },
     editBtn: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -937,9 +940,9 @@ const useStyles = makeStyles(({ mode }) => {
       paddingVertical: 7,
       paddingHorizontal: 13,
       borderRadius: 999,
-      backgroundColor: '#0F1F2E',
+      backgroundColor: ink,
     },
-    editBtnText: { fontFamily: F.bold, fontSize: 13, color: '#FFFFFF' },
+    editBtnText: { fontFamily: F.bold, fontSize: 13, color: onInk },
     editActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     cancelText: { fontFamily: F.semi, fontSize: 13, color: muted },
     rowHead: { flexDirection: 'row', paddingTop: 8, paddingBottom: 2, paddingHorizontal: 4 },
@@ -993,7 +996,7 @@ const useStyles = makeStyles(({ mode }) => {
     jumaTime: { width: 72, textAlign: 'right', fontFamily: F.medium, fontSize: 12, color: muted },
     editCells: { flexDirection: 'row', gap: 6, flexShrink: 1 },
     inlineActions: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, paddingHorizontal: 4 },
-    link: { fontFamily: F.bold, fontSize: 13, color: '#0F1F2E' },
+    link: { fontFamily: F.bold, fontSize: 13, color: ink },
     removeText: { fontFamily: F.semi, fontSize: 13, color: '#C2321F' },
     taraweehEdit: { paddingBottom: 4 },
     fieldLabel: { fontFamily: F.semi, fontSize: 12, color: muted, marginTop: 10, marginBottom: 6, paddingHorizontal: 4 },
@@ -1039,7 +1042,7 @@ const useStyles = makeStyles(({ mode }) => {
       borderRadius: 999,
       borderWidth: 1,
       borderStyle: 'dashed',
-      borderColor: dark ? 'rgba(142,212,196,0.4)' : 'rgba(27,94,82,0.35)',
+      borderColor: dark ? 'rgba(169,180,245,0.4)' : 'rgba(27,94,82,0.35)',
     },
     addChipText: { fontFamily: F.semi, fontSize: 12.5, color: chipInk },
     addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
@@ -1051,9 +1054,9 @@ const useStyles = makeStyles(({ mode }) => {
       borderRadius: 22,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: '#0F1F2E',
+      backgroundColor: ink,
     },
-    ok: { fontFamily: F.semi, fontSize: 12, color: '#0F1F2E', marginTop: 10, textAlign: 'center' },
+    ok: { fontFamily: F.semi, fontSize: 12, color: ink, marginTop: 10, textAlign: 'center' },
     warn: { fontFamily: F.semi, fontSize: 12, color: '#C2321F', marginTop: 10, textAlign: 'center' },
     muted: { fontFamily: F.medium, color: muted, marginTop: 24, lineHeight: 20, textAlign: 'center' },
   }

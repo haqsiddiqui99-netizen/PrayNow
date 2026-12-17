@@ -4,9 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   LayoutChangeEvent,
-  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -34,17 +32,16 @@ import { ScriptText } from '@/src/components/ScriptText'
 import { hasDailyPrayers } from '@/src/utils/venue'
 import { GradientFill } from '@/src/components/GradientFill'
 import { LoadFailed } from '@/src/components/LoadFailed'
+import { LocationPill } from '@/src/components/AppHeader'
 import { UserMenu } from '@/src/components/UserMenu'
-import {
-  CITY_RADIUS_KM,
-  DEFAULT_MOSQUE_RADIUS_KM,
-  MOSQUE_RADIUS_STOPS,
-  type MosqueRadiusKm,
-} from '@/src/constants/mosqueRadius'
+import { MosqueRadiusChips } from '@/src/components/MosqueRadiusChips'
+import { CITY_RADIUS_KM, DEFAULT_MOSQUE_RADIUS_KM, type MosqueRadiusKm } from '@/src/constants/mosqueRadius'
 import { paperColors } from '@/src/constants/theme'
 import { useMosqueNotify } from '@/src/context/MosqueNotifyContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { mosqueSearchText } from '@/src/utils/mosqueGroups'
+import { searchWords } from '@/src/utils/mosqueSearch'
 import { scriptTextStyle } from '@/src/utils/scriptText'
 import { getLiveSession, isMosqueLive, subscribeLiveSessions } from '@/src/store/liveAzanSessions'
 import type { Mosque, PrayerName } from '@/src/types'
@@ -59,6 +56,9 @@ import {
 
 const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 const RAINBOW = ['#FF4D3D', '#FFB020', '#FF5CAA', '#35C6E8', '#FF4D3D'] as const
+/** Azan starts almost everywhere at once, so live cards and rows are shown a page at a time. */
+const LIVE_PAGE = 5
+const ROW_PAGE = 15
 const WAVE = [8, 14, 22, 12, 18, 24, 10, 16, 7]
 
 const F = {
@@ -177,6 +177,7 @@ const OnAir = memo(function OnAir({ active }: { active: boolean }) {
 })
 
 const WaveBar = memo(function WaveBar({ base, index, active }: { base: number; index: number; active: boolean }) {
+  const btn = useButtonStyles()
   const height = useSharedValue(base)
   useEffect(() => {
     if (active) {
@@ -217,6 +218,7 @@ const ListenButton = memo(function ListenButton({
   label: string
   onPress: () => void
 }) {
+  const btn = useButtonStyles()
   const { t, digits, formatClock } = useLanguage()
   const reduce = useReducedMotion()
   const [box, setBox] = useState({ w: 0, h: 0 })
@@ -334,22 +336,34 @@ const ListenButton = memo(function ListenButton({
   )
 })
 
+/** Minutes until the next azan; a mosque without times sorts last. */
+function waitFor(mosque: Mosque, now: Date) {
+  const next = nextAzan(mosque, now)
+  return next.azanMin > 0 ? next.wait : Number.MAX_SAFE_INTEGER
+}
+
 function useFeedData(nearby: Mosque[], catalog: Mosque[], now: Date, radiusKm: number, revision: number) {
   const { subscribedIds } = useMosqueNotify()
   return useMemo(() => {
-    const inRange = nearby
-      .filter((mosque) => hasDailyPrayers(mosque) && mosque.distance <= radiusKm)
-      .sort((a, b) => a.distance - b.distance)
-    const live = inRange.filter((mosque) => mosqueOnAir(mosque, now))
-    const soon = inRange
-      .filter((mosque) => !mosqueOnAir(mosque, now))
-      .sort((a, b) => nextAzan(a, now).wait - nextAzan(b, now).wait || a.distance - b.distance)
-    const followed = catalog.filter((mosque) => hasDailyPrayers(mosque) && subscribedIds.has(String(mosque.id)))
-    const followedLive = followed.filter((mosque) => mosqueOnAir(mosque, now)).sort((a, b) => a.distance - b.distance)
-    const followedOff = followed
-      .filter((mosque) => !mosqueOnAir(mosque, now))
-      .sort((a, b) => nextAzan(a, now).wait - nextAzan(b, now).wait)
-    return { live, soon, followed, followedLive, followedOff }
+    const byWait = (a: Mosque, b: Mosque) => waitFor(a, now) - waitFor(b, now) || a.distance - b.distance
+    const byDistance = (a: Mosque, b: Mosque) => a.distance - b.distance
+    const isMine = (mosque: Mosque) => subscribedIds.has(String(mosque.id))
+
+    const mine = catalog.filter((mosque) => hasDailyPrayers(mosque) && isMine(mosque))
+    const others = nearby.filter((mosque) => hasDailyPrayers(mosque) && !isMine(mosque))
+    const onAir = (mosque: Mosque) => mosqueOnAir(mosque, now)
+    const offAir = (mosque: Mosque) => !mosqueOnAir(mosque, now)
+    const mineOff = mine.filter(offAir).sort(byWait)
+    const othersOff = others.filter(offAir).sort(byWait)
+    const first = [...mineOff, ...othersOff].sort(byWait)[0]
+    return {
+      // Your own mosques first, then the nearest ones in the city.
+      live: [...mine.filter(onAir).sort(byDistance), ...others.filter(onAir).sort(byDistance)],
+      mine,
+      mineOff,
+      near: othersOff.filter((mosque) => mosque.distance <= radiusKm),
+      next: first && waitFor(first, now) < Number.MAX_SAFE_INTEGER ? nextAzan(first, now) : null,
+    }
   }, [nearby, catalog, now, radiusKm, subscribedIds, revision])
 }
 
@@ -384,19 +398,20 @@ export function LiveAzanFeed({
   const ink = paper.ink
   const insets = useSafeAreaInsets()
   const router = useRouter()
-  const { t, language, placeName, mosqueName, prayerName, formatDistance, formatRadius, digits } = useLanguage()
+  const { t, language, placeName, mosqueName, prayerName, formatDistance, formatRadius, formatDuration, formatClock, digits } =
+    useLanguage()
   const { isSubscribed, toggle } = useMosqueNotify()
-  const [view, setView] = useState<'all' | 'sub'>('all')
+  const [query, setQuery] = useState('')
+  const [searchFocused, setSearchFocused] = useState(false)
+  const [liveShown, setLiveShown] = useState(LIVE_PAGE)
+  const [rowsShown, setRowsShown] = useState(ROW_PAGE)
   const [radiusKm, setRadiusKm] = useState<MosqueRadiusKm>(DEFAULT_MOSQUE_RADIUS_KM)
   const titleScript = scriptTextStyle(26, language)
-  const bodyScript = scriptTextStyle(14, language)
-  const chipScript = scriptTextStyle(13, language)
   const [now, setNow] = useState(() => new Date())
   const [sessionTick, setSessionTick] = useState(0)
   const [playingId, setPlayingId] = useState<string | null>(null)
   const [playStart, setPlayStart] = useState(0)
   const [playSec, setPlaySec] = useState(0)
-  const [sheet, setSheet] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
   useEffect(() => subscribeLiveSessions(() => setSessionTick((tick) => tick + 1)), [])
@@ -435,7 +450,6 @@ export function LiveAzanFeed({
         // Alert.alert is a no-op on web, so use the browser confirm there.
         if (Platform.OS === 'web') {
           if (typeof window !== 'undefined' && window.confirm(`${t('mosque.signInTitle')}\n\n${t('feed.signInBody')}`)) {
-            setSheet(false)
             router.push('/login')
           }
           return
@@ -468,9 +482,47 @@ export function LiveAzanFeed({
     })
   }, [t])
 
-  const rangeLabel = radiusKm >= CITY_RADIUS_KM ? t('feed.theCity') : formatRadius(radiusKm)
+  const words = useMemo(() => searchWords(query), [query])
+  const results = useMemo(() => {
+    if (words.length === 0) return []
+    const needle = words.join(' ')
+    const starts = (mosque: Mosque) => Number(!mosqueName(mosque).toLowerCase().startsWith(needle))
+    return catalog
+      .filter((mosque) => {
+        if (!hasDailyPrayers(mosque)) return false
+        // The city is searched in the app's language too, so "कानपुर" works.
+        const text = `${mosqueSearchText(mosque)} ${placeName(`${mosque.area} ${mosque.city}`)}`.toLowerCase()
+        return words.every((word) => text.includes(word))
+      })
+      .sort((a, b) => starts(a) - starts(b) || a.distance - b.distance)
+  }, [words, catalog, placeName, mosqueName])
+  useEffect(() => setRowsShown(ROW_PAGE), [query, radiusKm, city])
+
+  const searching = words.length > 0
+  const rangeLabel =
+    radiusKm >= CITY_RADIUS_KM ? t('mosques.inCity') : t('mosques.within', { radius: formatRadius(radiusKm) })
   const playing = playingId ? catalog.find((mosque) => mosque.id === playingId) ?? nearby.find((mosque) => mosque.id === playingId) : null
-  const liveCount = view === 'all' ? lists.live.length : lists.followedLive.length
+  const liveCount = lists.live.length
+  const waiting = loading && nearby.length === 0
+
+  const openMosque = useCallback((mosque: Mosque) => router.push(`/mosque/${mosque.id}`), [router])
+
+  const renderRows = (mosques: Mosque[]) => (
+    <View style={styles.list}>
+      {mosques.map((mosque, index) => (
+        <View key={mosque.id} style={index > 0 ? styles.rowBorder : undefined}>
+          <MosqueRow
+            mosque={mosque}
+            now={now}
+            live={searching && mosqueOnAir(mosque, now)}
+            subscribed={isSubscribed(mosque.id)}
+            onOpen={openMosque}
+            onToggle={onToggleSub}
+          />
+        </View>
+      ))}
+    </View>
+  )
 
   return (
     <View style={styles.screen}>
@@ -480,205 +532,125 @@ export function LiveAzanFeed({
           <Text style={[styles.title, titleScript]}>{t('feed.title')}</Text>
         </View>
         <View style={styles.headSide}>
-          <Pressable onPress={onPressLocation} accessibilityRole="button" accessibilityLabel={t('common.changeLocation')} style={styles.cityPill}>
-            <Ionicons name="location-outline" size={15} color={paper.onInk} />
-            <Text style={[styles.cityText, chipScript]} numberOfLines={1}>
-              {city}
-            </Text>
-            <Ionicons name="chevron-down" size={14} color={paper.onInk} />
-          </Pressable>
+          <LocationPill text={placeName(city)} onPress={onPressLocation} />
           <UserMenu />
         </View>
       </View>
 
-      <View style={styles.seg} accessibilityRole="tablist">
-        {(
-          [
-            { key: 'all' as const, label: t('feed.all'), count: lists.live.length, live: lists.live.length > 0 },
-            {
-              key: 'sub' as const,
-              label: t('feed.subscribed'),
-              count: lists.followedLive.length || lists.followed.length,
-              live: lists.followedLive.length > 0,
-            },
-          ]
-        ).map((tab) => {
-          const on = view === tab.key
-          return (
-            <Pressable
-              key={tab.key}
-              onPress={() => setView(tab.key)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              style={[styles.segBtn, on && styles.segBtnOn]}>
-              <Text style={[styles.segText, bodyScript, on && { color: paper.onInk }]}>{tab.label}</Text>
-              <View style={[styles.segN, on && styles.segNOn, tab.live && styles.segLive]}>
-                <Text style={[styles.segNText, on && { color: paper.onInk }, tab.live && { color: '#FFFFFF' }]}>{digits(tab.count)}</Text>
-              </View>
-            </Pressable>
-          )
-        })}
+      <View style={[styles.search, searchFocused && styles.searchFocused]}>
+        <Ionicons name="search" size={17} color={searchFocused ? ink : paper.muted} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setSearchFocused(false)}
+          placeholder={t('feed.searchPh')}
+          placeholderTextColor={paper.faint}
+          style={styles.searchInput}
+          autoCorrect={false}
+          returnKeyType="search"
+          accessibilityLabel={t('feed.searchA11y')}
+        />
+        {query.length > 0 ? (
+          <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.clearSearch')}>
+            <Ionicons name="close-circle" size={18} color={paper.muted} />
+          </Pressable>
+        ) : null}
       </View>
 
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: 24 + bottomInset + (playing ? 76 : 0) }]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ink} colors={[ink]} progressBackgroundColor={paper.card} />
         }>
-        {!citySupported && !loading ? (
-          <CityUnavailableBanner detectedCity={detectedCity} />
-        ) : null}
-        <View style={styles.air}>
-          <OnAir active={liveCount > 0} />
-          <View style={styles.airText}>
-            <Text style={[styles.airTitle, titleScript]}>
-              {view === 'sub' && lists.followed.length === 0
-                ? t('feed.subscribed')
-                : liveCount > 0
-                  ? t('feed.liveCount', { count: liveCount })
-                  : t('feed.nothingLive')}
-            </Text>
-            <Text style={[styles.airSub, scriptTextStyle(13, language)]}>
-              {view === 'all'
-                ? liveCount > 0
-                  ? t('feed.airNear', { range: rangeLabel })
-                  : t('feed.airNone', { range: rangeLabel })
-                : lists.followed.length > 1
-                  ? t('feed.fromMany', { count: lists.followed.length })
-                  : lists.followed.length === 1
-                    ? t('feed.fromOne')
-                    : t('feed.followHint')}
-            </Text>
-          </View>
-          {view === 'sub' ? (
-            <Pressable onPress={() => setSheet(true)} accessibilityRole="button" accessibilityLabel={t('feed.addMosque')} style={styles.addBtn}>
-              <Ionicons name="add" size={16} color={paper.onInk} />
-              <Text style={[styles.addText, chipScript]}>{t('feed.add')}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-
-        {view === 'all' ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ranges}>
-            {MOSQUE_RADIUS_STOPS.map((stop) => {
-              const on = stop.value === radiusKm
-              return (
-                <Pressable
-                  key={stop.label}
-                  onPress={() => setRadiusKm(stop.value)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  style={[styles.range, on && styles.rangeOn]}>
-                  <Text style={[styles.rangeText, chipScript, on && { color: paper.onInk }]}>{formatRadius(stop.value)}</Text>
-                </Pressable>
-              )
-            })}
-          </ScrollView>
-        ) : null}
-
-        {loading && nearby.length === 0 ? <ActivityIndicator color={ink} style={styles.loader} /> : null}
-
-        {failed && !loading ? (
-          <LoadFailed message={t('mosques.loadFail')} onRetry={onRefresh} />
-        ) : view === 'all' ? (
+        {searching ? (
           <>
-            {lists.live.length > 0 ? (
-              lists.live.map((mosque) => (
-                <LiveCard
-                  key={mosque.id}
-                  mosque={mosque}
-                  now={now}
-                  playing={playingId === mosque.id}
-                  elapsed={playSec}
-                  subscribed={isSubscribed(mosque.id)}
-                  onPlay={onPlay}
-                  onToggle={onToggleSub}
-                  placeName={placeName}
-                  prayerName={prayerName}
-                  formatDistance={formatDistance}
-                  revision={sessionTick}
-                />
-              ))
-            ) : loading ? null : (
-              <Empty
-                title={t('feed.emptyLiveTitle')}
-                text={t('feed.emptyLiveText')}
-              />
+            <SectionTitle
+              title={t('feed.mosques')}
+              count={results.length === 1 ? t('feed.resultOne') : t('feed.results', { count: results.length })}
+            />
+            {results.length > 0 ? (
+              renderRows(results.slice(0, rowsShown))
+            ) : (
+              <Text style={styles.note}>{t('feed.noMatch', { query: query.trim() })}</Text>
             )}
-            {lists.soon.length > 0 ? (
-              <>
-                <SectionTitle title={lists.live.length ? t('feed.startingSoon') : t('feed.nextAzans')} count={lists.soon.length} />
-                <View style={styles.soon}>
-                  {lists.soon.slice(0, 5).map((mosque, index) => (
-                    <View key={mosque.id} style={index > 0 ? styles.rowBorder : undefined}>
-                      <MosqueRow
-                        mosque={mosque}
-                        now={now}
-                        subscribed={isSubscribed(mosque.id)}
-                        icon="time-outline"
-                        onToggle={onToggleSub}
-                        placeName={placeName}
-                        prayerName={prayerName}
-                        formatDistance={formatDistance}
-                      />
-                    </View>
-                  ))}
-                </View>
-              </>
-            ) : null}
+            {results.length > rowsShown ? <ShowMore onPress={() => setRowsShown((n) => n + ROW_PAGE)} /> : null}
           </>
-        ) : lists.followed.length === 0 ? (
-          <Empty
-            title={t('feed.emptySubTitle')}
-            text={t('feed.emptySubText')}
-            cta={t('feed.findMosque')}
-            onCta={() => setSheet(true)}
-          />
+        ) : waiting ? (
+          <ActivityIndicator color={ink} style={styles.loader} />
+        ) : failed && !loading ? (
+          <LoadFailed message={t('mosques.loadFail')} onRetry={onRefresh} />
         ) : (
           <>
-            {lists.followedLive.length > 0 ? (
-              lists.followedLive.map((mosque) => (
-                <LiveCard
-                  key={mosque.id}
-                  mosque={mosque}
-                  now={now}
-                  playing={playingId === mosque.id}
-                  elapsed={playSec}
-                  subscribed={isSubscribed(mosque.id)}
-                  onPlay={onPlay}
-                  onToggle={onToggleSub}
-                  placeName={placeName}
-                  prayerName={prayerName}
-                  formatDistance={formatDistance}
-                  revision={sessionTick}
-                />
-              ))
-            ) : (
-              <Empty
-                title={t('feed.noneLiveTitle')}
-                text={t('feed.noneLiveText')}
-              />
-            )}
-            {lists.followedOff.length > 0 ? (
-              <>
-                <SectionTitle title={t('feed.notLive')} count={lists.followedOff.length} />
-                <View style={styles.soon}>
-                  {lists.followedOff.map((mosque, index) => (
-                    <View key={mosque.id} style={index > 0 ? styles.rowBorder : undefined}>
-                      <MosqueRow
-                        mosque={mosque}
-                        now={now}
-                        subscribed={isSubscribed(mosque.id)}
-                        icon="time-outline"
-                        onToggle={onToggleSub}
-                        placeName={placeName}
-                        prayerName={prayerName}
-                        formatDistance={formatDistance}
-                      />
-                    </View>
-                  ))}
+            {!citySupported ? <CityUnavailableBanner detectedCity={detectedCity} /> : null}
+
+            {liveCount > 0 || lists.next ? (
+              <View style={styles.air}>
+                <OnAir active={liveCount > 0} />
+                <View style={styles.airText}>
+                  <Text style={[styles.airTitle, scriptTextStyle(17, language)]}>
+                    {liveCount > 0 || !lists.next
+                      ? t('feed.liveCount', { count: liveCount })
+                      : t('feed.nextAt', {
+                          name: prayerName(lists.next.prayer),
+                          time: formatClock(formatMinutesAsTime(lists.next.azanMin)),
+                        })}
+                  </Text>
+                  <Text style={[styles.airSub, scriptTextStyle(13, language)]}>
+                    {liveCount > 0 || !lists.next
+                      ? t('feed.liveHint')
+                      : t('feed.quietUntil', { wait: formatDuration(lists.next.wait) })}
+                  </Text>
                 </View>
+              </View>
+            ) : null}
+
+            {lists.live.slice(0, liveShown).map((mosque) => (
+              <LiveCard
+                key={mosque.id}
+                mosque={mosque}
+                now={now}
+                playing={playingId === mosque.id}
+                elapsed={playSec}
+                subscribed={isSubscribed(mosque.id)}
+                onPlay={onPlay}
+                onToggle={onToggleSub}
+                placeName={placeName}
+                prayerName={prayerName}
+                formatDistance={formatDistance}
+                revision={sessionTick}
+              />
+            ))}
+            {liveCount > liveShown ? <ShowMore onPress={() => setLiveShown((n) => n + LIVE_PAGE)} /> : null}
+
+            {/* When every mosque you follow is live, they are all in the cards above. */}
+            {lists.mine.length === 0 || lists.mineOff.length > 0 ? (
+              <>
+                <SectionTitle title={t('feed.myMosques')} count={lists.mine.length > 0 ? digits(lists.mineOff.length) : undefined} />
+                {lists.mine.length > 0 ? (
+                  renderRows(lists.mineOff)
+                ) : (
+                  <View style={styles.tip}>
+                    <Ionicons name="notifications-outline" size={18} color={ink} />
+                    <Text style={styles.tipText}>{t('feed.followTip')}</Text>
+                  </View>
+                )}
+              </>
+            ) : null}
+
+            {citySupported ? (
+              <>
+                <SectionTitle title={t('feed.nearby')} count={digits(`${lists.near.length} ${rangeLabel}`)} />
+                <View style={styles.ranges}>
+                  <MosqueRadiusChips variant="bar" value={radiusKm} onChange={setRadiusKm} fullWidth />
+                </View>
+                {lists.near.length > 0 ? renderRows(lists.near.slice(0, rowsShown)) : null}
+                {lists.near.length === 0 && liveCount === 0 ? (
+                  <Text style={styles.note}>{t('mosques.emptyHint', { city: placeName(city) })}</Text>
+                ) : null}
+                {lists.near.length > rowsShown ? <ShowMore onPress={() => setRowsShown((n) => n + ROW_PAGE)} /> : null}
               </>
             ) : null}
           </>
@@ -694,16 +666,6 @@ export function LiveAzanFeed({
           placeName={placeName}
         />
       ) : null}
-
-      <AddSheet
-        visible={sheet}
-        onClose={() => setSheet(false)}
-        mosques={catalog}
-        now={now}
-        isSubscribed={isSubscribed}
-        onToggle={onToggleSub}
-        placeName={placeName}
-      />
 
       {toast ? (
         <View style={[styles.toast, { bottom: 90 + bottomInset }]} pointerEvents="none">
@@ -805,50 +767,75 @@ const LiveCard = memo(function LiveCard({
 const MosqueRow = memo(function MosqueRow({
   mosque,
   now,
+  live,
   subscribed,
-  icon,
+  onOpen,
   onToggle,
-  placeName,
-  prayerName,
-  formatDistance,
 }: {
   mosque: Mosque
   now: Date
+  /** Marks the row as on air; only search results mix live and waiting mosques. */
+  live: boolean
   subscribed: boolean
-  icon: 'time-outline' | 'globe-outline'
+  onOpen: (mosque: Mosque) => void
   onToggle: (mosque: Mosque) => void
-  placeName: (value: string) => string
-  prayerName: (value: string) => string
-  formatDistance: (km: number) => string
 }) {
   const styles = useStyles()
-  const { mode } = useTheme()
-  const { t, formatDuration, formatClock, mosqueName } = useLanguage()
+  const paper = paperColors(useTheme().mode)
+  const { t, formatClock, formatDistance, mosqueName, placeName, prayerName } = useLanguage()
   const next = nextAzan(mosque, now)
+  const known = next.azanMin > 0
   return (
     <View style={styles.row}>
-      <View style={styles.rowIcon}>
-        <Ionicons name={icon} size={18} color={paperColors(mode).ink} />
-      </View>
-      <View style={styles.cardTitle}>
-        <ScriptText style={styles.rowName} numberOfLines={2}>
-          {mosqueName(mosque)}
-        </ScriptText>
-        <ScriptText style={styles.rowSub} numberOfLines={1}>
-          {t('feed.nextRow', {
-            name: prayerName(next.prayer),
-            time: formatClock(formatMinutesAsTime(next.azanMin)),
-            wait: formatDuration(next.wait),
-          })}
-        </ScriptText>
-        <ScriptText style={styles.rowSub} numberOfLines={1}>
-          {placeName(mosque.area || mosque.city)} · {formatDistance(mosque.distance)}
-        </ScriptText>
-      </View>
-      <SubPill on={subscribed} name={mosque.name} onPress={() => onToggle(mosque)} />
+      <Pressable
+        onPress={() => onOpen(mosque)}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}>
+        <View style={styles.rowTime}>
+          <Text style={styles.rowClock} numberOfLines={1}>
+            {known ? formatClock(formatMinutesAsTime(next.azanMin)) : '—'}
+          </Text>
+          {live ? (
+            <Text style={styles.liveNote} numberOfLines={1}>{t('feed.liveNow')}</Text>
+          ) : known ? (
+            <ScriptText style={styles.rowSub} numberOfLines={1}>{prayerName(next.prayer)}</ScriptText>
+          ) : null}
+        </View>
+        <View style={styles.cardTitle}>
+          <ScriptText style={styles.rowName} numberOfLines={2}>
+            {mosqueName(mosque)}
+          </ScriptText>
+          <ScriptText style={styles.rowSub} numberOfLines={1}>
+            {placeName(mosque.area || mosque.city)} · {formatDistance(mosque.distance)}
+          </ScriptText>
+        </View>
+      </Pressable>
+      <Pressable
+        onPress={() => onToggle(mosque)}
+        hitSlop={6}
+        accessibilityRole="switch"
+        aria-checked={subscribed}
+        accessibilityLabel={t(subscribed ? 'feed.unsubA11y' : 'feed.subA11y', { name: mosqueName(mosque) })}
+        style={({ pressed }) => [styles.bell, subscribed && styles.subOn, pressed && styles.pressed]}>
+        <Ionicons
+          name={subscribed ? 'notifications' : 'notifications-outline'}
+          size={18}
+          color={subscribed ? paper.onInk : paper.ink}
+        />
+      </Pressable>
     </View>
   )
 })
+
+function ShowMore({ onPress }: { onPress: () => void }) {
+  const styles = useStyles()
+  const { t } = useLanguage()
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.more, pressed && styles.pressed]}>
+      <Text style={styles.moreText}>{t('owner.showMore')}</Text>
+    </Pressable>
+  )
+}
 
 function SubPill({ on, name, onPress }: { on: boolean; name: string; onPress: () => void }) {
   const styles = useStyles()
@@ -868,145 +855,14 @@ function SubPill({ on, name, onPress }: { on: boolean; name: string; onPress: ()
   )
 }
 
-function SectionTitle({ title, count }: { title: string; count: number }) {
+function SectionTitle({ title, count }: { title: string; count?: string }) {
   const styles = useStyles()
-  const { t, language } = useLanguage()
+  const { language } = useLanguage()
   return (
     <View style={styles.section}>
       <Text style={[styles.sectionTitle, scriptTextStyle(20, language)]}>{title}</Text>
-      <Text style={[styles.sectionCount, scriptTextStyle(12.5, language)]}>
-        {count === 1 ? t('feed.countOne') : t('feed.countMany', { count })}
-      </Text>
+      {count ? <Text style={[styles.sectionCount, scriptTextStyle(12.5, language)]}>{count}</Text> : null}
     </View>
-  )
-}
-
-function Empty({ title, text, cta, onCta }: { title: string; text: string; cta?: string; onCta?: () => void }) {
-  const styles = useStyles()
-  const { language } = useLanguage()
-  const paper = paperColors(useTheme().mode)
-  return (
-    <Animated.View entering={FadeInDown.duration(280)} style={styles.empty}>
-      <View style={styles.emptyMark}>
-        <Ionicons name="radio-outline" size={36} color="#FF6A4D" />
-      </View>
-      <Text style={[styles.emptyTitle, scriptTextStyle(20, language)]}>{title}</Text>
-      <Text style={[styles.emptyText, scriptTextStyle(14, language)]}>{text}</Text>
-      {cta && onCta ? (
-        <Pressable onPress={onCta} accessibilityRole="button" style={styles.cta}>
-          <Ionicons name="search" size={16} color={paper.onInk} />
-          <Text style={styles.ctaText}>{cta}</Text>
-        </Pressable>
-      ) : null}
-    </Animated.View>
-  )
-}
-
-function AddSheet({
-  visible,
-  onClose,
-  mosques,
-  now,
-  isSubscribed,
-  onToggle,
-  placeName,
-}: {
-  visible: boolean
-  onClose: () => void
-  mosques: Mosque[]
-  now: Date
-  isSubscribed: (id: string) => boolean
-  onToggle: (mosque: Mosque) => void
-  placeName: (value: string) => string
-}) {
-  const styles = useStyles()
-  const { t, formatDistance, mosqueName } = useLanguage()
-  const [query, setQuery] = useState('')
-  useEffect(() => {
-    if (visible) setQuery('')
-  }, [visible])
-
-  const { list, label } = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    if (!needle) {
-      return {
-        list: [...mosques].sort((a, b) => a.distance - b.distance).slice(0, 40),
-        label: t('feed.mosques'),
-      }
-    }
-    const matches = mosques
-      .filter((mosque) => `${mosque.name} ${mosque.city} ${mosque.area} ${mosque.address}`.toLowerCase().includes(needle))
-      .sort(
-        (a, b) =>
-          Number(!a.name.toLowerCase().startsWith(needle)) - Number(!b.name.toLowerCase().startsWith(needle)) ||
-          a.distance - b.distance,
-      )
-    return {
-      list: matches,
-      label: matches.length === 1 ? t('feed.resultOne') : t('feed.results', { count: matches.length }),
-    }
-  }, [query, mosques, t])
-
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={styles.sheetFlex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
-        <View style={styles.sheet}>
-          <View style={styles.grab} />
-          <View style={styles.sheetHead}>
-            <View style={styles.cardTitle}>
-              <Text style={styles.sheetTitle}>{t('feed.addMosque')}</Text>
-              <Text style={styles.sheetSub}>{t('feed.sheetSub')}</Text>
-            </View>
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t('common.close')} style={styles.close}>
-              <Ionicons name="close" size={18} color="#5F6B7A" />
-            </Pressable>
-          </View>
-          <View style={styles.search}>
-            <Ionicons name="search" size={18} color="#5F6B7A" />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder={t('feed.searchPh')}
-              placeholderTextColor="#9AA5B3"
-              style={styles.searchInput}
-              autoCorrect={false}
-              returnKeyType="search"
-              accessibilityLabel={t('feed.searchA11y')}
-            />
-          </View>
-          <ScrollView contentContainerStyle={styles.results} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {list.length === 0 ? (
-              <Text style={styles.none}>{t('feed.noMatch', { query: query.trim() })}</Text>
-            ) : (
-              <>
-                <Text style={styles.resultLabel}>{label}</Text>
-                {list.map((mosque) => {
-                  const live = mosqueOnAir(mosque, now)
-                  return (
-                    <View key={mosque.id} style={styles.resultRow}>
-                      <View style={styles.rowIcon}>
-                        <Ionicons name="location-outline" size={18} color="#1F7A68" />
-                      </View>
-                      <View style={styles.cardTitle}>
-                        <ScriptText style={styles.rowName} numberOfLines={2}>
-                          {mosqueName(mosque)}
-                        </ScriptText>
-                        <ScriptText style={styles.rowSub} numberOfLines={1}>
-                          {placeName(mosque.city || mosque.area)} · {t('feed.away', { distance: formatDistance(mosque.distance) })}
-                        </ScriptText>
-                        {live ? <Text style={styles.liveNote}>{t('feed.liveNow')}</Text> : null}
-                      </View>
-                      <SubPill on={isSubscribed(mosque.id)} name={mosque.name} onPress={() => onToggle(mosque)} />
-                    </View>
-                  )
-                })}
-              </>
-            )}
-          </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
   )
 }
 
@@ -1023,6 +879,7 @@ function MiniPlayer({
   onStop: () => void
   placeName: (value: string) => string
 }) {
+  const mini = useMiniStyles()
   const { t, mosqueName } = useLanguage()
   const reduce = useReducedMotion()
   const spin = useSharedValue(0)
@@ -1076,7 +933,7 @@ const air = StyleSheet.create({
   },
 })
 
-const btn = StyleSheet.create({
+const useButtonStyles = makeStyles(() => ({
   shadow: {
     marginTop: 12,
     borderRadius: 999,
@@ -1117,9 +974,9 @@ const btn = StyleSheet.create({
   wave: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 24 },
   bar: { width: 3.5, borderRadius: 2, backgroundColor: '#FF9A3D' },
   sheen: { position: 'absolute', top: 0, bottom: 0, width: 60 },
-})
+}))
 
-const mini = StyleSheet.create({
+const useMiniStyles = makeStyles(() => ({
   bar: {
     position: 'absolute',
     left: 12,
@@ -1138,7 +995,7 @@ const mini = StyleSheet.create({
   sub: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   time: { fontFamily: F.semi, fontSize: 12, color: '#C9D4E0' },
   stop: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-})
+}))
 
 const useStyles = makeStyles(({ mode }) => {
   const dark = mode === 'dark'
@@ -1163,62 +1020,38 @@ const useStyles = makeStyles(({ mode }) => {
     },
     brand: { fontFamily: F.bold, fontSize: 11, letterSpacing: 1.6, color: muted },
     title: { fontFamily: F.display, fontSize: 26, lineHeight: 36, color: ink, letterSpacing: -0.3, marginTop: 1 },
-    cityPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      maxWidth: 150,
-      paddingVertical: 8,
-      paddingHorizontal: 10,
-      borderRadius: 999,
-      backgroundColor: ink,
-    },
     headSide: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, justifyContent: 'flex-end' },
-    cityText: { flexShrink: 1, fontFamily: F.bold, fontSize: 13, lineHeight: 18, color: onInk },
-    seg: {
+    search: {
       flexDirection: 'row',
-      gap: 4,
+      alignItems: 'center',
+      gap: 10,
+      height: 46,
       marginHorizontal: 12,
-      marginBottom: 6,
-      padding: 4,
-      borderRadius: 18,
-      backgroundColor: tile,
+      marginBottom: 8,
+      paddingHorizontal: 16,
+      borderRadius: 999,
+      borderWidth: 1.5,
+      borderColor: line,
+      backgroundColor: card,
     },
-    segBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 11, borderRadius: 14 },
-    segBtnOn: { backgroundColor: ink },
-    segText: { fontFamily: F.bold, fontSize: 14, lineHeight: 20, color: muted },
-    segNOn: { backgroundColor: 'rgba(255,255,255,0.18)' },
-    segN: {
-      minWidth: 20,
-      height: 20,
-      paddingHorizontal: 6,
-      borderRadius: 10,
-      backgroundColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,31,46,0.09)',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    segLive: { backgroundColor: '#FF4D3D' },
-    segNText: { fontFamily: F.heavy, fontSize: 11, color: muted },
+    searchFocused: { borderColor: ink },
+    // The bar shows focus itself, so drop the browser's own box around the text.
+    searchInput: { flex: 1, minWidth: 0, height: '100%', fontFamily: F.medium, fontSize: 14.5, color: ink, outlineStyle: 'none' } as never,
     scroll: { paddingHorizontal: 12, paddingTop: 4 },
-    air: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, paddingTop: 6, paddingBottom: 12 },
-    airText: { flex: 1, minWidth: 0 },
-    airTitle: { fontFamily: F.display, fontSize: 26, lineHeight: 36, color: ink },
-    airSub: { fontFamily: F.medium, fontSize: 13, lineHeight: 19, color: muted, marginTop: 2 },
-    addBtn: {
+    air: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
-      paddingVertical: 8,
-      paddingLeft: 10,
-      paddingRight: 12,
-      borderRadius: 999,
-      backgroundColor: ink,
+      gap: 12,
+      padding: 14,
+      marginTop: 2,
+      marginBottom: 10,
+      borderRadius: 22,
+      backgroundColor: paper.hero,
     },
-    addText: { fontFamily: F.bold, fontSize: 13, lineHeight: 18, color: onInk },
-    ranges: { gap: 8, paddingBottom: 12, alignItems: 'center' },
-    range: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 999, backgroundColor: tile },
-    rangeOn: { backgroundColor: ink },
-    rangeText: { fontFamily: F.bold, fontSize: 13, lineHeight: 19, color: muted },
+    airText: { flex: 1, minWidth: 0 },
+    airTitle: { fontFamily: F.bold, fontSize: 17, lineHeight: 23, color: paper.onHero },
+    airSub: { fontFamily: F.medium, fontSize: 13, lineHeight: 19, color: paper.heroMuted, marginTop: 1 },
+    ranges: { marginBottom: 10 },
     loader: { marginVertical: 24 },
     card: {
       backgroundColor: card,
@@ -1282,88 +1115,43 @@ const useStyles = makeStyles(({ mode }) => {
     },
     sectionTitle: { fontFamily: F.display, fontSize: 20, lineHeight: 28, color: ink },
     sectionCount: { fontFamily: F.semi, fontSize: 12.5, lineHeight: 18, color: muted },
-    soon: { backgroundColor: card, borderRadius: 24, borderWidth: 1, borderColor: line, overflow: 'hidden', marginBottom: 10 },
+    list: { backgroundColor: card, borderRadius: 22, borderWidth: 1, borderColor: line, overflow: 'hidden', marginBottom: 10 },
     rowBorder: { borderTopWidth: 1, borderTopColor: line },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingLeft: 12, paddingRight: 10 },
-    rowIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 12,
-      backgroundColor: tile,
-      alignItems: 'center',
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 12 },
+    rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingLeft: 14 },
+    rowTime: { width: 70 },
+    rowClock: { fontFamily: F.bold, fontSize: 14.5, lineHeight: 22, color: ink },
+    rowName: { fontFamily: F.bold, fontSize: 15, lineHeight: 22, color: ink, overflow: 'visible' },
+    rowSub: { fontFamily: F.medium, fontSize: 12.5, color: muted, marginTop: 1 },
+    bell: { width: 40, height: 40, borderRadius: 20, backgroundColor: tile, alignItems: 'center', justifyContent: 'center' },
+    pressed: { opacity: 0.65 },
+    more: {
+      alignSelf: 'center',
+      minHeight: 42,
       justifyContent: 'center',
-    },
-    rowName: { fontFamily: F.bold, fontSize: 15, lineHeight: 24, color: ink, overflow: 'visible', paddingTop: 2 },
-    rowSub: { fontFamily: F.medium, fontSize: 12.5, color: muted, marginTop: 2 },
-    empty: {
-      alignItems: 'center',
-      backgroundColor: card,
-      borderRadius: 26,
-      borderWidth: 1,
-      borderColor: line,
-      paddingVertical: 22,
-      paddingHorizontal: 18,
+      marginTop: 2,
       marginBottom: 10,
-    },
-    emptyMark: {
-      width: 72,
-      height: 72,
-      borderRadius: 24,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: dark ? '#3A2422' : '#FDECEA',
-    },
-    emptyTitle: { fontFamily: F.display, fontSize: 22, lineHeight: 30, color: ink, marginTop: 10, textAlign: 'center' },
-    emptyText: { fontFamily: F.body, fontSize: 14, lineHeight: 22, color: muted, marginTop: 6, textAlign: 'center' },
-    cta: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      marginTop: 14,
-      paddingVertical: 10,
-      paddingLeft: 14,
-      paddingRight: 16,
+      paddingHorizontal: 20,
       borderRadius: 999,
-      backgroundColor: ink,
-    },
-    ctaText: { fontFamily: F.bold, fontSize: 14, color: onInk },
-    sheetFlex: { flex: 1 },
-    backdrop: { flex: 1, backgroundColor: 'rgba(15,31,46,0.42)' },
-    sheet: {
-      position: 'absolute',
-      left: 0,
-      right: 0,
-      bottom: 0,
-      maxHeight: '88%',
-      backgroundColor: card,
-      borderTopLeftRadius: 28,
-      borderTopRightRadius: 28,
-      paddingTop: 10,
-    },
-    grab: { alignSelf: 'center', width: 42, height: 5, borderRadius: 3, backgroundColor: dark ? '#34504A' : '#D5DAE2', marginBottom: 12 },
-    sheetHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 18 },
-    sheetTitle: { fontFamily: F.display, fontSize: 22, color: ink },
-    sheetSub: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: muted, marginTop: 4 },
-    close: { width: 34, height: 34, borderRadius: 17, backgroundColor: tile, alignItems: 'center', justifyContent: 'center' },
-    search: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      marginHorizontal: 16,
-      marginTop: 14,
-      paddingHorizontal: 12,
-      height: 44,
-      borderRadius: 16,
-      backgroundColor: tile,
       borderWidth: 1,
       borderColor: line,
+      backgroundColor: card,
     },
-    searchInput: { flex: 1, fontFamily: F.body, fontSize: 15, color: ink, paddingVertical: 0 },
-    results: { paddingHorizontal: 8, paddingBottom: 28 },
-    resultLabel: { fontFamily: F.bold, fontSize: 12, color: muted, marginTop: 12, marginBottom: 2, marginHorizontal: 10 },
-    resultRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingLeft: 10, paddingRight: 8 },
+    moreText: { fontFamily: F.bold, fontSize: 14, color: ink },
+    tip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      padding: 14,
+      marginBottom: 10,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: line,
+      backgroundColor: card,
+    },
+    tipText: { flex: 1, fontFamily: F.medium, fontSize: 13.5, lineHeight: 20, color: muted },
     liveNote: { fontFamily: F.bold, fontSize: 12, color: dark ? '#FF8A7A' : '#D93A2B', marginTop: 2 },
-    none: { fontFamily: F.body, fontSize: 14, lineHeight: 20, color: muted, textAlign: 'center', paddingVertical: 26, paddingHorizontal: 14 },
+    note: { fontFamily: F.medium, fontSize: 14, lineHeight: 21, color: muted, textAlign: 'center', paddingVertical: 22, paddingHorizontal: 14 },
     toast: { position: 'absolute', left: 24, right: 24, alignItems: 'center' },
     toastText: {
       fontFamily: F.semi,

@@ -3,6 +3,7 @@ import { useGoBack } from '@/src/hooks/useGoBack'
 import { useState } from 'react'
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { FeedbackDialog } from '@/src/components/FeedbackDialog'
 import { getSiteUrl, getSupportEmail } from '@/src/config/api'
 import { paperColors } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -28,6 +29,7 @@ export default function HelpScreen() {
   const goBack = useGoBack()
   const insets = useSafeAreaInsets()
   const [open, setOpen] = useState<number | null>(0)
+  const [writing, setWriting] = useState(false)
   const email = getSupportEmail()
 
   const links: Array<{ key: string; icon: IconName; label: string; url: string }> = [
@@ -37,51 +39,61 @@ export default function HelpScreen() {
   ]
 
   return (
-    <ScrollView
-      style={styles.page}
-      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 28 }}>
-      <View style={styles.header}>
-        <Pressable onPress={goBack} hitSlop={10} accessibilityLabel={t('common.back')} style={styles.back}>
-          <Ionicons name="chevron-back" size={22} color={paper.ink} />
-        </Pressable>
-        <Text style={styles.headerTitle}>{t('help.title')}</Text>
-      </View>
-      <Text style={styles.intro}>{t('help.intro')}</Text>
-
-      <View style={styles.card}>
-        {FAQ.map(([question, answer], index) => {
-          const expanded = open === index
-          return (
-            <View key={question} style={index > 0 ? styles.rowLine : undefined}>
-              <Pressable
-                onPress={() => setOpen(expanded ? null : index)}
-                accessibilityRole="button"
-                accessibilityState={{ expanded }}
-                style={styles.question}>
-                <Text style={styles.questionText}>{t(question)}</Text>
-                <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={paper.muted} />
-              </Pressable>
-              {expanded ? <Text style={styles.answer}>{t(answer)}</Text> : null}
-            </View>
-          )
-        })}
-      </View>
-
-      <Text style={styles.section}>{t('help.contact')}</Text>
-      <View style={styles.card}>
-        {links.map((link, index) => (
-          <Pressable
-            key={link.key}
-            onPress={() => void Linking.openURL(link.url)}
-            accessibilityRole="link"
-            style={[styles.link, index > 0 && styles.rowLine]}>
-            <Ionicons name={link.icon} size={18} color={paper.ink} />
-            <Text style={styles.linkText}>{link.label}</Text>
-            <Ionicons name="open-outline" size={16} color={paper.muted} />
+    <View style={styles.page}>
+      <ScrollView
+        style={styles.page}
+        contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 28 }}>
+        <View style={styles.header}>
+          <Pressable onPress={goBack} hitSlop={10} accessibilityLabel={t('common.back')} style={styles.back}>
+            <Ionicons name="chevron-back" size={22} color={paper.ink} />
           </Pressable>
-        ))}
-      </View>
-    </ScrollView>
+          <Text style={styles.headerTitle}>{t('help.title')}</Text>
+        </View>
+        <Text style={styles.intro}>{t('help.intro')}</Text>
+
+        <View style={styles.card}>
+          {FAQ.map(([question, answer], index) => {
+            const expanded = open === index
+            return (
+              <View key={question} style={index > 0 ? styles.rowLine : undefined}>
+                <Pressable
+                  onPress={() => setOpen(expanded ? null : index)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded }}
+                  style={styles.question}>
+                  <Text style={styles.questionText}>{t(question)}</Text>
+                  <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={paper.muted} />
+                </Pressable>
+                {expanded ? <Text style={styles.answer}>{t(answer)}</Text> : null}
+              </View>
+            )
+          })}
+        </View>
+
+        <Text style={styles.section}>{t('help.contact')}</Text>
+        <Pressable
+          onPress={() => setWriting(true)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.feedback, pressed && { opacity: 0.85 }]}>
+          <Ionicons name="chatbubble-ellipses-outline" size={20} color={paper.onInk} />
+          <Text style={styles.feedbackText}>{t('feedback.title')}</Text>
+        </Pressable>
+        <View style={styles.card}>
+          {links.map((link, index) => (
+            <Pressable
+              key={link.key}
+              onPress={() => void Linking.openURL(link.url)}
+              accessibilityRole="link"
+              style={[styles.link, index > 0 && styles.rowLine]}>
+              <Ionicons name={link.icon} size={18} color={paper.ink} />
+              <Text style={styles.linkText}>{link.label}</Text>
+              <Ionicons name="open-outline" size={16} color={paper.muted} />
+            </Pressable>
+          ))}
+        </View>
+      </ScrollView>
+      <FeedbackDialog visible={writing} onClose={() => setWriting(false)} />
+    </View>
   )
 }
 
@@ -107,6 +119,18 @@ const useStyles = makeStyles(({ mode }) => {
       letterSpacing: 0.4,
       color: paper.muted,
     },
+    feedback: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      minHeight: 50,
+      marginHorizontal: 12,
+      marginBottom: 10,
+      borderRadius: 999,
+      backgroundColor: paper.ink,
+    },
+    feedbackText: { fontFamily: 'Figtree_700Bold', fontSize: 15, color: paper.onInk },
     link: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16 },
     linkText: { flex: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 15, color: paper.ink },
   }

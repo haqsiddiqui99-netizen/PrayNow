@@ -566,3 +566,20 @@ CREATE TABLE IF NOT EXISTS halal_enquiries (
 );
 CREATE INDEX IF NOT EXISTS idx_halal_enquiries_listing ON halal_enquiries(listing_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_halal_enquiries_status ON halal_enquiries(status, created_at DESC);
+
+-- Messages sent from Help and feedback. Guests can write too, so user_id may be empty.
+-- They go with the account when it is deleted, because they can hold a contact and personal details.
+CREATE TABLE IF NOT EXISTS app_feedback (
+  id          UUID PRIMARY KEY,
+  user_id     UUID REFERENCES users(id) ON DELETE CASCADE,
+  topic       VARCHAR(12) NOT NULL DEFAULT 'other',
+  message     TEXT NOT NULL,
+  contact     VARCHAR(120) NOT NULL DEFAULT '',
+  city        VARCHAR(80) NOT NULL DEFAULT '',
+  app_version VARCHAR(40) NOT NULL DEFAULT '',
+  status      VARCHAR(12) NOT NULL DEFAULT 'new',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_app_feedback_status ON app_feedback(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_app_feedback_user ON app_feedback(user_id, created_at DESC);

@@ -21,7 +21,7 @@ export function JanazaBanner({ mosque, inset = true }: { mosque: Mosque; inset?:
   const { t, prayerName } = lang
   const when = useEventWhen()
   const list = useJanaza(mosque.id)
-  const ink = mode === 'dark' ? '#EAF3F0' : '#0F1F2E'
+  const ink = mode === 'dark' ? '#EEF1FA' : '#0F1F2E'
 
   if (!list.length) return null
 
@@ -78,11 +78,11 @@ export function JanazaBanner({ mosque, inset = true }: { mosque: Mosque; inset?:
 
 const useStyles = makeStyles(({ mode }) => {
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
-  const chip = dark ? '#1C3330' : '#EEF1F6'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
+  const chip = dark ? '#1E2745' : '#EEF1F6'
   return {
-    wrap: { gap: 8, padding: 12, borderRadius: 18, backgroundColor: dark ? '#17262E' : '#F3F5F8' },
+    wrap: { gap: 8, padding: 12, borderRadius: 18, backgroundColor: dark ? '#18213D' : '#F3F5F8' },
     inset: { marginHorizontal: 12, marginTop: 10 },
     row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
     icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: chip },

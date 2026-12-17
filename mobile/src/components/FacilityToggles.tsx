@@ -58,7 +58,7 @@ const useStyles = makeStyles(({ mode }) => {
     rowLast: { borderBottomWidth: 0 },
     icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: paper.chip },
     name: { flex: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 14, color: paper.ink },
-    sw: { width: 36, height: 22, borderRadius: 11, backgroundColor: dark ? '#24343A' : '#D5DCE6', padding: 2 },
+    sw: { width: 36, height: 22, borderRadius: 11, backgroundColor: dark ? '#27304E' : '#D5DCE6', padding: 2 },
     swOn: { backgroundColor: paper.ink },
     knob: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#FFFFFF' },
     knobOn: { marginLeft: 14, backgroundColor: paper.onInk },

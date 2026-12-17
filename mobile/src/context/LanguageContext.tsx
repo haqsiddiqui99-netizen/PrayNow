@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { CITY_RADIUS_KM } from '@/src/constants/mosqueRadius'
+import { TextLanguageContext } from '@/src/context/ThemeContext'
 import { localizePlaceName } from '@/src/i18n/placeNames'
 import { refreshPrayerWidget } from '@/src/widget/syncPrayerWidget'
 import { localizeDigits } from '@/src/i18n/digits'
@@ -251,7 +252,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     ],
   )
 
-  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>
+  return (
+    <LanguageContext.Provider value={value}>
+      <TextLanguageContext.Provider value={language}>{children}</TextLanguageContext.Provider>
+    </LanguageContext.Provider>
+  )
 }
 
 export function useLanguage() {

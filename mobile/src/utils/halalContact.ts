@@ -3,7 +3,7 @@ import { showToast } from '@/src/components/AppToast'
 import type { HalalListing } from '@/src/services/api'
 
 /** wa.me needs the country code. Ten-digit numbers are Indian mobiles in this app. */
-function whatsappDigits(raw: string): string {
+export function whatsappDigits(raw: string): string {
   const digits = raw.replace(/\D/g, '')
   if (digits.length === 10) return `91${digits}`
   if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`

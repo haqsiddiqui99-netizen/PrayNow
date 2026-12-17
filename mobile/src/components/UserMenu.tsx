@@ -4,8 +4,8 @@ import { Modal, Pressable, Text, TextInput, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { ChangePasswordBox } from '@/src/components/ChangePasswordBox'
 import { userInitials } from '@/src/components/UserMenu.utils'
-import { HEADER_CONTROL_HEIGHT } from '@/src/constants/layout'
-import { paperColors, radius } from '@/src/constants/theme'
+import { HEADER_BUTTON_HEIGHT } from '@/src/constants/layout'
+import { paperColors } from '@/src/constants/theme'
 import { useAuth } from '@/src/context/AuthContext'
 import { deleteAccount, updateMyName } from '@/src/services/api'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -91,19 +91,16 @@ export function UserMenu() {
   return (
     <>
       <Pressable
-        style={[styles.trigger, open && styles.triggerOpen]}
+        style={({ pressed }) => [styles.trigger, (open || pressed) && styles.triggerOpen]}
         onPress={() => setOpen(true)}
         hitSlop={8}
         accessibilityRole="button"
         accessibilityLabel={t('userMenu.account')}>
-        <View style={styles.triggerAvatar}>
-          {user ? (
-            <Text style={styles.triggerInitials}>{userInitials(user.name, user.email)}</Text>
-          ) : (
-            <Ionicons name="person" size={13} color={paper.ink} />
-          )}
-        </View>
-        <Ionicons name="chevron-down" size={13} color={paper.muted} />
+        {user ? (
+          <Text style={styles.triggerInitials}>{userInitials(user.name, user.email)}</Text>
+        ) : (
+          <Ionicons name="person" size={17} color={paper.onAccent} />
+        )}
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
@@ -253,29 +250,16 @@ const useStyles = makeStyles(({ mode }) => {
   const paper = paperColors(mode)
   return {
   trigger: {
-    flexShrink: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: HEADER_CONTROL_HEIGHT,
-    paddingLeft: 3,
-    paddingRight: 8,
-    borderRadius: radius.pill,
-    backgroundColor: paper.chip,
-  },
-  triggerOpen: {
-    backgroundColor: paper.line,
-  },
-  triggerAvatar: {
-    width: HEADER_CONTROL_HEIGHT - 10,
-    height: HEADER_CONTROL_HEIGHT - 10,
-    borderRadius: (HEADER_CONTROL_HEIGHT - 10) / 2,
-    backgroundColor: paper.ink,
+    flexShrink: 0,
+    width: HEADER_BUTTON_HEIGHT,
+    height: HEADER_BUTTON_HEIGHT,
+    borderRadius: HEADER_BUTTON_HEIGHT / 2,
+    backgroundColor: paper.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  triggerInitials: { fontFamily: 'Figtree_700Bold', fontSize: 10, color: paper.onInk },
+  triggerOpen: { opacity: 0.8 },
+  triggerInitials: { fontFamily: 'Figtree_700Bold', fontSize: 13.5, color: paper.onAccent },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(15,23,42,0.35)',

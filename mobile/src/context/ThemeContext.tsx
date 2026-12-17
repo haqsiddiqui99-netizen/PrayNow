@@ -9,13 +9,16 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  Platform,
   StyleSheet,
   type ImageStyle,
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
 import { fontFamilyForWeight } from '@/src/constants/fonts'
-import { themes, type Theme, type ThemeMode } from '@/src/constants/theme'
+import { paperColors, themes, type Theme, type ThemeMode } from '@/src/constants/theme'
+import type { LanguageCode } from '@/src/i18n/translations'
+import { scriptStyle } from '@/src/utils/scriptText'
 
 const STORAGE_KEY = 'praynow.theme'
 
@@ -25,6 +28,9 @@ type ThemeContextValue = Theme & {
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
+
+/** The app language, set by `LanguageProvider`, so `makeStyles` can size text for its script. */
+export const TextLanguageContext = createContext<LanguageCode>('en')
 
 function isThemeMode(value: string | null): value is ThemeMode {
   return value === 'light' || value === 'dark'
@@ -42,6 +48,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       active = false
     }
   }, [])
+
+  // On the web the browser draws the scrollbars and the area behind the app, so tell it the theme too.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return
+    document.documentElement.style.colorScheme = mode
+    document.body.style.backgroundColor = paperColors(mode).page
+  }, [mode])
 
   const setMode = useCallback((next: ThemeMode) => {
     setModeState(next)
@@ -79,15 +92,17 @@ type NamedStyles<T> = { [P in keyof T]: ViewStyle | TextStyle | ImageStyle }
  * doesn't already choose its own family gets the Inter weight matching its
  * `fontWeight`. Entries that already set `fontFamily` are left alone.
  */
-function withAppFont<T extends NamedStyles<unknown>>(styles: T): T {
+function withAppFont<T extends NamedStyles<unknown>>(styles: T, language: LanguageCode): T {
   const next: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(styles)) {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       const style = value as TextStyle
       if ((style.fontWeight != null || style.fontSize != null) && style.fontFamily == null) {
-        next[key] = { ...style, fontFamily: fontFamilyForWeight(style.fontWeight) }
+        next[key] = scriptStyle({ ...style, fontFamily: fontFamilyForWeight(style.fontWeight) }, language)
         continue
       }
+      next[key] = scriptStyle(style, language)
+      continue
     }
     next[key] = value
   }
@@ -106,23 +121,28 @@ function withAppFont<T extends NamedStyles<unknown>>(styles: T): T {
  *       card: { backgroundColor: colors.surface2, ...shadows.card },
  *     }))
  *
- * Results are cached per mode, so each stylesheet is only ever built twice.
+ * Text is also sized for the language's script here, so Urdu, Arabic and Hindi
+ * stay readable without each screen handling it.
+ *
+ * Results are cached per mode and language.
  */
 export function makeStyles<T extends NamedStyles<T> | NamedStyles<unknown>>(
   factory: (theme: Theme) => T & NamedStyles<unknown>,
 ): () => T {
-  const cache = new Map<ThemeMode, T>()
+  const cache = new Map<string, T>()
 
   return function useStyles(): T {
     const { mode } = useTheme()
-    const cached = cache.get(mode)
+    const language = useContext(TextLanguageContext)
+    const cacheKey = `${mode}:${language}`
+    const cached = cache.get(cacheKey)
     if (cached) return cached
 
     // The self-referential constraint above is what gives callers literal style
     // inference; it does not survive into the implementation body.
-    const built = withAppFont(factory(themes[mode]) as NamedStyles<unknown>)
+    const built = withAppFont(factory(themes[mode]) as NamedStyles<unknown>, language)
     const created = StyleSheet.create(built) as T
-    cache.set(mode, created)
+    cache.set(cacheKey, created)
     return created
   }
 }

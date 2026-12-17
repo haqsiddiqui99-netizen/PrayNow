@@ -143,7 +143,7 @@ const useStyles = makeStyles(({ mode }) => {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: mode === 'dark' ? 'rgba(12,24,24,0.82)' : 'rgba(246,244,240,0.82)',
+    backgroundColor: mode === 'dark' ? 'rgba(11,16,32,0.82)' : 'rgba(246,244,240,0.82)',
   },
   emptyText: {
     fontFamily: 'Figtree_500Medium',

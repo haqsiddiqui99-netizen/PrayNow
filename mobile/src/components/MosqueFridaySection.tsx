@@ -74,7 +74,7 @@ const useStyles = makeStyles(({ colors, mode }) => ({
     borderRadius: radius.md,
     padding: 12,
     gap: 10,
-    backgroundColor: mode === 'dark' ? '#3a3228' : '#f6efe4',
+    backgroundColor: mode === 'dark' ? '#1F2852' : '#f6efe4',
   },
   cardHeader: {
     flexDirection: 'row',

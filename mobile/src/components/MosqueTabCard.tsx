@@ -34,6 +34,7 @@ import { MosqueReminderSheet } from '@/src/components/MosqueReminderSheet'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { hasActiveReminders, useMosqueNotify } from '@/src/context/MosqueNotifyContext'
+import { scriptFontSize } from '@/src/utils/scriptText'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { useLiveSession, useMosqueLive } from '@/src/hooks/useLiveAzanSession'
 import type { Mosque, PrayerName, TravelMode } from '@/src/types'
@@ -149,6 +150,7 @@ const WaveBar = memo(function WaveBar({
   active: boolean
   color?: string
 }) {
+  const btn = useButtonStyles()
   const h = useSharedValue(base)
   useEffect(() => {
     if (active) {
@@ -201,6 +203,7 @@ function clockText(totalSeconds: number) {
 
 /** Time left to the set azan time, then how late it is, for up to an hour. Starting early or late stays allowed. */
 function AzanCountdown({ azanTime }: { azanTime: string }) {
+  const btn = useButtonStyles()
   const { t, digits } = useLanguage()
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -252,7 +255,8 @@ export const TabLiveButton = memo(function TabLiveButton({
   /** Shows a countdown to `azanTime` in place of the wave while not live. */
   countdown?: boolean
 }) {
-  const { t, digits } = useLanguage()
+  const btn = useButtonStyles()
+  const { t, digits, language } = useLanguage()
   const { mode } = useTheme()
   const dark = mode === 'dark'
   const reduce = useReducedMotion()
@@ -349,8 +353,8 @@ export const TabLiveButton = memo(function TabLiveButton({
   const title = titleOverride ?? (replaying ? t('live.playingLast') : idle ? idleHeadline || t('live.idleTitle') : playing ? t('live.listening') : t('live.listen'))
   const idleLine = idleNote || t('live.idleDetail')
   const knobIcon = icon ?? (replaying ? 'pause' : canReplay ? 'play' : idle ? 'moon-outline' : playing ? 'pause' : 'play')
-  const idleInk = dark ? '#9AABA6' : '#7A7368'
-  const idleTitle = dark ? '#C9D4D0' : '#5C564E'
+  const idleInk = dark ? '#BDC7E3' : '#7A7368'
+  const idleTitle = dark ? '#C9D0E6' : '#5C564E'
 
   return (
     <Pressable
@@ -367,7 +371,7 @@ export const TabLiveButton = memo(function TabLiveButton({
         style={[
           btn.pill,
           (idle || replaying) && {
-            backgroundColor: dark ? '#1A2422' : '#F3F0E8',
+            backgroundColor: dark ? '#18213D' : '#F3F0E8',
             borderWidth: 1,
             borderColor: dark ? 'rgba(255,255,255,0.08)' : '#E4DDD0',
           },
@@ -402,7 +406,7 @@ export const TabLiveButton = memo(function TabLiveButton({
             <Animated.View
               style={[
                 btn.knob,
-                (idle || replaying) && { backgroundColor: dark ? '#2A3331' : '#E7E2D6', shadowOpacity: 0, elevation: 0 },
+                (idle || replaying) && { backgroundColor: dark ? '#2A3454' : '#E7E2D6', shadowOpacity: 0, elevation: 0 },
                 vivid && knobStyle,
               ]}>
               <Ionicons
@@ -414,7 +418,7 @@ export const TabLiveButton = memo(function TabLiveButton({
             </Animated.View>
           </View>
           <View style={btn.textCol}>
-            <ScriptText numberOfLines={idle || replaying ? 2 : 1} style={[btn.title, (idle || replaying) && { color: idleTitle, fontSize: 15, lineHeight: 19 }]}>
+            <ScriptText numberOfLines={idle || replaying ? 2 : 1} style={[btn.title, (idle || replaying) && { color: idleTitle, fontSize: scriptFontSize(15, language), lineHeight: 19 }]}>
               {title}
             </ScriptText>
             {idle || replaying ? (
@@ -453,7 +457,7 @@ export const TabLiveButton = memo(function TabLiveButton({
                   base={idle && !replaying ? 6 : h}
                   index={i}
                   active={(playing || replaying) && !reduce && !idle}
-                  color={idle || replaying ? (dark ? '#4E5C59' : '#D2CBBF') : undefined}
+                  color={idle || replaying ? (dark ? '#55618A' : '#D2CBBF') : undefined}
                 />
               ))}
             </View>
@@ -464,7 +468,7 @@ export const TabLiveButton = memo(function TabLiveButton({
   )
 })
 
-const btn = StyleSheet.create({
+const useButtonStyles = makeStyles(() => ({
   shadowWrap: {
     borderRadius: 999,
     shadowColor: BC.live,
@@ -558,7 +562,7 @@ const btn = StyleSheet.create({
   countdownTime: { fontFamily: F.heavy, fontSize: 16, color: '#FFFFFF', fontVariant: ['tabular-nums'] },
   countdownLate: { color: '#FFD79A' },
   bar: { width: 3.5, borderRadius: 2, backgroundColor: '#FF9A3D' },
-})
+}))
 
 function PulseDot({ color, active }: { color: string; active: boolean }) {
   const reduce = useReducedMotion()
@@ -654,13 +658,13 @@ export function MosqueTabCard({
     ? mosque.facilities.filter((name) => typeof name === 'string' && name.trim())
     : []
   const dark = mode === 'dark'
-  const iconInk = dark ? '#EAF3F0' : '#0F1F2E'
+  const iconInk = dark ? '#EEF1FA' : '#0F1F2E'
   const liveText = dark ? '#FF8A7A' : '#D93A2B'
   const accent = iconInk
-  const chipInk = dark ? '#8ED4C4' : '#1B5E52'
-  const panelTop = dark ? '#16302C' : '#FBFBFC'
-  const panelBottom = dark ? '#102421' : '#F2F3F6'
-  const panelMuted = dark ? '#9DBAB4' : '#5A6676'
+  const chipInk = dark ? '#A9B4F5' : '#1B5E52'
+  const panelTop = dark ? '#18213D' : '#FBFBFC'
+  const panelBottom = dark ? '#121930' : '#F2F3F6'
+  const panelMuted = dark ? '#BDC7E3' : '#5A6676'
 
   const onOpenAlerts = (event?: { stopPropagation?: () => void }) => {
     event?.stopPropagation?.()
@@ -778,7 +782,7 @@ export function MosqueTabCard({
           <Text style={styles.addr}>{`  ·  ${mosqueAddress(mosque)}`}</Text>
         </Text>
         <View style={styles.go}>
-          <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />
+          <Ionicons name="chevron-forward" size={14} color={dark ? '#0F1F2E' : '#FFFFFF'} />
         </View>
       </Pressable>
 
@@ -978,20 +982,20 @@ export function MosqueTabCard({
 
 const useStyles = makeStyles(({ mode }) => {
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0E2A2A'
-  const muted = dark ? '#9DBAB4' : '#5B7170'
-  const chip = dark ? '#1C3330' : '#EEF1F6'
-  const chipInk = dark ? '#8ED4C4' : '#1B5E52'
-  const panelTop = dark ? '#16302C' : '#FBFBFC'
-  const panelBottom = dark ? '#102421' : '#F2F3F6'
-  const panelInk = dark ? '#EAF3F0' : '#0F1F2E'
-  const panelMuted = dark ? '#9DBAB4' : '#5A6676'
-  const tile = dark ? '#1A3330' : '#FFFFFF'
-  const line = dark ? '#24343A' : '#E3E8EF'
+  const ink = dark ? '#EEF1FA' : '#0E2A2A'
+  const muted = dark ? '#BDC7E3' : '#5B7170'
+  const chip = dark ? '#1E2745' : '#EEF1F6'
+  const chipInk = dark ? '#A9B4F5' : '#1B5E52'
+  const panelTop = dark ? '#18213D' : '#FBFBFC'
+  const panelBottom = dark ? '#121930' : '#F2F3F6'
+  const panelInk = dark ? '#EEF1FA' : '#0F1F2E'
+  const panelMuted = dark ? '#BDC7E3' : '#5A6676'
+  const tile = dark ? '#1A2340' : '#FFFFFF'
+  const line = dark ? '#27304E' : '#E3E8EF'
   const tileLine = dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,31,46,0.08)'
   return {
     card: {
-      backgroundColor: dark ? '#122027' : '#FFFFFF',
+      backgroundColor: dark ? '#141B31' : '#FFFFFF',
       borderWidth: 1,
       borderColor: line,
       borderRadius: 28,
@@ -1044,14 +1048,14 @@ const useStyles = makeStyles(({ mode }) => {
       backgroundColor: 'rgba(91,113,112,0.35)',
       padding: 2,
     },
-    swOn: { backgroundColor: dark ? '#EAF3F0' : '#0F1F2E' },
+    swOn: { backgroundColor: dark ? '#EEF1FA' : '#0F1F2E' },
     swKnob: {
       width: 14,
       height: 14,
       borderRadius: 7,
       backgroundColor: '#FFFFFF',
     },
-    swKnobOn: { marginLeft: 14, backgroundColor: dark ? '#122027' : '#FFFFFF' },
+    swKnobOn: { marginLeft: 14, backgroundColor: dark ? '#141B31' : '#FFFFFF' },
     route: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1081,7 +1085,7 @@ const useStyles = makeStyles(({ mode }) => {
       width: 26,
       height: 26,
       borderRadius: 13,
-      backgroundColor: dark ? '#EAF3F0' : '#0F1F2E',
+      backgroundColor: dark ? '#EEF1FA' : '#0F1F2E',
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -1185,8 +1189,8 @@ const useStyles = makeStyles(({ mode }) => {
       borderColor: tileLine,
     },
     slotNow: {
-      backgroundColor: dark ? '#2A2418' : '#FFF8EC',
-      borderColor: dark ? '#6A5430' : '#E7C98A',
+      backgroundColor: dark ? '#1F2852' : '#FFF8EC',
+      borderColor: dark ? '#F2C36B' : '#E7C98A',
     },
     slotIcon: {
       width: 34,
@@ -1196,7 +1200,7 @@ const useStyles = makeStyles(({ mode }) => {
       justifyContent: 'center',
       backgroundColor: chip,
     },
-    slotIconNow: { backgroundColor: dark ? '#3A3120' : '#F6E7C8' },
+    slotIconNow: { backgroundColor: dark ? '#2C3670' : '#F6E7C8' },
     slotNameCol: { flex: 1, minWidth: 0, gap: 1 },
     slotName: { fontFamily: F.semi, fontSize: 14, color: panelInk },
     slotNameNow: { fontFamily: F.bold, color: dark ? '#F3D7A1' : '#8A5A12' },

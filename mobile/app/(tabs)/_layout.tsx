@@ -77,7 +77,7 @@ export default function TabLayout() {
             elevation: 0,
             // `shadow*` props are deprecated on web; `boxShadow` is the replacement.
             ...(Platform.OS === 'web' ? { boxShadow: 'none' } : { shadowOpacity: 0 }),
-            height: TAB_BAR_HEIGHT + bottomPad + (indicTabs ? 4 : 0),
+            height: TAB_BAR_HEIGHT + bottomPad + (indicTabs ? 9 : 0),
             paddingTop: indicTabs ? 2 : 0,
             paddingBottom: bottomPad,
             paddingHorizontal: 0,

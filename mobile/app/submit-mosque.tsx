@@ -128,7 +128,7 @@ function CompactTime({
   const [hourText, setHourText] = useState(parsed ? String(parsed.hour) : '')
   const [minuteText, setMinuteText] = useState(parsed ? String(parsed.minute).padStart(2, '0') : '')
   const [period, setPeriod] = useState<'AM' | 'PM'>(parsed?.period ?? periodHint)
-  const placeholder = mode === 'dark' ? '#6F8A86' : '#9AA3AE'
+  const placeholder = mode === 'dark' ? '#8F9BC0' : '#9AA3AE'
 
   useEffect(() => {
     const next = partsOf(value)
@@ -253,7 +253,7 @@ function TimeChip({
         onBlur={() => publish(draft, period, true)}
         keyboardType="number-pad"
         placeholder="5:12"
-        placeholderTextColor={mode === 'dark' ? '#6F8A86' : '#9AA3AE'}
+        placeholderTextColor={mode === 'dark' ? '#8F9BC0' : '#9AA3AE'}
         style={[styles.timeInput, { color: ink }]}
       />
       <Pressable
@@ -568,7 +568,7 @@ export default function SubmitMosqueScreen() {
                   }}
                   keyboardType="number-pad"
                   placeholder="5"
-                  placeholderTextColor={mode === 'dark' ? '#6F8A86' : '#9AA3AE'}
+                  placeholderTextColor={mode === 'dark' ? '#8F9BC0' : '#9AA3AE'}
                   style={[styles.offsetInput, { color: ink }]}
                 />
                 <Text style={styles.offsetUnit}>{t('addMosque.maghribAfter')}</Text>
@@ -769,7 +769,7 @@ function Field({
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
-        placeholderTextColor={mode === 'dark' ? '#6F8A86' : '#9AA3AE'}
+        placeholderTextColor={mode === 'dark' ? '#8F9BC0' : '#9AA3AE'}
         multiline={multiline}
         keyboardType={keyboardType}
       />
@@ -778,16 +778,16 @@ function Field({
 }
 
 function inkColor(mode: string) {
-  return mode === 'dark' ? '#EAF3F0' : '#0F1F2E'
+  return mode === 'dark' ? '#EEF1FA' : '#0F1F2E'
 }
 
 const useStyles = makeStyles(({ mode }) => {
   const dark = mode === 'dark'
   const ink = inkColor(mode)
-  const muted = dark ? '#9DBAB4' : '#5A6676'
-  const card = dark ? '#122027' : '#FFFFFF'
-  const line = dark ? '#24343A' : '#E3E8EF'
-  const chip = dark ? '#1C3330' : '#F3F1EC'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
+  const card = dark ? '#141B31' : '#FFFFFF'
+  const line = dark ? '#27304E' : '#E3E8EF'
+  const chip = dark ? '#1E2745' : '#F3F1EC'
   const alert = dark ? '#F2A7A0' : '#B3261E'
   return {
     page: { flex: 1, backgroundColor: pageBackground(mode) },
@@ -905,7 +905,7 @@ const useStyles = makeStyles(({ mode }) => {
       borderRadius: 10,
       borderWidth: 1,
       borderColor: line,
-      backgroundColor: dark ? '#0F1A20' : '#F7F5F1',
+      backgroundColor: dark ? '#0F152A' : '#F7F5F1',
       paddingLeft: 6,
     },
     compactHour: { width: 26, padding: 0, textAlign: 'center', fontFamily: 'Figtree_700Bold', fontSize: 15 },
@@ -924,7 +924,7 @@ const useStyles = makeStyles(({ mode }) => {
       borderRadius: 12,
       borderWidth: 1,
       borderColor: line,
-      backgroundColor: dark ? '#0F1A20' : '#F7F5F1',
+      backgroundColor: dark ? '#0F152A' : '#F7F5F1',
       paddingLeft: 8,
     },
     timeInput: { flex: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 14, paddingVertical: 0 },
@@ -937,7 +937,7 @@ const useStyles = makeStyles(({ mode }) => {
       borderRadius: 12,
       borderWidth: 1,
       borderColor: line,
-      backgroundColor: dark ? '#0F1A20' : '#F7F5F1',
+      backgroundColor: dark ? '#0F152A' : '#F7F5F1',
       textAlign: 'center',
       fontFamily: 'Figtree_700Bold',
       fontSize: 15,
@@ -945,7 +945,7 @@ const useStyles = makeStyles(({ mode }) => {
     },
     offsetUnit: { flex: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 11, color: muted, lineHeight: 13 },
     facilityName: { flex: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 14, color: ink },
-    sw: { width: 36, height: 22, borderRadius: 11, backgroundColor: dark ? '#24343A' : '#D5DCE6', padding: 2 },
+    sw: { width: 36, height: 22, borderRadius: 11, backgroundColor: dark ? '#27304E' : '#D5DCE6', padding: 2 },
     swOn: { backgroundColor: ink },
     swKnob: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#FFFFFF' },
     swKnobOn: { marginLeft: 14, backgroundColor: dark ? '#0F1F2E' : '#FFFFFF' },

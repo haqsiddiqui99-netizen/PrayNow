@@ -28,7 +28,7 @@ export function MosqueEventsList({ mosque }: { mosque: Mosque }) {
   const { upcoming, reminding, toggle } = useMosqueEvents(mosque.id)
   const [open, setOpen] = useState(false)
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
 
   if (!upcoming.length) return null
   const shown = open ? upcoming : upcoming.slice(0, PREVIEW)
@@ -108,10 +108,10 @@ export function MosqueEventsList({ mosque }: { mosque: Mosque }) {
 
 const useStyles = makeStyles(({ mode }) => {
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
-  const chip = dark ? '#1C3330' : '#EEF1F6'
-  const line = dark ? '#24343A' : '#E3E8EF'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
+  const chip = dark ? '#1E2745' : '#EEF1F6'
+  const line = dark ? '#27304E' : '#E3E8EF'
   return {
     wrap: { marginHorizontal: 12, marginBottom: 12, padding: 12, borderRadius: 18, borderWidth: 1, borderColor: line, gap: 10 },
     kicker: { fontFamily: F.bold, fontSize: 11, letterSpacing: 0.7, textTransform: 'uppercase', color: muted },

@@ -98,13 +98,13 @@ export default function CalendarScreen() {
       contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 28 }}>
       <View style={styles.header}>
         <Pressable onPress={goBack} hitSlop={10} accessibilityLabel={t('common.back')} style={styles.back}>
-          <Ionicons name="chevron-back" size={22} color={dark ? '#EAF3F0' : '#0F1F2E'} />
+          <Ionicons name="chevron-back" size={22} color={dark ? '#EEF1FA' : '#0F1F2E'} />
         </Pressable>
         <Text style={styles.headerTitle}>{t('cal.title')}</Text>
       </View>
 
       <View style={styles.hero}>
-        <GradientFill colors={dark ? ['#1A2C38', '#102028'] : ['#F7F4EE', '#EFE8DC']} vertical />
+        <GradientFill colors={dark ? ['#232C5E', '#141B31'] : ['#F7F4EE', '#EFE8DC']} vertical />
         <Text style={styles.kicker}>{t('cal.today')}</Text>
         <Text style={styles.heroDay}>
           {digits(todayHijri.day)} {monthName(todayHijri.month)}
@@ -125,7 +125,7 @@ export default function CalendarScreen() {
       <View style={styles.card}>
         <View style={styles.monthRow}>
           <Pressable onPress={() => move(-1)} hitSlop={8} accessibilityLabel={t('common.prevMonth')} style={styles.step}>
-            <Ionicons name="chevron-back" size={18} color={dark ? '#EAF3F0' : '#0F1F2E'} />
+            <Ionicons name="chevron-back" size={18} color={dark ? '#EEF1FA' : '#0F1F2E'} />
           </Pressable>
           <View style={styles.monthTitleWrap}>
             <Text style={styles.monthTitle}>
@@ -134,7 +134,7 @@ export default function CalendarScreen() {
             <Text style={styles.monthArabic}>{HIJRI_MONTHS_AR[cursor.month - 1]}</Text>
           </View>
           <Pressable onPress={() => move(1)} hitSlop={8} accessibilityLabel={t('common.nextMonth')} style={styles.step}>
-            <Ionicons name="chevron-forward" size={18} color={dark ? '#EAF3F0' : '#0F1F2E'} />
+            <Ionicons name="chevron-forward" size={18} color={dark ? '#EEF1FA' : '#0F1F2E'} />
           </Pressable>
         </View>
         <View style={styles.weekRow}>
@@ -211,7 +211,7 @@ export default function CalendarScreen() {
                   accessibilityState={{ checked: on }}
                   accessibilityLabel={t('calAlert.a11y', { name: eventText(event).name })}
                   style={[styles.bell, on && styles.bellOn]}>
-                  <Ionicons name={on ? 'notifications' : 'notifications-outline'} size={15} color={on ? (dark ? '#0F1F2E' : '#FFFFFF') : dark ? '#EAF3F0' : '#0F1F2E'} />
+                  <Ionicons name={on ? 'notifications' : 'notifications-outline'} size={15} color={on ? (dark ? '#0F1F2E' : '#FFFFFF') : dark ? '#EEF1FA' : '#0F1F2E'} />
                 </Pressable>
               )
             })()}
@@ -226,13 +226,13 @@ export default function CalendarScreen() {
 
 const useStyles = makeStyles(({ mode }) => {
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
-  const card = dark ? '#122027' : '#FFFFFF'
-  const line = dark ? '#24343A' : '#E3E8EF'
-  const chip = dark ? '#1C3330' : '#F3F1EC'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
+  const card = dark ? '#141B31' : '#FFFFFF'
+  const line = dark ? '#27304E' : '#E3E8EF'
+  const chip = dark ? '#1E2745' : '#F3F1EC'
   return {
-    page: { flex: 1, backgroundColor: dark ? '#0C1818' : '#F6F4F0' },
+    page: { flex: 1, backgroundColor: dark ? '#0B1020' : '#F6F4F0' },
     header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, marginBottom: 8 },
     back: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: card },
     headerTitle: { fontFamily: 'Newsreader_600SemiBold', fontSize: 26, color: ink, letterSpacing: -0.3 },
@@ -272,7 +272,7 @@ const useStyles = makeStyles(({ mode }) => {
     weekDay: { flex: 1, textAlign: 'center', fontFamily: 'Figtree_700Bold', fontSize: 11, color: muted, paddingVertical: 10 },
     cell: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
     cellOn: { backgroundColor: chip },
-    cellToday: { backgroundColor: dark ? '#EAF3F0' : '#0F1F2E' },
+    cellToday: { backgroundColor: dark ? '#EEF1FA' : '#0F1F2E' },
     cellText: { fontFamily: 'Figtree_600SemiBold', fontSize: 14, color: ink },
     cellTextOn: { color: dark ? '#0F1F2E' : '#FFFFFF' },
     dot: { width: 4, height: 4, borderRadius: 2, marginTop: 2, backgroundColor: '#C47A12' },

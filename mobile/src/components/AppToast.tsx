@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useEffect, useRef, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Animated, {
   Easing,
   runOnJS,
@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TAB_BAR_HEIGHT, getTabBarTotalHeight } from '@/src/constants/layout'
+import { makeStyles } from '@/src/context/ThemeContext'
 
 type ToastIcon =
   | 'checkmark-circle'
@@ -35,6 +36,7 @@ export function showToast(text: string, icon: ToastIcon = 'checkmark-circle') {
 }
 
 export function AppToastHost() {
+  const styles = useStyles()
   const insets = useSafeAreaInsets()
   const [toast, setToast] = useState<Toast | null>(null)
   const progress = useSharedValue(0)
@@ -93,7 +95,7 @@ export function AppToastHost() {
   )
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(() => ({
   layer: { position: 'absolute', left: 16, right: 16, alignItems: 'center', zIndex: 1000, elevation: 1000 },
   toast: {
     flexDirection: 'row',
@@ -110,4 +112,4 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
   },
   text: { flexShrink: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 13, lineHeight: 18, color: '#FFFFFF' },
-})
+}))

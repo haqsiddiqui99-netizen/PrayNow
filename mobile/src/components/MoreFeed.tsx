@@ -27,6 +27,7 @@ import { juzOf, loadQuran } from '@/src/services/quranTracker'
 import { calendarAlertText, loadCalendarAlerts, syncCalendarAlerts } from '@/src/services/calendarAlerts'
 import { daysUntil, eventKeys, upcomingEvents } from '@/src/utils/hijriCalendar'
 import { calculateQiblaBearing } from '@/src/utils/qibla'
+import { needsScriptRoom, scriptFontFamily } from '@/src/utils/scriptText'
 
 const F = {
   body: 'Figtree_400Regular',
@@ -335,14 +336,19 @@ export function MoreFeed({
             <Text style={styles.settingTitle}>{t('theme.dark')}</Text>
             <Toggle on={dark} label={t('theme.dark')} onChange={(value) => setMode(value ? 'dark' : 'light')} />
           </View>
-          <Pressable onPress={() => setLangOpen((open) => !open)} accessibilityRole="button" style={[styles.settingRow, styles.rowBorder]}>
+          <Pressable
+            onPress={() => setLangOpen((open) => !open)}
+            accessibilityRole="button"
+            aria-expanded={langOpen}
+            style={[styles.settingRow, styles.rowBorder]}>
             <IconChip icon="earth" size={36} bg={paper.chip} fg={paper.ink} />
             <Text style={styles.settingTitle}>{t('lang.button')}</Text>
             <Text style={styles.settingValue}>{languageLabel}</Text>
-            <MaterialCommunityIcons name={langOpen ? 'chevron-up' : 'chevron-right'} size={20} color={paper.muted} />
+            <MaterialCommunityIcons name={langOpen ? 'chevron-up' : 'chevron-down'} size={20} color={paper.muted} />
           </Pressable>
-          {langOpen
-            ? LANGUAGES.map((item) => {
+          {langOpen ? (
+            <View style={styles.langTiles} accessibilityRole="radiogroup" accessibilityLabel={t('lang.button')}>
+              {LANGUAGES.map((item) => {
                 const selected = item.code === language
                 return (
                   <Pressable
@@ -351,13 +357,22 @@ export function MoreFeed({
                       onLanguage(item.code)
                       setLangOpen(false)
                     }}
-                    style={[styles.langRow, selected && styles.langOn]}>
-                    <Text style={[styles.langText, selected && styles.langTextOn]}>{item.nativeLabel}</Text>
-                    <Text style={[styles.langSub, selected && styles.langSubOn]}>{item.label}</Text>
+                    accessibilityRole="radio"
+                    aria-checked={selected}
+                    accessibilityLabel={item.label}
+                    style={({ pressed }) => [styles.langTile, selected && styles.langTileOn, pressed && styles.langPressed]}>
+                    <Text style={[styles.langNative, needsScriptRoom(item.code) && { fontFamily: scriptFontFamily(item.code) }]} numberOfLines={1}>
+                      {item.nativeLabel}
+                    </Text>
+                    <Text style={[styles.langSub, selected && styles.langSubOn]} numberOfLines={1}>
+                      {item.code === 'en' ? '' : item.label}
+                    </Text>
+                    {selected ? <MaterialCommunityIcons name="check-circle" size={18} color={paper.accent} /> : null}
                   </Pressable>
                 )
-              })
-            : null}
+              })}
+            </View>
+          ) : null}
         </Animated.View>
 
         <View style={styles.links}>
@@ -477,12 +492,25 @@ const useStyles = makeStyles(({ mode }) => {
     sw: { width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: tile },
     swOn: { backgroundColor: ink },
     swKnob: { width: 22, height: 22, borderRadius: 11, backgroundColor: card },
-    langRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 18, borderTopWidth: 1, borderTopColor: line },
-    langOn: { backgroundColor: ink },
-    langText: { fontFamily: F.bold, fontSize: 14, color: ink },
-    langTextOn: { color: onInk },
-    langSub: { flex: 1, fontFamily: F.body, fontSize: 12, color: muted },
-    langSubOn: { color: onInk },
+    langTiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 14 },
+    langTile: {
+      flexBasis: '45%',
+      flexGrow: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      minHeight: 44,
+      paddingHorizontal: 12,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      borderColor: line,
+      backgroundColor: mode === 'dark' ? '#1A2340' : card,
+    },
+    langTileOn: { borderColor: paper.accent, backgroundColor: mode === 'dark' ? '#28316A' : paper.chip },
+    langPressed: { opacity: 0.75 },
+    langNative: { flexShrink: 0, fontFamily: F.semi, fontSize: 15, lineHeight: 24, color: ink },
+    langSub: { flex: 1, minWidth: 0, fontFamily: F.medium, fontSize: 12.5, color: muted },
+    langSubOn: { color: mode === 'dark' ? paper.heroMuted : muted },
     links: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', marginTop: 14 },
     linkWrap: { flexDirection: 'row', alignItems: 'center' },
     link: { paddingVertical: 6, paddingHorizontal: 6 },

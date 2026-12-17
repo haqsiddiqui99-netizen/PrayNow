@@ -105,7 +105,7 @@ export function MosqueStaffAccordion({ mosque }: { mosque: Mosque }) {
 // Colours match the prayer panel above it in MosqueTabCard.
 const useStyles = makeStyles(({ mode, colors }) => {
   const dark = mode === 'dark'
-  const panel = dark ? '#132925' : '#F6F7F9'
+  const panel = dark ? '#18213D' : '#F6F7F9'
   const line = dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,31,46,0.08)'
   return {
     card: {
@@ -138,7 +138,7 @@ const useStyles = makeStyles(({ mode, colors }) => {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    faceEmpty: { backgroundColor: dark ? '#1C3330' : '#E9EDF2' },
+    faceEmpty: { backgroundColor: dark ? '#1E2745' : '#E9EDF2' },
     faceMore: { backgroundColor: dark ? '#2A3F4A' : '#E1E7ED' },
     moreText: {
       fontFamily: 'Figtree_700Bold',
@@ -165,7 +165,7 @@ const useStyles = makeStyles(({ mode, colors }) => {
       borderRadius: 16,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: dark ? '#1A3330' : '#FFFFFF',
+      backgroundColor: dark ? '#1A2340' : '#FFFFFF',
       borderWidth: 1,
       borderColor: line,
     },

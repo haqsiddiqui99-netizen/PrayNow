@@ -3,9 +3,11 @@ import { Ionicons } from '@expo/vector-icons'
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { TabBarIcon, type TabBarIconName } from '@/src/components/TabBarIcon'
 import { UserMenu } from '@/src/components/UserMenu'
-import { HEADER_CONTROL_HEIGHT } from '@/src/constants/layout'
+import { HEADER_BUTTON_HEIGHT, HEADER_CONTROL_HEIGHT } from '@/src/constants/layout'
 import { paperColors, radius } from '@/src/constants/theme'
+import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { scriptTextStyle } from '@/src/utils/scriptText'
 
 /** Breathing room between the status bar and the first header row. */
 const HEADER_TOP_GAP = 6
@@ -16,14 +18,11 @@ const HEADER_ROW_GAP = 8
 /** Space below the last header row, before the divider. */
 const HEADER_BOTTOM_PAD = 10
 
-/** Height of the home header's brand line, fixed so the content height stays predictable. */
-const HEADER_BRAND_HEIGHT = 26
-
 /**
  * Home uses a single greeting row (name + location + account) instead of a
  * separate brand line, so its fallback height is one control row plus padding.
  */
-const HOME_HEADER_CONTENT_HEIGHT = HEADER_TOP_GAP + HEADER_CONTROL_HEIGHT + HEADER_BOTTOM_PAD + 4
+const HOME_HEADER_CONTENT_HEIGHT = HEADER_TOP_GAP + HEADER_BUTTON_HEIGHT + HEADER_BOTTOM_PAD
 
 /** Fallback height of the home header content (without the status-bar inset). */
 export const APP_HEADER_CONTENT_HEIGHT = HOME_HEADER_CONTENT_HEIGHT
@@ -46,7 +45,7 @@ function HeaderShell({ topInset, onMeasureHeight, children }: HeaderShellProps) 
   )
 }
 
-/** Navy pill that shows the active city and opens the city picker. */
+/** Light pill that shows the active city and opens the city picker. */
 export function LocationPill({
   text,
   onPress,
@@ -59,19 +58,20 @@ export function LocationPill({
   const styles = useStyles()
   const { mode } = useTheme()
   const paper = paperColors(mode)
+  const { t, language } = useLanguage()
 
   return (
     <Pressable
-      style={[styles.locationPill, style]}
+      style={({ pressed }) => [styles.locationPill, pressed && styles.locationPillPressed, style]}
       onPress={onPress}
       hitSlop={6}
       accessibilityRole="button"
-      accessibilityLabel={`Location ${text}. Tap to change`}>
-      <Ionicons name="location-sharp" size={14} color={paper.onInk} />
-      <Text style={styles.locationText} numberOfLines={1}>
+      accessibilityLabel={`${text}. ${t('common.changeLocation')}`}>
+      <Ionicons name="location-outline" size={16} color={paper.accent} />
+      <Text style={[styles.locationText, scriptTextStyle(14, language)]} numberOfLines={1}>
         {text}
       </Text>
-      <Ionicons name="chevron-down" size={13} color={paper.onInk} />
+      <Ionicons name="chevron-down" size={14} color={paper.muted} />
     </Pressable>
   )
 }
@@ -210,7 +210,7 @@ const useStyles = makeStyles(({ mode }) => {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    minHeight: HEADER_CONTROL_HEIGHT + 4,
+    minHeight: HEADER_BUTTON_HEIGHT,
   },
   greetingBlock: {
     flex: 1,
@@ -218,13 +218,13 @@ const useStyles = makeStyles(({ mode }) => {
   },
   greetingName: {
     fontFamily: 'Newsreader_600SemiBold',
-    fontSize: 24,
-    lineHeight: 28,
+    fontSize: 25,
+    lineHeight: 32,
     color: paper.ink,
     letterSpacing: -0.3,
   },
   homeLocation: {
-    maxWidth: '42%',
+    maxWidth: '52%',
   },
   mark: {
     width: HEADER_CONTROL_HEIGHT,
@@ -275,21 +275,22 @@ const useStyles = makeStyles(({ mode }) => {
   locationPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     flexShrink: 1,
     minWidth: 0,
-    height: HEADER_CONTROL_HEIGHT,
-    paddingLeft: 10,
-    paddingRight: 8,
+    height: HEADER_BUTTON_HEIGHT,
+    paddingHorizontal: 13,
     borderRadius: radius.pill,
-    backgroundColor: paper.ink,
-    borderWidth: 0,
+    backgroundColor: paper.card,
+    borderWidth: 1,
+    borderColor: paper.line,
   },
+  locationPillPressed: { backgroundColor: paper.chip },
   locationText: {
     flexShrink: 1,
     fontFamily: 'Figtree_700Bold',
-    fontSize: 12.5,
-    color: paper.onInk,
+    fontSize: 14,
+    color: paper.ink,
   },
   }
 })

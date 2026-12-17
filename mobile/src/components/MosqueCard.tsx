@@ -252,9 +252,9 @@ const useStyles = makeStyles(({ colors, shadows, mode }) => ({
   },
   cardHomeCompact: { marginBottom: 14, borderRadius: 28 },
   cardExplore: {
-    backgroundColor: mode === 'dark' ? '#122027' : '#FFFFFF',
+    backgroundColor: mode === 'dark' ? '#141B31' : '#FFFFFF',
     borderRadius: 28,
-    borderColor: mode === 'dark' ? '#24343A' : '#E3E8EF',
+    borderColor: mode === 'dark' ? '#27304E' : '#E3E8EF',
     marginBottom: 16,
     flexDirection: 'column',
     shadowColor: '#0E2A2A',
@@ -351,7 +351,7 @@ const useStyles = makeStyles(({ colors, shadows, mode }) => ({
     paddingHorizontal: 12,
     paddingTop: 10,
     paddingBottom: 12,
-    backgroundColor: mode === 'dark' ? '#3a3228' : '#f6efe4',
+    backgroundColor: mode === 'dark' ? '#1F2852' : '#f6efe4',
   },
   homePrayerMain: {
     flex: 1,

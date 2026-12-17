@@ -8,7 +8,6 @@ import {
   ScrollView,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -18,10 +17,8 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import type { LocationResult } from '@/src/context/LocationContext'
 import type { SavedLocation } from '@/src/services/savedLocations'
+import { stateOf, UNKNOWN_STATE } from '@/src/utils/mosqueGroups'
 import { scriptTextStyle } from '@/src/utils/scriptText'
-
-/** From this width the city tiles get a third column. */
-const THREE_COLUMN_WIDTH = 600
 
 export function CityPickerSheet({
   visible,
@@ -53,8 +50,8 @@ export function CityPickerSheet({
   const styles = useStyles()
   const { mode } = useTheme()
   const paper = paperColors(mode)
+  const dark = mode === 'dark'
   const insets = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
   const { t, language, placeName } = useLanguage()
   const [query, setQuery] = useState('')
   const [focused, setFocused] = useState(false)
@@ -94,6 +91,8 @@ export function CityPickerSheet({
       (city) =>
         city.name.toLowerCase().includes(needle) ||
         placeName(city.name).toLowerCase().includes(needle) ||
+        (needle.length >= 3 &&
+          [stateOf(city.name), placeName(stateOf(city.name))].some((state) => state.toLowerCase().includes(needle))) ||
         city.aliases.some((alias) => alias.includes(needle)) ||
         (digits.length >= 3 &&
           ((city.pinCodes || []).some((p) => p.includes(digits)) ||
@@ -126,6 +125,14 @@ export function CityPickerSheet({
   const submitSearch = async () => {
     const trimmed = query.trim()
     if (!trimmed) return
+    // A state name such as "Maharashtra" is already answered by the rows on screen.
+    const named = shownCities.some((city) => city.name.toLowerCase() === needle)
+    if (shownCities.length > 1 && !named && !/\d/.test(trimmed)) return
+    if (shownCities.length === 1) {
+      await onSelectCity(shownCities[0])
+      onClose()
+      return
+    }
     clearNotices()
     showResult(await onSearchAddress(trimmed), t('loc.notFound'))
   }
@@ -143,7 +150,20 @@ export function CityPickerSheet({
   const tiles = soonPlace !== null ? allCities : shownCities
   // Phones can look up an area such as "Andheri"; the web has no geocoder.
   const canLookUp = Platform.OS !== 'web' && uncovered === null
-  const columns = width >= THREE_COLUMN_WIDTH ? styles.cellThird : styles.cellHalf
+
+  const isSelected = (city: SupportedCity) => selectedName.toLowerCase() === city.name.toLowerCase()
+
+  // The state in use first, then A to Z, with cities whose state we do not know at the end.
+  const byState = new Map<string, SupportedCity[]>()
+  for (const city of tiles) {
+    const state = stateOf(city.name)
+    byState.set(state, [...(byState.get(state) ?? []), city])
+  }
+  const rank = (row: { state: string; cities: SupportedCity[] }) =>
+    row.cities.some(isSelected) ? 0 : row.state === UNKNOWN_STATE ? 2 : 1
+  const stateRows = [...byState]
+    .map(([state, inState]) => ({ state, cities: inState }))
+    .sort((a, b) => rank(a) - rank(b) || a.state.localeCompare(b.state))
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -239,7 +259,7 @@ export function CityPickerSheet({
             {!needle ? (
               <View style={styles.current}>
                 <View style={styles.currentIcon}>
-                  <Ionicons name="location" size={19} color={paper.onInk} />
+                  <Ionicons name="location" size={19} color={dark ? paper.accent : paper.onHero} />
                 </View>
                 <View style={styles.currentText}>
                   <Text style={styles.currentLabel} numberOfLines={1}>{t('loc.yourCity')}</Text>
@@ -301,24 +321,31 @@ export function CityPickerSheet({
                 <View style={styles.sectionRow}>
                   <Text style={styles.section}>{t('loc.cities')}</Text>
                 </View>
-                <View style={styles.grid}>
-                  {tiles.map((city) => {
-                    const active = selectedName.toLowerCase() === city.name.toLowerCase()
-                    return (
-                      <View key={city.id} style={[styles.cell, columns]}>
-                        <Pressable
-                          style={({ pressed }) => [styles.tile, active && styles.tileOn, pressed && styles.pressed]}
-                          onPress={() => void onSelectCity(city).then(onClose)}
-                          accessibilityRole="button"
-                          aria-selected={active}>
-                          <Text style={[styles.tileText, active && styles.tileTextOn]} numberOfLines={1}>
-                            {placeName(city.name)}
-                          </Text>
-                          {active ? <Ionicons name="checkmark" size={17} color={paper.onInk} /> : null}
-                        </Pressable>
+                <View style={styles.states}>
+                  {stateRows.map(({ state, cities: inState }, index) => (
+                    <View key={state} style={[styles.stateRow, index > 0 && styles.stateRowLine]}>
+                      <Text style={styles.stateName}>
+                        {state === UNKNOWN_STATE ? t('loc.otherState') : placeName(state)}
+                      </Text>
+                      <View style={styles.stateCities}>
+                        {inState.map((city) => {
+                          const active = isSelected(city)
+                          return (
+                            <Pressable
+                              key={city.id}
+                              style={({ pressed }) => [styles.city, active && styles.cityOn, pressed && styles.pressed]}
+                              onPress={() => void onSelectCity(city).then(onClose)}
+                              accessibilityRole="button"
+                              aria-selected={active}>
+                              <Text style={[styles.cityText, active && styles.cityTextOn]} numberOfLines={1}>
+                                {placeName(city.name)}
+                              </Text>
+                            </Pressable>
+                          )
+                        })}
                       </View>
-                    )
-                  })}
+                    </View>
+                  ))}
                 </View>
               </>
             ) : recents.length === 0 ? (
@@ -354,7 +381,7 @@ const useStyles = makeStyles(({ mode }) => {
       paddingTop: 10,
       overflow: 'hidden',
     },
-    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: dark ? '#33464B' : '#D5D2CA' },
+    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: dark ? '#33406A' : '#D5D2CA' },
     header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 12 },
     title: { flex: 1, minWidth: 0, fontFamily: 'Newsreader_600SemiBold', fontSize: 24, lineHeight: 32, letterSpacing: -0.4, color: paper.ink },
     close: { width: 38, height: 38, borderRadius: 19, backgroundColor: paper.card, alignItems: 'center', justifyContent: 'center' },
@@ -377,11 +404,11 @@ const useStyles = makeStyles(({ mode }) => {
     content: { paddingHorizontal: 18, paddingBottom: 24 },
     error: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: dark ? '#3A1F1D' : '#FBEAE8', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 12 },
     errorText: { ...med, flex: 1, fontSize: 13, lineHeight: 18, color: dark ? '#FF9A8F' : '#B3261E' },
-    current: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: paper.ink, borderRadius: 22, padding: 14 },
-    currentIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: dark ? 'rgba(15,31,46,0.12)' : 'rgba(255,255,255,0.14)' },
+    current: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: paper.hero, borderRadius: 22, padding: 14 },
+    currentIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)' },
     currentText: { flex: 1, minWidth: 0 },
-    currentLabel: { ...med, fontSize: 12.5, color: dark ? '#3F5560' : '#C3CCD6' },
-    currentCity: { ...bold, fontSize: 18, lineHeight: 24, color: paper.onInk },
+    currentLabel: { ...med, fontSize: 12.5, color: paper.heroMuted },
+    currentCity: { ...bold, fontSize: 18, lineHeight: 24, color: paper.onHero },
     locate: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 999, backgroundColor: paper.card },
     locateText: { ...bold, fontSize: 13, color: paper.ink },
     sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 10, marginHorizontal: 2 },
@@ -391,14 +418,15 @@ const useStyles = makeStyles(({ mode }) => {
     chip: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', minHeight: 40, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: paper.line, backgroundColor: paper.card },
     chipEditing: { borderStyle: 'dashed', borderColor: paper.faint },
     chipText: { ...bold, flexShrink: 1, fontSize: 14, color: paper.ink },
-    grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
-    cell: { padding: 4 },
-    cellHalf: { width: '50%' },
-    cellThird: { width: '33.333%' },
-    tile: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, paddingHorizontal: 16, borderRadius: 18, borderWidth: 1, borderColor: paper.line, backgroundColor: paper.card },
-    tileOn: { backgroundColor: paper.ink, borderColor: paper.ink },
-    tileText: { ...bold, flex: 1, minWidth: 0, fontSize: 14.5, color: paper.ink },
-    tileTextOn: { color: paper.onInk },
+    states: { backgroundColor: paper.card, borderWidth: 1, borderColor: paper.line, borderRadius: 22, overflow: 'hidden' },
+    stateRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, paddingLeft: 16, paddingRight: 12 },
+    stateRowLine: { borderTopWidth: 1, borderTopColor: paper.line },
+    stateName: { ...med, width: 104, fontSize: 13.5, lineHeight: 20, color: paper.muted },
+    stateCities: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    city: { maxWidth: '100%', minHeight: 40, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 999, backgroundColor: paper.chip },
+    cityOn: { backgroundColor: paper.ink },
+    cityText: { ...bold, fontSize: 14, color: paper.ink },
+    cityTextOn: { color: paper.onInk },
     soon: { alignItems: 'center', backgroundColor: paper.card, borderWidth: 1, borderColor: paper.line, borderRadius: 22, paddingVertical: 20, paddingHorizontal: 18, marginBottom: 12 },
     soonIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: paper.chip, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
     soonTitle: { fontFamily: 'Newsreader_600SemiBold', fontSize: 19, lineHeight: 26, color: paper.ink, textAlign: 'center' },

@@ -227,10 +227,10 @@ export function HomeMosqueCard({
 }
 
 const useStyles = makeStyles(({ colors, mode }) => {
-  const chip = mode === 'dark' ? '#12302F' : '#EEF4F2'
-  const ink = mode === 'dark' ? '#EAF3F0' : '#0E2A2A'
-  const muted = mode === 'dark' ? '#9DBAB4' : '#4B6662'
-  const panel = mode === 'dark' ? '#0F2B2A' : '#E1EEE9'
+  const chip = mode === 'dark' ? '#1E2745' : '#EEF4F2'
+  const ink = mode === 'dark' ? '#EEF1FA' : '#0E2A2A'
+  const muted = mode === 'dark' ? '#BDC7E3' : '#4B6662'
+  const panel = mode === 'dark' ? '#18213D' : '#E1EEE9'
   return {
     head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
     title: { flex: 1, minWidth: 0 },

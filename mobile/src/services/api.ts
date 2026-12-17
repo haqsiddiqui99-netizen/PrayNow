@@ -1070,6 +1070,57 @@ export async function fetchAdminCorrections(
   return ((await res.json()) as { corrections?: MosqueCorrection[] }).corrections ?? []
 }
 
+// --- Feedback sent from Help ---
+
+export type FeedbackTopic = 'problem' | 'suggestion' | 'time' | 'other'
+export type FeedbackStatus = 'new' | 'done'
+
+export type Feedback = {
+  id: string
+  topic: FeedbackTopic
+  message: string
+  contact: string
+  city: string
+  appVersion: string
+  status: FeedbackStatus
+  /** Empty for guests. */
+  userName: string
+  createdAt: string
+}
+
+/** Works signed in or as a guest. */
+export async function submitFeedback(body: {
+  topic: FeedbackTopic
+  message: string
+  contact: string
+  city: string
+  appVersion: string
+}): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/feedback`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) await parseError(res, 'Could not send your message')
+}
+
+export async function fetchFeedback(status: FeedbackStatus | 'all' = 'new'): Promise<{ feedback: Feedback[]; newCount: number }> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/feedback?status=${status}`, {
+    headers: await authHeaders(false),
+  })
+  if (!res.ok) await parseError(res, 'Could not load feedback')
+  return (await res.json()) as { feedback: Feedback[]; newCount: number }
+}
+
+export async function setFeedbackStatus(id: string, status: FeedbackStatus): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/feedback/${id}`, {
+    method: 'PATCH',
+    headers: await authHeaders(),
+    body: JSON.stringify({ status }),
+  })
+  if (!res.ok) await parseError(res, 'Could not update the message')
+}
+
 // --- Janaza (funeral prayer) announcements ---
 
 export type MosqueJanaza = {

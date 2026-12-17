@@ -19,7 +19,7 @@ export function PageHeader({ title, topInset = 0 }: { title: string; topInset?: 
   return (
     <View style={[styles.header, { paddingTop: topInset + 8 }]}>
       <Pressable onPress={goBack} hitSlop={10} accessibilityLabel={t('common.back')} style={styles.back}>
-        <Ionicons name="chevron-back" size={22} color={mode === 'dark' ? '#EAF3F0' : '#0F1F2E'} />
+        <Ionicons name="chevron-back" size={22} color={mode === 'dark' ? '#EEF1FA' : '#0F1F2E'} />
       </Pressable>
       <Text style={styles.title} numberOfLines={1}>
         {title}
@@ -38,13 +38,13 @@ const useStyles = makeStyles(({ mode }) => {
       borderRadius: 18,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: dark ? '#122027' : '#FFFFFF',
+      backgroundColor: dark ? '#141B31' : '#FFFFFF',
     },
     title: {
       flex: 1,
       fontFamily: 'Newsreader_600SemiBold',
       fontSize: 26,
-      color: dark ? '#EAF3F0' : '#0F1F2E',
+      color: dark ? '#EEF1FA' : '#0F1F2E',
       letterSpacing: -0.3,
     },
   }

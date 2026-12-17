@@ -9,6 +9,7 @@ import meRoutes from './routes/me.js'
 import halalRoutes from './routes/halal.js'
 import adminAccessRoutes from './routes/adminAccess.js'
 import adminUsersRoutes from './routes/adminUsers.js'
+import feedbackRoutes from './routes/feedback.js'
 import { ensureDatabaseReady } from './db/ensureReady.js'
 import { isMemoryDatabase } from './db/pool.js'
 
@@ -84,6 +85,13 @@ const halalLimiter = rateLimit({
   message: { error: 'Too many requests. Please wait a moment.' },
 })
 
+const feedbackLimiter = rateLimit({
+  ...limitJson,
+  windowMs: 60 * 60 * 1000,
+  limit: 20,
+  message: { error: 'Too many messages. Please try again in an hour.' },
+})
+
 app.use(cors({
   origin(origin, callback) {
     if (!origin) return callback(null, true)
@@ -102,6 +110,7 @@ app.use('/api/chat', chatLimiter)
 app.use('/api/me', deleteLimiter)
 app.use('/api/me/password', passwordLimiter)
 app.use('/api/halal', halalLimiter)
+app.use('/api/feedback', feedbackLimiter)
 app.use('/api/me/admin-request', adminRequestLimiter)
 app.use('/api/me/admin-changes', adminChangeLimiter)
 
@@ -122,6 +131,7 @@ app.use('/api', meRoutes)
 app.use('/api', halalRoutes)
 app.use('/api', adminAccessRoutes)
 app.use('/api', adminUsersRoutes)
+app.use('/api', feedbackRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)

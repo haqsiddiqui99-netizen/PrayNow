@@ -42,7 +42,7 @@ export function MosqueNeedsSection({ mosqueId }: { mosqueId: string }) {
   const { mode } = useTheme()
   const { t } = useLanguage()
   const [needs, setNeeds] = useState<MosqueNeed[]>([])
-  const ink = mode === 'dark' ? '#EAF3F0' : '#0F1F2E'
+  const ink = mode === 'dark' ? '#EEF1FA' : '#0F1F2E'
 
   useEffect(() => {
     let alive = true
@@ -91,8 +91,8 @@ export function MosqueNeedsManager({ mosqueId }: { mosqueId: string }) {
   const { mode } = useTheme()
   const { t } = useLanguage()
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
 
   const [needs, setNeeds] = useState<MosqueNeed[]>([])
   const [kind, setKind] = useState<NeedKind>('volunteers')
@@ -245,9 +245,9 @@ export function MosqueNeedsManager({ mosqueId }: { mosqueId: string }) {
 
 const useStyles = makeStyles(({ mode, colors }) => {
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
-  const chip = dark ? '#1C3330' : '#EEF1F6'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
+  const chip = dark ? '#1E2745' : '#EEF1F6'
   const line = dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,31,46,0.09)'
   return {
     card: { backgroundColor: colors.surface2, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: colors.border, gap: 12 },

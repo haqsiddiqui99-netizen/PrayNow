@@ -48,8 +48,8 @@ export function MosqueCorrectionSheet({ mosque, visible, onClose }: Props) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
 
   useEffect(() => {
     if (!visible) return
@@ -218,9 +218,9 @@ export function MosqueCorrectionSheet({ mosque, visible, onClose }: Props) {
 
 const useStyles = makeStyles(({ mode }) => {
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
-  const chip = dark ? '#1C3330' : '#EEF1F6'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
+  const chip = dark ? '#1E2745' : '#EEF1F6'
   const line = dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,31,46,0.08)'
   return {
     backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(6,14,20,0.45)' },
@@ -231,7 +231,7 @@ const useStyles = makeStyles(({ mode }) => {
       paddingHorizontal: 18,
       borderTopLeftRadius: 28,
       borderTopRightRadius: 28,
-      backgroundColor: dark ? '#122027' : '#FFFFFF',
+      backgroundColor: dark ? '#141B31' : '#FFFFFF',
     },
     grip: {
       alignSelf: 'center',
@@ -276,7 +276,7 @@ const useStyles = makeStyles(({ mode }) => {
     },
     prayers: { flexDirection: 'row', gap: 6 },
     prayer: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 14, backgroundColor: chip },
-    chipOn: { backgroundColor: dark ? '#EAF3F0' : '#0F1F2E' },
+    chipOn: { backgroundColor: dark ? '#EEF1FA' : '#0F1F2E' },
     chipText: { fontFamily: F.semi, fontSize: 13, color: ink },
     chipTextOn: { color: dark ? '#0F1F2E' : '#FFFFFF' },
     current: { fontFamily: F.medium, fontSize: 12.5, color: muted, marginTop: 10 },
@@ -305,7 +305,7 @@ const useStyles = makeStyles(({ mode }) => {
       justifyContent: 'center',
       height: 48,
       borderRadius: 24,
-      backgroundColor: dark ? '#EAF3F0' : '#0F1F2E',
+      backgroundColor: dark ? '#EEF1FA' : '#0F1F2E',
     },
     saveText: { fontFamily: F.bold, fontSize: 15, color: dark ? '#0F1F2E' : '#FFFFFF' },
   }

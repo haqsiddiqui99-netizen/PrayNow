@@ -59,8 +59,8 @@ export default function ZakatScreen() {
   const goBack = useGoBack()
   const insets = useSafeAreaInsets()
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
   const [values, setValues] = useState<Partial<Record<FieldId, string>>>({})
   const [basis, setBasis] = useState<Basis>('silver')
   const loaded = useRef(false)
@@ -183,14 +183,14 @@ export default function ZakatScreen() {
 
 const useStyles = makeStyles(({ mode }) => {
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
   const onInk = dark ? '#0F1F2E' : '#FFFFFF'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
-  const card = dark ? '#122027' : '#FFFFFF'
-  const line = dark ? '#24343A' : '#E3E8EF'
-  const chip = dark ? '#1C3330' : '#F3F1EC'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
+  const card = dark ? '#141B31' : '#FFFFFF'
+  const line = dark ? '#27304E' : '#E3E8EF'
+  const chip = dark ? '#1E2745' : '#F3F1EC'
   return {
-    page: { flex: 1, backgroundColor: dark ? '#0C1818' : '#F6F4F0' },
+    page: { flex: 1, backgroundColor: dark ? '#0B1020' : '#F6F4F0' },
     header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, marginBottom: 8 },
     back: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: card },
     headerTitle: { fontFamily: 'Newsreader_600SemiBold', fontSize: 26, color: ink, letterSpacing: -0.3 },

@@ -240,6 +240,14 @@ const PLACE_TOKENS: Record<string, Readonly<Record<LocalizedLanguage, string>>> 
   banda: { hi: 'बांदा', ur: 'باندہ', ar: 'باندا' },
   uttar: { hi: 'उत्तर', ur: 'اتر', ar: 'أتر' },
   pradesh: { hi: 'प्रदेश', ur: 'پردیش', ar: 'براديش' },
+  maharashtra: { hi: 'महाराष्ट्र', ur: 'مہاراشٹر', ar: 'ماهاراشترا' },
+  bihar: { hi: 'बिहार', ur: 'بہار', ar: 'بيهار' },
+  gujarat: { hi: 'गुजरात', ur: 'گجرات', ar: 'غوجارات' },
+  karnataka: { hi: 'कर्नाटक', ur: 'کرناٹک', ar: 'كارناتاكا' },
+  telangana: { hi: 'तेलंगाना', ur: 'تلنگانہ', ar: 'تيلانغانا' },
+  tamil: { hi: 'तमिल', ur: 'تمل', ar: 'تاميل' },
+  nadu: { hi: 'नाडु', ur: 'ناڈو', ar: 'نادو' },
+  bengal: { hi: 'बंगाल', ur: 'بنگال', ar: 'البنغال' },
 
   // --- Well-known localities --------------------------------------------
   nizamuddin: { hi: 'निज़ामुद्दीन', ur: 'نظام الدین', ar: 'نظام الدين' },
@@ -307,6 +315,9 @@ export function localizePlaceName(text: string | null | undefined, language: Lan
   const cacheKey = `${language}\u0000${text}`
   const cached = cache.get(cacheKey)
   if (cached !== undefined) return cached
+
+  // Arabic puts the direction after the name, which word-by-word conversion cannot do.
+  if (language === 'ar' && text.trim().toLowerCase() === 'west bengal') return 'البنغال الغربية'
 
   const script = SCRIPT_BY_LANGUAGE[language]
   const localized = text.replace(LATIN_WORD, (token, offset: number) => {

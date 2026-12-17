@@ -41,7 +41,7 @@ export default function TrackerScreen() {
   const insets = useSafeAreaInsets()
   const { config } = useCityPrayer()
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
   const [store, setStore] = useState<TrackerStore>({})
   const today = useMemo(() => new Date(), [])
   const todayLog = store[dateKey(today)]
@@ -269,13 +269,13 @@ export default function TrackerScreen() {
 
 const useStyles = makeStyles(({ mode }) => {
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
-  const card = dark ? '#122027' : '#FFFFFF'
-  const line = dark ? '#24343A' : '#E3E8EF'
-  const chip = dark ? '#1C3330' : '#F3F1EC'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
+  const card = dark ? '#141B31' : '#FFFFFF'
+  const line = dark ? '#27304E' : '#E3E8EF'
+  const chip = dark ? '#1E2745' : '#F3F1EC'
   return {
-    page: { flex: 1, backgroundColor: dark ? '#0C1818' : '#F6F4F0' },
+    page: { flex: 1, backgroundColor: dark ? '#0B1020' : '#F6F4F0' },
     header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, marginBottom: 8 },
     back: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: card },
     headerTitle: { fontFamily: 'Newsreader_600SemiBold', fontSize: 26, color: ink, letterSpacing: -0.3 },
@@ -290,7 +290,7 @@ const useStyles = makeStyles(({ mode }) => {
     streakLabel: { fontFamily: 'Figtree_600SemiBold', fontSize: 12, color: muted },
     pips: { flexDirection: 'row', gap: 6, marginTop: 16 },
     pip: { flex: 1, height: 6, borderRadius: 3, backgroundColor: chip },
-    pipOn: { backgroundColor: dark ? '#EAF3F0' : '#0F1F2E' },
+    pipOn: { backgroundColor: dark ? '#EEF1FA' : '#0F1F2E' },
     week: {
       flexDirection: 'row',
       marginHorizontal: 12,
@@ -306,9 +306,9 @@ const useStyles = makeStyles(({ mode }) => {
     weekLabel: { fontFamily: 'Figtree_700Bold', fontSize: 11, color: muted },
     weekLabelOn: { color: ink },
     weekDot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-    weekDotOn: { backgroundColor: dark ? '#EAF3F0' : '#0F1F2E' },
+    weekDotOn: { backgroundColor: dark ? '#EEF1FA' : '#0F1F2E' },
     weekDotPartial: { backgroundColor: chip },
-    weekDotToday: { borderWidth: 1.5, borderColor: dark ? '#EAF3F0' : '#0F1F2E' },
+    weekDotToday: { borderWidth: 1.5, borderColor: dark ? '#EEF1FA' : '#0F1F2E' },
     weekNum: { fontFamily: 'Figtree_700Bold', fontSize: 12, color: ink },
     weekNumOn: { color: dark ? '#0F1F2E' : '#FFFFFF' },
     list: { marginHorizontal: 12, marginTop: 12, borderRadius: 22, backgroundColor: card, borderWidth: 1, borderColor: line, overflow: 'hidden' },
@@ -319,11 +319,11 @@ const useStyles = makeStyles(({ mode }) => {
       height: 26,
       borderRadius: 13,
       borderWidth: 1.5,
-      borderColor: dark ? '#3A4E4A' : '#D5DBE3',
+      borderColor: dark ? '#3A4670' : '#D5DBE3',
       alignItems: 'center',
       justifyContent: 'center',
     },
-    checkOn: { backgroundColor: dark ? '#EAF3F0' : '#0F1F2E', borderColor: dark ? '#EAF3F0' : '#0F1F2E' },
+    checkOn: { backgroundColor: dark ? '#EEF1FA' : '#0F1F2E', borderColor: dark ? '#EEF1FA' : '#0F1F2E' },
     prayer: { flex: 1, fontFamily: 'Figtree_700Bold', fontSize: 16, color: ink },
     prayerOn: { color: muted },
     time: { fontFamily: 'Figtree_600SemiBold', fontSize: 14, color: muted },
@@ -357,7 +357,7 @@ const useStyles = makeStyles(({ mode }) => {
     barLabel: { fontFamily: 'Figtree_600SemiBold', fontSize: 11, color: muted },
     facts: { marginTop: 14, gap: 6 },
     fact: { fontFamily: 'Figtree_600SemiBold', fontSize: 13, lineHeight: 18, color: ink },
-    qazaBtnMain: { paddingHorizontal: 12, backgroundColor: dark ? '#EAF3F0' : '#0F1F2E' },
+    qazaBtnMain: { paddingHorizontal: 12, backgroundColor: dark ? '#EEF1FA' : '#0F1F2E' },
     qazaBtnOff: { opacity: 0.35 },
     qazaBtnText: { fontFamily: 'Figtree_700Bold', fontSize: 12.5, color: dark ? '#0F1F2E' : '#FFFFFF' },
   }

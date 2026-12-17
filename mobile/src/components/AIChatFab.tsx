@@ -202,7 +202,7 @@ export function AIChatFab({ bottom }: { bottom: number }) {
       <Animated.View
         style={[
           styles.fab,
-          { backgroundColor: dark ? '#EAF3F0' : '#0F1F2E', transform: [{ translateY: floatY }, { rotate: sway }] },
+          { backgroundColor: dark ? '#EEF1FA' : '#0F1F2E', transform: [{ translateY: floatY }, { rotate: sway }] },
           pressed && styles.pressed,
           dragging && styles.lifted,
         ]}>

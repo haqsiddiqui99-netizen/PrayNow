@@ -40,13 +40,13 @@ const PALETTE = {
     buttonText: '#F7F4EE',
   },
   dark: {
-    page: '#141311',
-    ink: '#F4F0E8',
-    muted: '#C4BBB0',
-    soft: '#8A837A',
-    line: 'rgba(244,240,232,0.22)',
-    button: '#F4F0E8',
-    buttonText: '#161616',
+    page: '#0B1020',
+    ink: '#EEF1FA',
+    muted: '#BDC7E3',
+    soft: '#9DA9CC',
+    line: 'rgba(238,241,250,0.2)',
+    button: '#EEF1FA',
+    buttonText: '#0F1F2E',
   },
 } as const
 

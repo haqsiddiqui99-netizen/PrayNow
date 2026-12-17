@@ -45,8 +45,8 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
   const when = useEventWhen()
   const active = useJanaza(mosque.id)
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
 
   const [name, setName] = useState('')
   const [after, setAfter] = useState<PrayerName | null>('Asr')
@@ -226,9 +226,9 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
 
 const useStyles = makeStyles(({ mode }) => {
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
-  const chip = dark ? '#1C3330' : '#EEF1F6'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
+  const chip = dark ? '#1E2745' : '#EEF1F6'
   const line = dark ? 'rgba(255,255,255,0.08)' : 'rgba(15,31,46,0.09)'
   return {
     title: { fontFamily: F.display, fontSize: 21, lineHeight: 25, color: ink, letterSpacing: -0.3 },

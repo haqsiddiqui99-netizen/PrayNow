@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons'
-import { Redirect, useRouter } from 'expo-router'
-import { useEffect, useMemo, useState } from 'react'
+import { Redirect, useFocusEffect, useRouter } from 'expo-router'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { radius } from '@/src/constants/theme'
 import { useTheme } from '@/src/context/ThemeContext'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
-import { fetchAdminCorrections, fetchAdminMosqueRequests, fetchManagerMosques } from '@/src/services/api'
+import { fetchAdminCorrections, fetchAdminMosqueRequests, fetchFeedback, fetchManagerMosques } from '@/src/services/api'
 import type { Mosque } from '@/src/types'
 import { filterMosquesByMadhab, MOSQUE_MADHAB_OPTIONS, type MosqueMadhabId } from '@/src/utils/mosqueSort'
 import { isAppAdmin, isMosqueAdmin } from '@/src/utils/roles'
@@ -16,6 +16,7 @@ type Href =
   | '/admin/mosques'
   | '/admin/mosque-requests'
   | '/admin/corrections'
+  | '/admin/feedback'
   | '/admin/managers'
   | '/admin/users'
   | '/admin/halal-leads'
@@ -42,6 +43,7 @@ export default function AdminIndex() {
   const router = useRouter()
   const [pendingRequests, setPendingRequests] = useState<number | null>(null)
   const [pendingFixes, setPendingFixes] = useState<number | null>(null)
+  const [newFeedback, setNewFeedback] = useState<number | null>(null)
   const [mosques, setMosques] = useState<Mosque[] | null>(null)
 
   const isOwner = isAppAdmin(user)
@@ -62,6 +64,20 @@ export default function AdminIndex() {
       alive = false
     }
   }, [isOwner])
+
+  // Counted again on every visit, so it is right after messages are marked done.
+  useFocusEffect(
+    useCallback(() => {
+      if (!isOwner) return
+      let alive = true
+      fetchFeedback('new')
+        .then((result) => alive && setNewFeedback(result.newCount))
+        .catch(() => {})
+      return () => {
+        alive = false
+      }
+    }, [isOwner]),
+  )
 
   const schools = useMemo(() => {
     if (!mosques) return []
@@ -110,6 +126,14 @@ export default function AdminIndex() {
       icon: 'flag-outline',
       tone: 'warning',
       badge: pendingFixes,
+    },
+    {
+      title: 'Feedback',
+      desc: 'Problems, ideas and questions people send from Help and feedback',
+      href: '/admin/feedback',
+      icon: 'chatbubbles-outline',
+      tone: 'warning',
+      badge: newFeedback,
     },
   ]
 

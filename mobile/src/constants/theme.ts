@@ -111,26 +111,26 @@ const darkColors: ThemeColors = {
   successBg: '#14321f',
   warning: '#fb923c',
   warningBg: '#3a2412',
-  surface0: '#0b1120',
-  surface1: '#151d2e',
-  surface2: '#1a2436',
-  textPrimary: '#e9eef8',
-  textSecondary: '#a3b0c6',
-  textMuted: '#6f7f99',
-  border: '#2a3549',
+  surface0: '#0B1020',
+  surface1: '#10162A',
+  surface2: '#141B31',
+  textPrimary: '#EEF1FA',
+  textSecondary: '#BDC7E3',
+  textMuted: '#9DA9CC',
+  border: '#27304E',
   heroGradientEnd: '#3b6fc4',
   tabActive: '#9dc0ff',
   tabInactive: '#7f8da3',
-  headerBg: '#111a2b',
+  headerBg: '#141B31',
   pageAccent: '#c2ccdd',
   pageAccentSoft: '#1f2937',
   gridBorder: 'rgba(226,232,240,0.14)',
   pillBorder: '#2f465e',
   selectedBg: '#46597a',
   selectedText: '#ffffff',
-  tabBarBg: '#111a2b',
-  tabBarBorder: '#2a3549',
-  surfaceScrim: 'rgba(11, 17, 32, 0.82)',
+  tabBarBg: '#141B31',
+  tabBarBorder: '#27304E',
+  surfaceScrim: 'rgba(11, 16, 32, 0.82)',
   warningText: '#fdba74',
   warningBorder: 'rgba(251,146,60,0.42)',
   successText: '#6ee7a0',
@@ -145,18 +145,26 @@ export const palettes: Record<ThemeMode, ThemeColors> = {
 /**
  * Warm paper palette shared by the newer screens (home, calendar, halal).
  * Light ink is navy; dark ink is the pale page colour, so buttons invert cleanly.
+ * Dark surfaces are midnight navy, the family of the night sky on the Home card.
  */
 export function paperColors(mode: ThemeMode | string) {
   const dark = mode === 'dark'
   return {
-    page: dark ? '#0C1818' : '#F6F4F0',
-    ink: dark ? '#EAF3F0' : '#0F1F2E',
-    muted: dark ? '#9DBAB4' : '#5A6676',
-    faint: dark ? '#6F8A86' : '#9AA3AE',
-    card: dark ? '#122027' : '#FFFFFF',
-    line: dark ? '#24343A' : '#E3E8EF',
-    chip: dark ? '#1C3330' : '#F3F1EC',
+    page: dark ? '#0B1020' : '#F6F4F0',
+    ink: dark ? '#EEF1FA' : '#0F1F2E',
+    muted: dark ? '#BDC7E3' : '#5A6676',
+    faint: dark ? '#8F9BC0' : '#9AA3AE',
+    card: dark ? '#141B31' : '#FFFFFF',
+    line: dark ? '#27304E' : '#E3E8EF',
+    chip: dark ? '#1E2745' : '#F3F1EC',
     onInk: dark ? '#0F1F2E' : '#FFFFFF',
+    /** Gold in the dark for the few things to notice first; plain ink in the light. */
+    accent: dark ? '#F2C36B' : '#0F1F2E',
+    onAccent: dark ? '#1A1405' : '#FFFFFF',
+    /** The one strong card on a page, with white text in both modes. */
+    hero: dark ? '#232C5E' : '#0F1F2E',
+    onHero: '#FFFFFF',
+    heroMuted: dark ? '#BCC5E8' : '#C3CCD6',
   }
 }
 

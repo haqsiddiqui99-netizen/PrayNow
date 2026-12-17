@@ -1,6 +1,6 @@
 import type { Mosque } from '@/src/types'
 
-/** The mosque record has no state column, so the owner list maps each known city to its state. */
+/** No record carries a state, so each known city is mapped here. A city in no row shows under "Other". */
 const CITY_STATE: Record<string, string> = {
   mumbai: 'Maharashtra',
   'navi mumbai': 'Maharashtra',

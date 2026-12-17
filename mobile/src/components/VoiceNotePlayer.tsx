@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio'
 import { Pressable, Text, View } from 'react-native'
 import { getApiBaseUrl } from '@/src/config/api'
-import { makeStyles } from '@/src/context/ThemeContext'
+import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 
 function formatSeconds(value: number) {
   const total = Math.max(0, Math.round(value || 0))
@@ -12,6 +12,7 @@ function formatSeconds(value: number) {
 /** Plays a mosque voice note. `source` is an API path or a local recording uri. */
 export function VoiceNotePlayer({ source, tone = 'light' }: { source: string; tone?: 'light' | 'dark' }) {
   const styles = useStyles()
+  const { mode } = useTheme()
   const uri = source.startsWith('/') ? `${getApiBaseUrl()}${source}` : source
   const player = useAudioPlayer({ uri })
   const status = useAudioPlayerStatus(player)
@@ -39,7 +40,7 @@ export function VoiceNotePlayer({ source, tone = 'light' }: { source: string; to
       accessibilityRole="button"
       accessibilityLabel={playing ? 'Pause voice note' : 'Play voice note'}>
       <View style={styles.knob}>
-        <Ionicons name={playing ? 'pause' : 'play'} size={16} color="#fff" style={playing ? undefined : { marginLeft: 2 }} />
+        <Ionicons name={playing ? 'pause' : 'play'} size={16} color={mode === 'dark' ? '#0F1F2E' : '#FFFFFF'} style={playing ? undefined : { marginLeft: 2 }} />
       </View>
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${progress * 100}%` }]} />
@@ -58,7 +59,7 @@ const useStyles = makeStyles(({ mode }) => ({
     paddingLeft: 6,
     paddingRight: 12,
     borderRadius: 999,
-    backgroundColor: mode === 'dark' ? '#1C3330' : '#EEF1F6',
+    backgroundColor: mode === 'dark' ? '#1E2745' : '#EEF1F6',
     marginTop: 8,
   },
   wrapDark: { backgroundColor: 'rgba(255,255,255,0.12)' },
@@ -66,7 +67,7 @@ const useStyles = makeStyles(({ mode }) => ({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: '#0F1F2E',
+    backgroundColor: mode === 'dark' ? '#EEF1FA' : '#0F1F2E',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -77,6 +78,6 @@ const useStyles = makeStyles(({ mode }) => ({
     backgroundColor: mode === 'dark' ? 'rgba(255,255,255,0.14)' : 'rgba(15,31,46,0.15)',
     overflow: 'hidden',
   },
-  fill: { height: 4, backgroundColor: '#0F1F2E' },
-  time: { fontFamily: 'Figtree_600SemiBold', fontSize: 12, color: mode === 'dark' ? '#9DBAB4' : '#1B5E52' },
+  fill: { height: 4, backgroundColor: mode === 'dark' ? '#EEF1FA' : '#0F1F2E' },
+  time: { fontFamily: 'Figtree_600SemiBold', fontSize: 12, color: mode === 'dark' ? '#BDC7E3' : '#1B5E52' },
 }))

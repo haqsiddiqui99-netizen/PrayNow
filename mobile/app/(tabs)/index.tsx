@@ -187,12 +187,6 @@ export default function HomeScreen() {
   const nearbyTotal = nearbyAll.length
   const activeFilterCount =
     (radiusKm !== DEFAULT_MOSQUE_RADIUS_KM ? 1 : 0) + facilityFilter.length
-  const locationLine = locLoading
-    ? t('common.updating')
-    : location.region && location.region !== location.city
-      ? `${location.region}, ${location.city}`
-      : location.label
-
   const selectedLocationId = savedLocations.find(
     (item) =>
       item.city === location.city &&
@@ -200,7 +194,9 @@ export default function HomeScreen() {
       Math.abs(item.lng - location.lng) < 0.02,
   )?.id ?? savedLocations[0]?.id ?? null
 
-  const headerLocationText = locLoading ? t('common.updating') : locationLine
+  const headerLocationText = locLoading
+    ? t('common.updating')
+    : placeName(location.supportedCity?.name ?? location.city)
 
   const radiusScope =
     radiusKm >= CITY_RADIUS_KM
@@ -227,7 +223,7 @@ export default function HomeScreen() {
       compact
       modes={HOME_SORT_MODES}
       showIcons={false}
-      hintBackgroundColor={mode === 'dark' ? '#122027' : '#FFFFFF'}
+      hintBackgroundColor={mode === 'dark' ? '#141B31' : '#FFFFFF'}
       trailing={
         <>
           {venueChips.map((v) => {

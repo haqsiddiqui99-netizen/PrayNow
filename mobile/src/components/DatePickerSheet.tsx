@@ -44,8 +44,8 @@ export function DatePickerSheet({
   const { language, digits } = useLanguage()
   const locale = localeOf(language)
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
 
   const [month, setMonth] = useState(() => new Date(value.getFullYear(), value.getMonth(), 1))
   useEffect(() => {
@@ -138,13 +138,13 @@ export function DatePickerSheet({
 
 const useStyles = makeStyles(({ mode }) => {
   const dark = mode === 'dark'
-  const ink = dark ? '#EAF3F0' : '#0F1F2E'
-  const muted = dark ? '#9DBAB4' : '#5A6676'
+  const ink = dark ? '#EEF1FA' : '#0F1F2E'
+  const muted = dark ? '#BDC7E3' : '#5A6676'
   return {
     backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.32)' },
     dismiss: { flex: 1 },
     sheet: {
-      backgroundColor: dark ? '#102421' : '#FBFBFC',
+      backgroundColor: dark ? '#121930' : '#FBFBFC',
       borderTopLeftRadius: 22,
       borderTopRightRadius: 22,
       paddingHorizontal: 18,
@@ -159,7 +159,7 @@ const useStyles = makeStyles(({ mode }) => {
       borderRadius: 17,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: dark ? '#1C3330' : '#EEF1F6',
+      backgroundColor: dark ? '#1E2745' : '#EEF1F6',
     },
     off: { opacity: 0.3 },
     month: { fontFamily: F.bold, fontSize: 15, color: ink },
