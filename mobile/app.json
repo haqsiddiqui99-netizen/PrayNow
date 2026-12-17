@@ -33,7 +33,8 @@
     },
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "favicon": "./assets/brand/favicon.png"
     },
     "plugins": [
       "expo-router",

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Ionicons } from '@expo/vector-icons'
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { TabBarIcon, type TabBarIconName } from '@/src/components/TabBarIcon'
 import { UserMenu } from '@/src/components/UserMenu'
 import { HEADER_BUTTON_HEIGHT, HEADER_CONTROL_HEIGHT } from '@/src/constants/layout'
@@ -8,6 +8,12 @@ import { paperColors, radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { scriptTextStyle } from '@/src/utils/scriptText'
+
+/** The app icon's pin. Its outline turns light on the dark header. */
+const LOGO = {
+  light: require('../../assets/brand/pin.png'),
+  dark: require('../../assets/brand/pin-on-dark.png'),
+}
 
 /** Breathing room between the status bar and the first header row. */
 const HEADER_TOP_GAP = 6
@@ -84,7 +90,7 @@ type AppHeaderProps = {
 }
 
 /**
- * Home header is one row: the app name on the left, the city pill and account
+ * Home header is one row: the logo and app name on the left, the city pill and account
  * menu on the right. Appearance, language and messages live inside the account
  * menu rather than as separate header controls.
  */
@@ -95,11 +101,13 @@ export function AppHeader({
   onMeasureHeight,
 }: AppHeaderProps) {
   const styles = useStyles()
+  const { mode } = useTheme()
 
   return (
     <HeaderShell topInset={topInset} onMeasureHeight={onMeasureHeight}>
       <View style={styles.homeRow}>
         <View style={styles.greetingBlock}>
+          <Image source={mode === 'dark' ? LOGO.dark : LOGO.light} style={styles.logo} resizeMode="contain" alt="" accessibilityIgnoresInvertColors />
           <Text style={styles.greetingName} numberOfLines={1}>
             PrayNow
           </Text>
@@ -212,11 +220,17 @@ const useStyles = makeStyles(({ mode }) => {
     gap: 10,
     minHeight: HEADER_BUTTON_HEIGHT,
   },
+  // Keeps its full width, so a long city name is shortened before the app name is.
   greetingBlock: {
-    flex: 1,
-    minWidth: 0,
+    flexGrow: 1,
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
+  logo: { width: 26, height: 34 },
   greetingName: {
+    flexShrink: 1,
     fontFamily: 'Newsreader_600SemiBold',
     fontSize: 25,
     lineHeight: 32,

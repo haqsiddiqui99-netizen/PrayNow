@@ -6,6 +6,8 @@ import { MosquesDesk } from './pages/MosquesDesk'
 import { Overview } from './pages/Overview'
 import { PeopleDesk } from './pages/PeopleDesk'
 import { QueuesDesk } from './pages/QueuesDesk'
+import pinOnDark from './pin-on-dark.svg'
+import pin from './pin.svg'
 
 export type DeskPage = 'overview' | 'people' | 'mosques' | 'queues' | 'halal' | 'city'
 
@@ -30,7 +32,7 @@ export function PortalApp() {
     <div className="shell">
       <aside className="side">
         <div className="brand">
-          <img className="brand-mark" src="/favicon.svg" alt="" />
+          <img className="brand-mark" src={pinOnDark} alt="" />
           <div>
             <p className="brand-kicker">PrayNow</p>
             <h1>Desk</h1>
@@ -96,7 +98,7 @@ function SignIn({ onSuccess }: { onSuccess: (user: PortalUser) => void }) {
             .finally(() => setBusy(false))
         }}
       >
-        <img className="gate-mark" src="/favicon.svg" alt="" />
+        <img className="gate-mark" src={pin} alt="" />
         <p className="brand-kicker">PrayNow</p>
         <h1>Owner desk</h1>
         <p className="lede">

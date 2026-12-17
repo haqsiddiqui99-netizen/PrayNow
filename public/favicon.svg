@@ -1,24 +1,8 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="fbg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1565C0"/>
-      <stop offset="100%" stop-color="#0A3D8F"/>
-    </linearGradient></defs>
-  
-    <clipPath id="fav"><rect x="0" y="0" width="64" height="64" rx="14"/></clipPath>
-    <g clip-path="url(#fav)">
-      <rect x="0" y="0" width="64" height="64" fill="url(#fbg)"/>
-      <g transform="translate(32 32) scale(0.05375) translate(-512 -512)">
-        
-    <path d="M 286 768 L 286 518 C 286 338 378 232 512 152 C 646 232 738 338 738 518 L 738 768" fill="none" stroke="#FFFFFF" stroke-width="82" stroke-linecap="round" stroke-linejoin="round"/>
-    
-    <mask id="favm">
-      <rect x="-400" y="-400" width="2000" height="2000" fill="#000"/>
-      <circle cx="536" cy="512" r="122" fill="#fff"/>
-      <circle cx="579.92" cy="487.6" r="92.72" fill="#000"/>
-    </mask>
-    <circle cx="536" cy="512" r="122" fill="#E8C56B" mask="url(#favm)"/>
-      </g>
-    </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="152 150 720 720">
+  <!-- The app icon's pin, with clean and heavier lines so it stays sharp at small sizes. -->
+  <style>@media (prefers-color-scheme: dark) { .line { stroke: #EEF1FA } }</style>
+  <path class="line" d="M310.8 586.7A255 255 0 1 1 713.2 586.7L512 845Z" fill="#9ABBDA" stroke="#242C48" stroke-width="32" stroke-linejoin="round"/>
+  <circle class="line" cx="512" cy="430" r="168" fill="#80B4C0" stroke="#242C48" stroke-width="24"/>
+  <path d="M517.1 324.8A112 112 0 1 0 609.4 473.9A90 90 0 1 1 517.1 324.8Z" fill="#F0C766" stroke="#242C48" stroke-width="14" stroke-linejoin="round"/>
+  <polygon points="574,384 584,412 613,413 590,431 598,459 574,443 550,459 558,431 535,413 564,412" fill="#F0C766" stroke="#242C48" stroke-width="8" stroke-linejoin="round"/>
 </svg>

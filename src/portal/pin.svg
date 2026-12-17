@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="554" height="720" viewBox="235 150 554 720">
+  <!-- The app icon's pin, with clean and heavier lines so it stays sharp at small sizes. -->
+  <path class="line" d="M310.8 586.7A255 255 0 1 1 713.2 586.7L512 845Z" fill="#9ABBDA" stroke="#242C48" stroke-width="32" stroke-linejoin="round"/>
+  <circle class="line" cx="512" cy="430" r="168" fill="#80B4C0" stroke="#242C48" stroke-width="24"/>
+  <path d="M517.1 324.8A112 112 0 1 0 609.4 473.9A90 90 0 1 1 517.1 324.8Z" fill="#F0C766" stroke="#242C48" stroke-width="14" stroke-linejoin="round"/>
+  <polygon points="574,384 584,412 613,413 590,431 598,459 574,443 550,459 558,431 535,413 564,412" fill="#F0C766" stroke="#242C48" stroke-width="8" stroke-linejoin="round"/>
+</svg>
