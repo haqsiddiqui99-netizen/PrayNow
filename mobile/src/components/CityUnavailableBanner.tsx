@@ -1,26 +1,19 @@
 import { Text, View } from 'react-native'
-import { supportedCityNames } from '@/src/constants/cities'
+import { getSupportedCities } from '@/src/constants/cities'
 import { paperColors } from '@/src/constants/theme'
+import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles } from '@/src/context/ThemeContext'
 
-export function CityUnavailableBanner({
-  detectedCity,
-  country,
-}: {
-  detectedCity: string
-  country?: string
-}) {
+export function CityUnavailableBanner({ detectedCity }: { detectedCity: string }) {
   const styles = useStyles()
+  const { t, placeName } = useLanguage()
   return (
     <View style={styles.banner}>
-      <Text style={styles.title}>City not covered yet</Text>
-      <Text style={styles.body}>
-        We detected {detectedCity}{country ? `, ${country}` : ''}, but PrayNow does not have mosques
-        listed there yet.
+      <Text style={styles.title}>
+        {detectedCity ? t('loc.soonTitle', { place: placeName(detectedCity) }) : t('loc.soonTitleHere')}
       </Text>
-      <Text style={styles.body}>
-        Available now: <Text style={styles.strong}>{supportedCityNames()}</Text>. More cities coming soon.
-      </Text>
+      <Text style={styles.body}>{t('loc.soonBody')}</Text>
+      <Text style={[styles.body, styles.strong]}>{getSupportedCities().map((c) => placeName(c.name)).join(', ')}</Text>
     </View>
   )
 }

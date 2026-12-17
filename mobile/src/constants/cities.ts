@@ -249,9 +249,3 @@ export function mosqueBelongsToCity(mosqueCity: string | undefined, supported: S
   }
   return supported.aliases.some((alias) => normalized.includes(alias) || alias.includes(normalized))
 }
-
-export function supportedCityNames(): string {
-  return getSupportedCities()
-    .map((c) => c.name)
-    .join(', ')
-}

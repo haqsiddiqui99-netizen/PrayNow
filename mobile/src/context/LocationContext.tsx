@@ -16,7 +16,13 @@ import {
   upsertSavedLocation,
   type SavedLocation,
 } from '@/src/services/savedLocations'
-import { formatLocationLabel } from '@/src/utils/geo'
+import { formatLocationLabel, haversineKm } from '@/src/utils/geo'
+
+/**
+ * What came of looking for a place. `uncovered` means it is outside our cities:
+ * the current city is then kept. `place` is empty when its name is not known.
+ */
+export type LocationResult = { status: 'ok' } | { status: 'uncovered'; place: string } | { status: 'failed' }
 
 export interface UserLocation {
   lat: number
@@ -35,10 +41,12 @@ type LocationContextValue = {
   savedLocations: SavedLocation[]
   loading: boolean
   refresh: () => Promise<boolean>
+  /** GPS for the city picker: switches only when the place is in one of our cities. */
+  locateCity: () => Promise<LocationResult>
   selectCity: (city: SupportedCity) => Promise<void>
   selectSavedLocation: (saved: SavedLocation) => Promise<void>
   removeSavedLocation: (id: string) => Promise<void>
-  searchAddress: (query: string) => Promise<boolean>
+  searchAddress: (query: string) => Promise<LocationResult>
 }
 
 function toUserLocation(input: {
@@ -88,6 +96,22 @@ const defaultLocation = toUserLocation({
 
 /** Native GPS often fails indoors with "6000ms timeout exceeded" — keep UX quiet. */
 const GPS_TIMEOUT_MS = 15000
+
+/** Without a place name (the web has no geocoder), a fix this close counts as being in the city. */
+const CITY_REACH_KM = 30
+
+function nearestCoveredCity(lat: number, lng: number): SupportedCity | null {
+  let best: SupportedCity | null = null
+  let bestKm = CITY_REACH_KM
+  for (const city of getSupportedCities()) {
+    const km = haversineKm(lat, lng, city.lat, city.lng)
+    if (km <= bestKm) {
+      best = city
+      bestKm = km
+    }
+  }
+  return best
+}
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -140,7 +164,8 @@ const LocationContext = createContext<LocationContextValue>({
   selectCity: async () => {},
   selectSavedLocation: async () => {},
   removeSavedLocation: async () => {},
-  searchAddress: async () => false,
+  locateCity: async () => ({ status: 'failed' }),
+  searchAddress: async () => ({ status: 'failed' }),
 })
 
 export function LocationProvider({ children }: { children: ReactNode }) {
@@ -183,14 +208,14 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     [reloadCityPrayer],
   )
 
-  const refresh = useCallback(async (): Promise<boolean> => {
+  const locate = useCallback(async (coveredOnly: boolean): Promise<LocationResult> => {
     setLoading(true)
     try {
       const servicesEnabled = await Location.hasServicesEnabledAsync()
       if (!servicesEnabled) {
         // Keep saved city — don't block the home screen
         setLocation((prev) => ({ ...prev, isLive: false, error: undefined }))
-        return false
+        return { status: 'failed' }
       }
 
       let permission = await Location.getForegroundPermissionsAsync()
@@ -199,13 +224,13 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       }
       if (permission.status !== 'granted') {
         setLocation((prev) => ({ ...prev, isLive: false, error: undefined }))
-        return false
+        return { status: 'failed' }
       }
 
       const pos = await readDevicePosition()
       if (!pos) {
         setLocation((prev) => ({ ...prev, isLive: false, error: undefined }))
-        return false
+        return { status: 'failed' }
       }
 
       let city = LOCATION.city
@@ -224,23 +249,25 @@ export function LocationProvider({ children }: { children: ReactNode }) {
         region = geo?.district || geo?.subregion || geo?.city || city
         country = geo?.country || LOCATION.country
       } catch {
-        // Keep coords with previous/default city labels if reverse geocode is slow
-        city = LOCATION.city
-        region = LOCATION.city
-        country = LOCATION.country
+        // No place name: go by distance to our cities, or the default label when none is near
+        const near = nearestCoveredCity(pos.coords.latitude, pos.coords.longitude)
+        if (!near && coveredOnly) return { status: 'uncovered', place: '' }
+        city = near?.name ?? LOCATION.city
+        region = city
+        country = near?.country ?? LOCATION.country
       }
 
-      await applyLocation(
-        toUserLocation({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          city,
-          region,
-          country,
-          isLive: true,
-        }),
-      )
-      return true
+      const next = toUserLocation({
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        city,
+        region,
+        country,
+        isLive: true,
+      })
+      if (coveredOnly && !next.supportedCity) return { status: 'uncovered', place: city }
+      await applyLocation(next)
+      return { status: 'ok' }
     } catch (e) {
       // Never surface raw "6000ms timeout exceeded" to the user
       setLocation((prev) => ({
@@ -248,11 +275,14 @@ export function LocationProvider({ children }: { children: ReactNode }) {
         isLive: false,
         error: isTimeoutError(e) ? undefined : e instanceof Error ? e.message : 'Location unavailable',
       }))
-      return false
+      return { status: 'failed' }
     } finally {
       setLoading(false)
     }
   }, [applyLocation])
+
+  const refresh = useCallback(async () => (await locate(false)).status === 'ok', [locate])
+  const locateCity = useCallback(() => locate(true), [locate])
 
   // Saved city is used as-is. GPS and reverse geocode run only when refresh() is called.
   useEffect(() => {
@@ -333,11 +363,11 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   )
 
   const searchAddress = useCallback(
-    async (query: string): Promise<boolean> => {
+    async (query: string): Promise<LocationResult> => {
       setLoading(true)
       try {
         const trimmed = query.trim()
-        if (!trimmed) return false
+        if (!trimmed) return { status: 'failed' }
 
         const digitsOnly = trimmed.replace(/\D/g, '')
         if (digitsOnly.length >= 3 && digitsOnly.length <= 6 && /^\d+$/.test(trimmed.replace(/\s/g, ''))) {
@@ -353,7 +383,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
                 isLive: false,
               }),
             )
-            return true
+            return { status: 'ok' }
           }
         }
 
@@ -378,43 +408,46 @@ export function LocationProvider({ children }: { children: ReactNode }) {
               isLive: false,
             }),
           )
-          return true
+          return { status: 'ok' }
         }
 
-        const candidates = [trimmed, `${trimmed}, India`]
+        // Not one of our names or PINs: it may still be an area inside one of our cities.
+        const candidates = [`${trimmed}, India`, trimmed]
         let hit: Location.LocationGeocodedLocation | null = null
-
-        for (const candidate of candidates) {
-          const results = await Location.geocodeAsync(candidate)
-          if (results.length > 0) {
-            hit = results[0]
-            break
+        let geo: Location.LocationGeocodedAddress | undefined
+        try {
+          for (const candidate of candidates) {
+            const results = await Location.geocodeAsync(candidate)
+            if (results.length > 0) {
+              hit = results[0]
+              break
+            }
           }
+          if (hit) {
+            ;[geo] = await Location.reverseGeocodeAsync({ latitude: hit.latitude, longitude: hit.longitude })
+          }
+        } catch {
+          // The web has no geocoder, and a phone may be offline
         }
+        if (!hit) return { status: 'uncovered', place: trimmed }
 
-        if (!hit) return false
-
-        const [geo] = await Location.reverseGeocodeAsync({
-          latitude: hit.latitude,
-          longitude: hit.longitude,
-        })
         const city = geo?.city || geo?.subregion || trimmed
         const region = geo?.district || geo?.subregion || city
         const country = geo?.country || LOCATION.country
 
-        await applyLocation(
-          toUserLocation({
-            lat: hit.latitude,
-            lng: hit.longitude,
-            city,
-            region,
-            country,
-            isLive: false,
-          }),
-        )
-        return true
+        const next = toUserLocation({
+          lat: hit.latitude,
+          lng: hit.longitude,
+          city,
+          region,
+          country,
+          isLive: false,
+        })
+        if (!next.supportedCity) return { status: 'uncovered', place: trimmed }
+        await applyLocation(next)
+        return { status: 'ok' }
       } catch {
-        return false
+        return { status: 'failed' }
       } finally {
         setLoading(false)
       }
@@ -431,9 +464,10 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       selectCity,
       selectSavedLocation,
       removeSavedLocation,
+      locateCity,
       searchAddress,
     }),
-    [location, savedLocations, loading, refresh, selectCity, selectSavedLocation, removeSavedLocation, searchAddress],
+    [location, savedLocations, loading, refresh, locateCity, selectCity, selectSavedLocation, removeSavedLocation, searchAddress],
   )
 
   return <LocationContext.Provider value={value}>{children}</LocationContext.Provider>

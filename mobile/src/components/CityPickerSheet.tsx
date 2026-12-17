@@ -6,95 +6,22 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getSupportedCities, type SupportedCity } from '@/src/constants/cities'
-import { radius } from '@/src/constants/theme'
-import { useAuth } from '@/src/context/AuthContext'
+import { paperColors } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import type { LocationResult } from '@/src/context/LocationContext'
 import type { SavedLocation } from '@/src/services/savedLocations'
+import { scriptTextStyle } from '@/src/utils/scriptText'
 
-function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }) {
-  const styles = useStyles()
-  return (
-    <View style={styles.sectionHeader}>
-      <Text style={styles.sectionLabel}>{title}</Text>
-      {subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}
-    </View>
-  )
-}
-
-function LocationRow({
-  title,
-  lines,
-  active,
-  icon,
-  activeIcon,
-  onPress,
-  onDelete,
-}: {
-  title: string
-  lines: string[]
-  active: boolean
-  icon: keyof typeof Ionicons.glyphMap
-  activeIcon?: keyof typeof Ionicons.glyphMap
-  onPress: () => void
-  onDelete?: () => void
-}) {
-  const styles = useStyles()
-  const { colors } = useTheme()
-  const { t } = useLanguage()
-  const glyph = active && activeIcon ? activeIcon : icon
-  const iconColor = active ? colors.textPrimary : colors.textSecondary
-
-  return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.locationRow,
-        active && styles.locationRowActive,
-        pressed && styles.locationRowPressed,
-      ]}
-      onPress={onPress}>
-      <View style={[styles.iconCircle, active && styles.iconCircleActive]}>
-        <Ionicons name={glyph} size={15} color={iconColor} />
-      </View>
-      <View style={styles.locationTextWrap}>
-        <View style={styles.locationTitleRow}>
-          <Text style={[styles.locationTitle, active && styles.locationTitleActive]} numberOfLines={1}>
-            {title}
-          </Text>
-          {active ? (
-            <View style={styles.selectedBadge}>
-              <Text style={styles.selectedBadgeText}>{t('loc.selected')}</Text>
-            </View>
-          ) : null}
-        </View>
-        {lines.map((line, i) => (
-          <Text key={i} style={styles.locationSubtitle} numberOfLines={1}>
-            {line}
-          </Text>
-        ))}
-      </View>
-      <View style={styles.rowActions}>
-        {active ? <Ionicons name="checkmark-circle" size={18} color={colors.textPrimary} /> : null}
-        {onDelete ? (
-          <Pressable
-            style={({ pressed }) => [styles.deleteBtn, pressed && styles.deleteBtnPressed]}
-            onPress={onDelete}
-            hitSlop={8}
-            accessibilityLabel={t('loc.remove', { name: title })}>
-            <Ionicons name="trash-outline" size={16} color={colors.accent} />
-          </Pressable>
-        ) : null}
-      </View>
-    </Pressable>
-  )
-}
+/** From this width the city tiles get a third column. */
+const THREE_COLUMN_WIDTH = 600
 
 export function CityPickerSheet({
   visible,
@@ -118,229 +45,288 @@ export function CityPickerSheet({
   onSelectCity: (city: SupportedCity) => Promise<void>
   onSelectSavedLocation: (location: SavedLocation) => Promise<void>
   onRemoveSavedLocation: (id: string) => Promise<void>
-  onSearchAddress: (query: string) => Promise<boolean>
-  onUseCurrentLocation: () => Promise<boolean>
+  onSearchAddress: (query: string) => Promise<LocationResult>
+  onUseCurrentLocation: () => Promise<LocationResult>
   onClose: () => void
   searching?: boolean
 }) {
   const styles = useStyles()
-  const { colors } = useTheme()
+  const { mode } = useTheme()
+  const paper = paperColors(mode)
   const insets = useSafeAreaInsets()
-  const { user, isGuest } = useAuth()
-  const { t, placeName } = useLanguage()
+  const { width } = useWindowDimensions()
+  const { t, language, placeName } = useLanguage()
   const [query, setQuery] = useState('')
+  const [focused, setFocused] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [error, setError] = useState('')
+  /** A place we looked up and do not cover; empty when GPS gave no name. */
+  const [uncovered, setUncovered] = useState<string | null>(null)
+
+  const clearNotices = () => {
+    setError('')
+    setUncovered(null)
+  }
 
   useEffect(() => {
     if (!visible) {
       setQuery('')
       setError('')
+      setUncovered(null)
+      setEditing(false)
+      setFocused(false)
     }
   }, [visible])
 
   const allCities = useMemo(() => {
     const list = cities?.length ? cities : getSupportedCities()
     return [...list].sort((a, b) => a.name.localeCompare(b.name))
-  }, [cities])
+    // Read the list again on opening: it may have arrived from the server since.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cities, visible])
 
-  const filteredCities = useMemo(() => {
-    const needle = query.trim().toLowerCase()
+  const needle = query.trim().toLowerCase()
+
+  const shownCities = useMemo(() => {
     if (!needle) return allCities
     const digits = needle.replace(/\D/g, '')
     return allCities.filter(
       (city) =>
         city.name.toLowerCase().includes(needle) ||
-        city.country.toLowerCase().includes(needle) ||
+        placeName(city.name).toLowerCase().includes(needle) ||
         city.aliases.some((alias) => alias.includes(needle)) ||
         (digits.length >= 3 &&
-          ((city.pinCodes || []).some((p) => p.includes(digits) || digits.startsWith(p.slice(0, digits.length))) ||
+          ((city.pinCodes || []).some((p) => p.includes(digits)) ||
             (city.pinPrefixes || []).some((p) => digits.startsWith(p) || p.startsWith(digits)))),
     )
-  }, [allCities, query])
+  }, [allCities, needle, placeName])
 
-  const filteredSaved = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    if (!needle) return savedLocations
-    return savedLocations.filter(
-      (item) =>
-        item.city.toLowerCase().includes(needle) ||
-        item.region.toLowerCase().includes(needle) ||
-        item.label.toLowerCase().includes(needle) ||
-        item.country.toLowerCase().includes(needle),
-    )
-  }, [query, savedLocations])
+  // The city in use is on the card above, so it is left out here and cannot be removed by mistake.
+  const recents = useMemo(
+    () =>
+      savedLocations.filter(
+        (item) =>
+          item.id !== selectedLocationId &&
+          (!needle ||
+            [item.city, placeName(item.city), item.region, item.label].some((text) => text.toLowerCase().includes(needle))),
+      ),
+    [savedLocations, selectedLocationId, needle, placeName],
+  )
+
+  /** The city alone, or the fuller label when two saved places share a city. */
+  const recentName = (item: SavedLocation) =>
+    savedLocations.filter((other) => other.city === item.city).length > 1 ? item.label : placeName(item.city)
+
+  const showResult = (result: LocationResult, failText: string) => {
+    if (result.status === 'ok') onClose()
+    else if (result.status === 'uncovered') setUncovered(result.place)
+    else setError(failText)
+  }
 
   const submitSearch = async () => {
     const trimmed = query.trim()
     if (!trimmed) return
-    setError('')
-    const ok = await onSearchAddress(trimmed)
-    if (ok) {
-      onClose()
-    } else {
-      setError(t('loc.notFound'))
-    }
+    clearNotices()
+    showResult(await onSearchAddress(trimmed), t('loc.notFound'))
   }
 
-  const handleCurrentLocation = async () => {
-    setError('')
-    const ok = await onUseCurrentLocation()
-    if (ok) {
-      onClose()
-    } else {
-      setError(t('loc.gpsFail'))
-    }
+  const locateMe = async () => {
+    clearNotices()
+    showResult(await onUseCurrentLocation(), t('loc.gpsFail'))
   }
 
-  const selectedName = (selectedCityName || '').trim().toLowerCase()
-
-  const recentEmptyHint =
-    user && !isGuest
-      ? t('loc.recentHint')
-      : t('loc.recentGuest')
+  const selectedName = (selectedCityName || '').trim()
+  const noMatch = shownCities.length === 0 && recents.length === 0
+  // One or two letters are too little to say that we are not there.
+  const soonPlace = uncovered ?? (noMatch && needle.length >= 3 ? query.trim() : null)
+  // With the message, offer every city instead of an empty list.
+  const tiles = soonPlace !== null ? allCities : shownCities
+  // Phones can look up an area such as "Andheri"; the web has no geocoder.
+  const canLookUp = Platform.OS !== 'web' && uncovered === null
+  const columns = width >= THREE_COLUMN_WIDTH ? styles.cellThird : styles.cellHalf
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]} onPress={() => {}}>
+        <Pressable style={[styles.sheet, { paddingBottom: insets.bottom }]} onPress={() => {}}>
           <View style={styles.handle} />
 
-          <ScrollView
-            style={styles.pageScroll}
-            contentContainerStyle={styles.pageContent}
-            showsVerticalScrollIndicator
-            persistentScrollbar={Platform.OS === 'android'}
-            indicatorStyle="black"
-            scrollIndicatorInsets={{ right: 2 }}>
-            <View style={styles.headerRow}>
-              <Pressable
-                style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed]}
-                onPress={onClose}
-                hitSlop={8}
-                accessibilityLabel={t('common.close')}>
-                <Ionicons name="chevron-back" size={20} color={colors.textPrimary} />
-              </Pressable>
-              <View style={styles.headerTextWrap}>
-                <Text style={styles.title}>{t('loc.title')}</Text>
-                <Text style={styles.headerSubtitle}>{t('loc.sub')}</Text>
-              </View>
-            </View>
-
-            <View style={styles.searchWrap}>
-              <Ionicons name="search-outline" size={18} color={colors.textMuted} />
-              <TextInput
-                style={styles.searchInput}
-                placeholder={t('loc.searchPh')}
-                placeholderTextColor={colors.textMuted}
-                value={query}
-                onChangeText={(text) => {
-                  setQuery(text)
-                  if (error) setError('')
-                }}
-                returnKeyType="search"
-                onSubmitEditing={() => void submitSearch()}
-                editable={!searching}
-              />
-              {query.length > 0 ? (
-                <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel={t('common.clearSearch')}>
-                  <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-                </Pressable>
-              ) : null}
-            </View>
-
+          <View style={styles.header}>
+            <Text style={[styles.title, scriptTextStyle(24, language)]} numberOfLines={1}>
+              {t('loc.title')}
+            </Text>
             <Pressable
-              style={({ pressed }) => [styles.gpsRow, pressed && styles.gpsRowPressed]}
-              onPress={() => void handleCurrentLocation()}
-              disabled={searching}>
-              <View style={styles.gpsIconWrap}>
-                {searching ? (
-                  <ActivityIndicator size="small" color={colors.textPrimary} />
-                ) : (
-                  <Ionicons name="locate" size={16} color={colors.textPrimary} />
-                )}
-              </View>
-              <View style={styles.gpsTextWrap}>
-                <Text style={styles.gpsTitle}>{t('loc.useCurrent')}</Text>
-                <Text style={styles.gpsSubtitle}>{t('loc.gps')}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              style={({ pressed }) => [styles.close, pressed && styles.pressed]}
+              onPress={onClose}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.close')}>
+              <Ionicons name="close" size={20} color={paper.ink} />
             </Pressable>
+          </View>
 
+          <View style={[styles.search, focused && styles.searchFocused]}>
+            <Ionicons name="search" size={17} color={focused ? paper.ink : paper.muted} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder={t('loc.searchPh')}
+              placeholderTextColor={paper.faint}
+              value={query}
+              onChangeText={(text) => {
+                setQuery(text)
+                clearNotices()
+              }}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              returnKeyType="search"
+              onSubmitEditing={() => void submitSearch()}
+              autoCorrect={false}
+              editable={!searching}
+              accessibilityLabel={t('loc.searchPh')}
+            />
+            {query.length > 0 ? (
+              <Pressable
+                onPress={() => {
+                  setQuery('')
+                  clearNotices()
+                }}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={t('common.clearSearch')}>
+                <Ionicons name="close-circle" size={18} color={paper.muted} />
+              </Pressable>
+            ) : null}
+          </View>
+
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
             {error ? (
-              <View style={styles.errorBanner}>
-                <Ionicons name="alert-circle-outline" size={16} color={colors.accent} />
+              <View style={styles.error}>
+                <Ionicons name="alert-circle-outline" size={17} color={styles.errorText.color} />
                 <Text style={styles.errorText}>{error}</Text>
               </View>
             ) : null}
 
-            <SectionHeader
-              title={t('loc.recent')}
-              subtitle={filteredSaved.length > 0 ? t('loc.saved', { count: filteredSaved.length }) : undefined}
-            />
-            {filteredSaved.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Ionicons name="time-outline" size={20} color={colors.textMuted} />
-                <Text style={styles.emptyTitle}>{t('loc.noRecent')}</Text>
-                <Text style={styles.emptyText}>{recentEmptyHint}</Text>
+            {soonPlace !== null ? (
+              <View style={styles.soon} accessibilityLiveRegion="polite">
+                <View style={styles.soonIcon}>
+                  <Ionicons name="time-outline" size={22} color={paper.ink} />
+                </View>
+                <Text style={[styles.soonTitle, scriptTextStyle(19, language)]}>
+                  {soonPlace ? t('loc.soonTitle', { place: soonPlace }) : t('loc.soonTitleHere')}
+                </Text>
+                <Text style={styles.emptyText}>{t('loc.soonBody')}</Text>
+                {canLookUp ? (
+                  <Pressable
+                    style={({ pressed }) => [styles.lookUp, pressed && styles.pressed]}
+                    onPress={() => void submitSearch()}
+                    disabled={searching}
+                    accessibilityRole="button">
+                    {searching ? (
+                      <ActivityIndicator size="small" color={paper.onInk} />
+                    ) : (
+                      <Ionicons name="search" size={15} color={paper.onInk} />
+                    )}
+                    <Text style={styles.lookUpText} numberOfLines={1}>{t('loc.lookUp')}</Text>
+                  </Pressable>
+                ) : null}
               </View>
-            ) : (
-              filteredSaved.map((item) => {
-                const active = selectedLocationId === item.id
-                return (
-                  <LocationRow
-                    key={item.id}
-                    title={item.city}
-                    lines={[item.label, `${item.region}, ${item.country}`]}
-                    active={active}
-                    icon="time-outline"
-                    activeIcon="home"
-                    onPress={() => {
-                      void (async () => {
-                        await onSelectSavedLocation(item)
-                        onClose()
-                      })()
-                    }}
-                    onDelete={() => {
-                      void onRemoveSavedLocation(item.id)
-                    }}
-                  />
-                )
-              })
-            )}
+            ) : null}
 
-            <View style={styles.sectionDivider} />
-            <SectionHeader title={t('loc.cities')} />
+            {!needle ? (
+              <View style={styles.current}>
+                <View style={styles.currentIcon}>
+                  <Ionicons name="location" size={19} color={paper.onInk} />
+                </View>
+                <View style={styles.currentText}>
+                  <Text style={styles.currentLabel} numberOfLines={1}>{t('loc.yourCity')}</Text>
+                  <Text style={[styles.currentCity, scriptTextStyle(18, language)]} numberOfLines={1}>
+                    {selectedName ? placeName(selectedName) : '—'}
+                  </Text>
+                </View>
+                <Pressable
+                  style={({ pressed }) => [styles.locate, pressed && styles.pressed]}
+                  onPress={() => void locateMe()}
+                  disabled={searching}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('loc.useCurrent')}>
+                  {searching ? (
+                    <ActivityIndicator size="small" color={paper.ink} />
+                  ) : (
+                    <Ionicons name="locate" size={16} color={paper.ink} />
+                  )}
+                  <Text style={styles.locateText}>{t('loc.locateMe')}</Text>
+                </Pressable>
+              </View>
+            ) : null}
 
-            {filteredCities.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Ionicons name="map-outline" size={20} color={colors.textMuted} />
+            {recents.length > 0 ? (
+              <>
+                <View style={styles.sectionRow}>
+                  <Text style={styles.section}>{t('loc.recent')}</Text>
+                  <Pressable onPress={() => setEditing((v) => !v)} hitSlop={10} accessibilityRole="button">
+                    <Text style={styles.edit}>{t(editing ? 'loc.done' : 'loc.edit')}</Text>
+                  </Pressable>
+                </View>
+                <View style={styles.chips}>
+                  {recents.map((item) => {
+                    const name = recentName(item)
+                    return (
+                      <Pressable
+                        key={item.id}
+                        style={({ pressed }) => [styles.chip, editing && styles.chipEditing, pressed && styles.pressed]}
+                        onPress={() => {
+                          if (editing) {
+                            void onRemoveSavedLocation(item.id)
+                            return
+                          }
+                          void onSelectSavedLocation(item).then(onClose)
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={editing ? t('loc.remove', { name }) : name}>
+                        <Text style={styles.chipText} numberOfLines={1}>{name}</Text>
+                        {editing ? <Ionicons name="close" size={15} color={styles.errorText.color} /> : null}
+                      </Pressable>
+                    )
+                  })}
+                </View>
+              </>
+            ) : null}
+
+            {tiles.length > 0 ? (
+              <>
+                <View style={styles.sectionRow}>
+                  <Text style={styles.section}>{t('loc.cities')}</Text>
+                </View>
+                <View style={styles.grid}>
+                  {tiles.map((city) => {
+                    const active = selectedName.toLowerCase() === city.name.toLowerCase()
+                    return (
+                      <View key={city.id} style={[styles.cell, columns]}>
+                        <Pressable
+                          style={({ pressed }) => [styles.tile, active && styles.tileOn, pressed && styles.pressed]}
+                          onPress={() => void onSelectCity(city).then(onClose)}
+                          accessibilityRole="button"
+                          aria-selected={active}>
+                          <Text style={[styles.tileText, active && styles.tileTextOn]} numberOfLines={1}>
+                            {placeName(city.name)}
+                          </Text>
+                          {active ? <Ionicons name="checkmark" size={17} color={paper.onInk} /> : null}
+                        </Pressable>
+                      </View>
+                    )
+                  })}
+                </View>
+              </>
+            ) : recents.length === 0 ? (
+              <View style={styles.empty}>
                 <Text style={styles.emptyTitle}>{t('loc.noCities')}</Text>
                 <Text style={styles.emptyText}>{t('loc.tryAnother')}</Text>
               </View>
-            ) : (
-              filteredCities.map((city) => {
-                const active = selectedName === city.name.toLowerCase()
-                const pinLine = city.pinCodes?.[0]
-                  ? t('loc.pinLine', { country: placeName(city.country), pin: `${city.pinCodes[0]}${city.pinCodes.length > 1 ? '+' : ''}` })
-                  : placeName(city.country)
-                return (
-                  <LocationRow
-                    key={city.id}
-                    title={placeName(city.name)}
-                    lines={[pinLine]}
-                    active={active}
-                    icon="location-outline"
-                    activeIcon="home"
-                    onPress={() => {
-                      void (async () => {
-                        await onSelectCity(city)
-                        onClose()
-                      })()
-                    }}
-                  />
-                )
-              })
-            )}
+            ) : null}
           </ScrollView>
         </Pressable>
       </Pressable>
@@ -348,285 +334,79 @@ export function CityPickerSheet({
   )
 }
 
-const useStyles = makeStyles(({ colors, shadows }) => ({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.42)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: colors.surface0,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 18,
-    paddingTop: 10,
-    maxHeight: '88%',
-    ...shadows.card,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.border,
-    marginBottom: 10,
-  },
-  pageScroll: {
-    flexGrow: 0,
-    flexShrink: 1,
-  },
-  pageContent: {
-    gap: 6,
-    paddingBottom: 12,
-    paddingRight: 4,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 14,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surface2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.soft,
-  },
-  backBtnPressed: {
-    opacity: 0.75,
-    transform: [{ scale: 0.97 }],
-  },
-  headerTextWrap: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-    color: colors.textPrimary,
-  },
-  headerSubtitle: {
-    marginTop: 2,
-    fontSize: 13,
-    fontWeight: '500',
-    color: colors.textSecondary,
-  },
-  searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.surface2,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    marginBottom: 10,
-    ...shadows.soft,
-  },
-  searchInput: {
-    flex: 1,
-    paddingVertical: 10,
-    fontSize: 15,
-    fontWeight: '500',
-    color: colors.textPrimary,
-  },
-  gpsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.surface1,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    marginBottom: 12,
-  },
-  gpsRowPressed: {
-    opacity: 0.88,
-    backgroundColor: colors.border,
-  },
-  gpsIconWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  gpsTextWrap: {
-    flex: 1,
-  },
-  gpsTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    letterSpacing: -0.2,
-    lineHeight: 18,
-  },
-  gpsSubtitle: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: colors.textSecondary,
-    lineHeight: 14,
-  },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#fef2f2',
-    borderRadius: radius.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 8,
-  },
-  errorText: {
-    flex: 1,
-    color: colors.accent,
-    fontSize: 12,
-    fontWeight: '500',
-    lineHeight: 17,
-  },
-  sectionHeader: {
-    marginTop: 2,
-    marginBottom: 6,
-  },
-  sectionDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
-    marginTop: 14,
-    marginBottom: 12,
-  },
-  sectionLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-    color: colors.pageAccent,
-    lineHeight: 16,
-  },
-  sectionSubtitle: {
-    marginTop: 1,
-    fontSize: 12,
-    fontWeight: '500',
-    color: colors.textMuted,
-    lineHeight: 15,
-  },
-  emptyCard: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    borderStyle: 'dashed',
-    backgroundColor: colors.surface2,
-    marginBottom: 4,
-    gap: 4,
-  },
-  emptyTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  emptyText: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: colors.textMuted,
-    textAlign: 'center',
-    lineHeight: 16,
-    maxWidth: 240,
-  },
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.surface2,
-    marginBottom: 2,
-    ...shadows.soft,
-  },
-  locationRowActive: {
-    borderColor: colors.border,
-    backgroundColor: colors.surface1,
-  },
-  locationRowPressed: {
-    opacity: 0.9,
-  },
-  iconCircle: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: colors.surface1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconCircleActive: {
-    backgroundColor: colors.border,
-  },
-  locationTextWrap: {
-    flex: 1,
-    minWidth: 0,
-  },
-  locationTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexWrap: 'wrap',
-  },
-  locationTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    letterSpacing: -0.2,
-    color: colors.textPrimary,
-    flexShrink: 1,
-    lineHeight: 18,
-  },
-  locationTitleActive: {
-    color: colors.textPrimary,
-  },
-  selectedBadge: {
-    backgroundColor: colors.successBg,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-  },
-  selectedBadgeText: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
-    color: colors.success,
-  },
-  locationSubtitle: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: colors.textMuted,
-    lineHeight: 14,
-  },
-  rowActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  deleteBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface1,
-  },
-  deleteBtnPressed: {
-    backgroundColor: '#fee2e2',
-  },
-}))
+const useStyles = makeStyles(({ mode }) => {
+  const paper = paperColors(mode)
+  const dark = mode === 'dark'
+  const bold = { fontFamily: 'Figtree_700Bold' } as const
+  const med = { fontFamily: 'Figtree_500Medium' } as const
+  return {
+    backdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.45)', justifyContent: 'flex-end' },
+    // A fixed height, so the sheet does not jump while the list gets shorter during a search.
+    sheet: {
+      width: '100%',
+      maxWidth: 720,
+      height: '88%',
+      maxHeight: 760,
+      alignSelf: 'center',
+      backgroundColor: paper.page,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
+      paddingTop: 10,
+      overflow: 'hidden',
+    },
+    handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: dark ? '#33464B' : '#D5D2CA' },
+    header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 12 },
+    title: { flex: 1, minWidth: 0, fontFamily: 'Newsreader_600SemiBold', fontSize: 24, lineHeight: 32, letterSpacing: -0.4, color: paper.ink },
+    close: { width: 38, height: 38, borderRadius: 19, backgroundColor: paper.card, alignItems: 'center', justifyContent: 'center' },
+    search: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      height: 48,
+      marginHorizontal: 18,
+      paddingHorizontal: 16,
+      borderRadius: 999,
+      borderWidth: 1.5,
+      borderColor: paper.line,
+      backgroundColor: paper.card,
+    },
+    searchFocused: { borderColor: paper.ink },
+    // The bar shows focus itself, so drop the browser's own box around the text.
+    searchInput: { ...med, flex: 1, minWidth: 0, height: '100%', fontSize: 15, color: paper.ink, outlineStyle: 'none' } as never,
+    scroll: { flex: 1, marginTop: 14 },
+    content: { paddingHorizontal: 18, paddingBottom: 24 },
+    error: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: dark ? '#3A1F1D' : '#FBEAE8', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 12 },
+    errorText: { ...med, flex: 1, fontSize: 13, lineHeight: 18, color: dark ? '#FF9A8F' : '#B3261E' },
+    current: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: paper.ink, borderRadius: 22, padding: 14 },
+    currentIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: dark ? 'rgba(15,31,46,0.12)' : 'rgba(255,255,255,0.14)' },
+    currentText: { flex: 1, minWidth: 0 },
+    currentLabel: { ...med, fontSize: 12.5, color: dark ? '#3F5560' : '#C3CCD6' },
+    currentCity: { ...bold, fontSize: 18, lineHeight: 24, color: paper.onInk },
+    locate: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 999, backgroundColor: paper.card },
+    locateText: { ...bold, fontSize: 13, color: paper.ink },
+    sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 10, marginHorizontal: 2 },
+    section: { ...bold, fontSize: 13.5, color: paper.muted },
+    edit: { ...bold, fontSize: 13.5, color: paper.ink },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', minHeight: 40, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: paper.line, backgroundColor: paper.card },
+    chipEditing: { borderStyle: 'dashed', borderColor: paper.faint },
+    chipText: { ...bold, flexShrink: 1, fontSize: 14, color: paper.ink },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
+    cell: { padding: 4 },
+    cellHalf: { width: '50%' },
+    cellThird: { width: '33.333%' },
+    tile: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, paddingHorizontal: 16, borderRadius: 18, borderWidth: 1, borderColor: paper.line, backgroundColor: paper.card },
+    tileOn: { backgroundColor: paper.ink, borderColor: paper.ink },
+    tileText: { ...bold, flex: 1, minWidth: 0, fontSize: 14.5, color: paper.ink },
+    tileTextOn: { color: paper.onInk },
+    soon: { alignItems: 'center', backgroundColor: paper.card, borderWidth: 1, borderColor: paper.line, borderRadius: 22, paddingVertical: 20, paddingHorizontal: 18, marginBottom: 12 },
+    soonIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: paper.chip, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+    soonTitle: { fontFamily: 'Newsreader_600SemiBold', fontSize: 19, lineHeight: 26, color: paper.ink, textAlign: 'center' },
+    empty: { alignItems: 'center', paddingVertical: 32, paddingHorizontal: 16 },
+    emptyTitle: { ...bold, fontSize: 15.5, color: paper.ink },
+    emptyText: { ...med, fontSize: 13.5, lineHeight: 20, color: paper.muted, textAlign: 'center', marginTop: 4 },
+    lookUp: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%', minHeight: 44, marginTop: 16, paddingHorizontal: 18, borderRadius: 999, backgroundColor: paper.ink },
+    lookUpText: { ...bold, flexShrink: 1, fontSize: 14, color: paper.onInk },
+    pressed: { opacity: 0.7 },
+  }
+})

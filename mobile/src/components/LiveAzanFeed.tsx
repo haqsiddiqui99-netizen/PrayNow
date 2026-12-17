@@ -364,7 +364,6 @@ export function LiveAzanFeed({
   refreshing,
   citySupported = true,
   detectedCity = '',
-  country,
   failed = false,
 }: {
   nearby: Mosque[]
@@ -377,7 +376,6 @@ export function LiveAzanFeed({
   refreshing: boolean
   citySupported?: boolean
   detectedCity?: string
-  country?: string
   failed?: boolean
 }) {
   const styles = useStyles()
@@ -529,7 +527,7 @@ export function LiveAzanFeed({
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ink} colors={[ink]} progressBackgroundColor={paper.card} />
         }>
         {!citySupported && !loading ? (
-          <CityUnavailableBanner detectedCity={detectedCity} country={country} />
+          <CityUnavailableBanner detectedCity={detectedCity} />
         ) : null}
         <View style={styles.air}>
           <OnAir active={liveCount > 0} />

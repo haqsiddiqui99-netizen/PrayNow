@@ -12,6 +12,7 @@ import {
   ScrollView,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native'
 import { useBottomTabBarHeight } from "expo-router/js-tabs"
@@ -58,6 +59,8 @@ import {
 
 const AnimatedScrollView = Animated.createAnimatedComponent(ScrollView)
 const MOSQUE_PAGE_SIZE = 15
+/** From this width the distance bar fits beside the "Nearby mosques" title. */
+const WIDE_HEADING_WIDTH = 640
 
 type ViewMode = 'list' | 'map'
 
@@ -83,11 +86,13 @@ export default function HomeScreen() {
   const scrollY = useRef(new Animated.Value(0)).current
   const lang = useLanguage()
   const { t, language, formatRadius, placeName, digits } = lang
+  const wideHeading = useWindowDimensions().width >= WIDE_HEADING_WIDTH
   const { config: cityPrayer, reload: reloadCityPrayer } = useCityPrayer()
   const {
     location,
     loading: locLoading,
     refresh: refreshLoc,
+    locateCity,
     selectCity,
     selectSavedLocation,
     removeSavedLocation,
@@ -107,6 +112,7 @@ export default function HomeScreen() {
   const hijriToday = digits(`${hijriParts.day} ${t(`hijri.${hijriParts.month}` as TranslationKey)} ${hijriParts.year}`)
   const prayerDay = useMemo(() => prayerDayFromConfig(cityPrayer, hijriToday), [cityPrayer, hijriToday])
   const [mosqueSearch, setMosqueSearch] = useState('')
+  const [searchFocused, setSearchFocused] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>('list')
   const [peekMosque, setPeekMosque] = useState<Mosque | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -201,10 +207,10 @@ export default function HomeScreen() {
       ? t('mosques.inCity')
       : t('mosques.within', { radius: formatRadius(radiusKm) })
 
-  const nearbyCountText = loading ? t('common.updating') : digits(`${nearbyTotal} · ${radiusScope}`)
+  const nearbyCountText = loading ? t('common.updating') : digits(`${nearbyTotal} ${radiusScope}`)
 
   const nearbyRadius = (
-    <MosqueRadiusChips value={radiusKm} onChange={setRadiusKm} />
+    <MosqueRadiusChips variant="bar" value={radiusKm} onChange={setRadiusKm} fullWidth={!wideHeading} />
   )
 
   const venueChips = useMemo(() => {
@@ -304,62 +310,69 @@ export default function HomeScreen() {
         <View style={styles.mosqueList}>
           <View style={styles.nearbyCard}>
           {!citySupported && !locLoading && (
-            <CityUnavailableBanner detectedCity={detectedCity} country={location.country} />
+            <CityUnavailableBanner detectedCity={detectedCity} />
           )}
-          <View style={[styles.nearbyHeadingRow, needsScriptRoom(language) && styles.nearbyHeadingRowScript]}>
-            <Text style={[styles.nearbyTitle, scriptTextStyle(22, language)]} numberOfLines={2}>
+          <View
+            style={[
+              styles.nearbyHeadingRow,
+              needsScriptRoom(language) && styles.nearbyHeadingRowScript,
+              wideHeading && styles.nearbyHeadingRowWide,
+            ]}>
+            <Text style={[styles.nearbyTitle, wideHeading && styles.nearbyTitleWide, scriptTextStyle(22, language)]} numberOfLines={2}>
               {t('home.nearby')}
             </Text>
-            <Text style={[styles.nearbyCount, scriptTextStyle(12, language)]} numberOfLines={1}>
+            <Text style={[styles.nearbyCount, wideHeading && styles.nearbyCountWide, scriptTextStyle(12, language)]} numberOfLines={1}>
               {nearbyCountText}
             </Text>
+            {wideHeading ? nearbyRadius : null}
           </View>
-          {nearbyRadius}
-          <View style={styles.searchWrap}>
-            <Ionicons name="search" size={15} color={paper.muted} style={styles.searchIcon} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder={
-                radiusKm >= CITY_RADIUS_KM
-                  ? t('home.searchInCity')
-                  : t('home.searchInRange')
-              }
-              placeholderTextColor={paper.faint}
-              value={mosqueSearch}
-              onChangeText={setMosqueSearch}
-              returnKeyType="search"
-              autoCorrect={false}
-              autoCapitalize="none"
-              clearButtonMode="while-editing"
-            />
-            {mosqueSearch.length > 0 ? (
-              <Pressable onPress={() => setMosqueSearch('')} hitSlop={8} accessibilityLabel={t('common.clearSearch')}>
-                <Ionicons name="close-circle" size={16} color={paper.muted} />
+          {wideHeading ? null : nearbyRadius}
+          <View style={styles.searchRow}>
+            <View style={[styles.searchWrap, searchFocused && styles.searchWrapFocused]}>
+              <Ionicons name="search" size={15} color={searchFocused ? paper.ink : paper.muted} style={styles.searchIcon} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder={
+                  radiusKm >= CITY_RADIUS_KM
+                    ? t('home.searchInCity')
+                    : t('home.searchInRange')
+                }
+                placeholderTextColor={paper.faint}
+                value={mosqueSearch}
+                onChangeText={setMosqueSearch}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
+                returnKeyType="search"
+                autoCorrect={false}
+                autoCapitalize="none"
+                clearButtonMode="while-editing"
+              />
+              {mosqueSearch.length > 0 ? (
+                <Pressable onPress={() => setMosqueSearch('')} hitSlop={8} accessibilityLabel={t('common.clearSearch')}>
+                  <Ionicons name="close-circle" size={16} color={paper.muted} />
+                </Pressable>
+              ) : null}
+            </View>
+            <View style={styles.viewToggle}>
+              <Pressable
+                style={[styles.viewToggleBtn, viewMode === 'list' && styles.viewToggleBtnActive]}
+                onPress={() => setViewMode('list')}
+                accessibilityRole="button"
+                aria-selected={viewMode === 'list'}
+                accessibilityLabel={t('common.viewList')}>
+                <Ionicons name="list" size={16} color={viewMode === 'list' ? paper.onInk : paper.muted} />
               </Pressable>
-            ) : null}
-          </View>
-          <View style={styles.toolsRow}>
-            <View style={styles.sortGrow}>{nearbySort}</View>
-            <View style={styles.viewToggleCol}>
-              <Text style={styles.viewLabel}>{t('common.view')}</Text>
-              <View style={styles.viewToggle}>
-                <Pressable
-                  style={[styles.viewToggleBtn, viewMode === 'list' && styles.viewToggleBtnActive]}
-                  onPress={() => setViewMode('list')}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: viewMode === 'list' }}>
-                  <Ionicons name="list" size={16} color={viewMode === 'list' ? paper.onInk : paper.muted} />
-                </Pressable>
-                <Pressable
-                  style={[styles.viewToggleBtn, viewMode === 'map' && styles.viewToggleBtnActive]}
-                  onPress={() => setViewMode('map')}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: viewMode === 'map' }}>
-                  <Ionicons name="map" size={16} color={viewMode === 'map' ? paper.onInk : paper.muted} />
-                </Pressable>
-              </View>
+              <Pressable
+                style={[styles.viewToggleBtn, viewMode === 'map' && styles.viewToggleBtnActive]}
+                onPress={() => setViewMode('map')}
+                accessibilityRole="button"
+                aria-selected={viewMode === 'map'}
+                accessibilityLabel={t('common.viewMap')}>
+                <Ionicons name="map" size={16} color={viewMode === 'map' ? paper.onInk : paper.muted} />
+              </Pressable>
             </View>
           </View>
+          {nearbySort}
           {!loading && !failed && citySupported && nearbyTotal === 0 && viewMode === 'list' ? (
             <Text style={styles.emptyNearby}>
               {searchQuery
@@ -419,7 +432,7 @@ export default function HomeScreen() {
         onRemoveSavedLocation={removeSavedLocation}
         onSearchAddress={searchAddress}
         searching={locLoading}
-        onUseCurrentLocation={refreshLoc}
+        onUseCurrentLocation={locateCity}
         onClose={() => setCityPickerOpen(false)}
       />
 
@@ -494,7 +507,7 @@ const useStyles = makeStyles(({ mode }) => {
     alignItems: 'baseline',
     justifyContent: 'space-between',
     gap: 8,
-    marginBottom: 12,
+    marginBottom: 8,
     overflow: 'visible',
   },
   /** Baseline alignment clips Devanagari ascent; center the row for Hindi/Urdu. */
@@ -502,6 +515,10 @@ const useStyles = makeStyles(({ mode }) => {
     alignItems: 'center',
     paddingTop: 2,
   },
+  nearbyHeadingRowWide: { alignItems: 'center', gap: 10, marginBottom: 0 },
+  nearbyTitleWide: { flexGrow: 0 },
+  /** Takes the free space, which pushes the distance bar to the far end. */
+  nearbyCountWide: { flexGrow: 1, marginTop: 5 },
   nearbyTitle: {
     flexShrink: 1,
     flexGrow: 1,
@@ -520,36 +537,17 @@ const useStyles = makeStyles(({ mode }) => {
     color: paper.muted,
   },
 
-  toolsRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-    marginTop: 2,
-    marginBottom: 4,
-  },
-  sortGrow: { flex: 1, minWidth: 0 },
-  viewToggleCol: {
-    alignItems: 'center',
-    gap: 2,
-    flexShrink: 0,
-    paddingBottom: 2,
-  },
-  viewLabel: {
-    fontFamily: 'Figtree_700Bold',
-    fontSize: 8,
-    color: paper.muted,
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
-  },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, marginBottom: 10 },
   viewToggle: {
+    flexShrink: 0,
     flexDirection: 'row',
     backgroundColor: paper.chip,
     borderRadius: radius.pill,
-    padding: 2,
+    padding: 3,
   },
   viewToggleBtn: {
-    width: 32,
-    height: 28,
+    width: 40,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.pill,
@@ -583,22 +581,30 @@ const useStyles = makeStyles(({ mode }) => {
   mosqueList: { paddingTop: 0, marginTop: 0 },
   loader: { marginTop: 16, alignSelf: 'center' },
   searchWrap: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: paper.chip,
-    borderRadius: 16,
+    borderRadius: radius.pill,
+    // Always there, so the bar does not shift when the focus colour appears.
+    borderWidth: 1.5,
+    borderColor: paper.chip,
     paddingHorizontal: 14,
-    marginTop: 10,
-    marginBottom: 8,
   },
+  searchWrapFocused: { borderColor: paper.ink, backgroundColor: paper.card },
   searchIcon: { marginRight: 8 },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: 10,
     fontFamily: 'Figtree_500Medium',
     fontSize: 14,
     color: paper.ink,
-  },
+    // The bar shows focus itself, so drop the browser's own box around the text.
+    outlineStyle: 'none',
+  } as never,
   peekHint: {
     fontSize: 11,
     fontFamily: 'Figtree_500Medium',

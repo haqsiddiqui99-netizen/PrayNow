@@ -13,6 +13,7 @@ export default function LiveAzanScreen() {
     location,
     loading: locLoading,
     refresh: refreshLoc,
+    locateCity,
     selectCity,
     selectSavedLocation,
     removeSavedLocation,
@@ -55,7 +56,6 @@ export default function LiveAzanScreen() {
         refreshing={refreshing}
         citySupported={citySupported}
         detectedCity={detectedCity}
-        country={location.country}
         failed={failed}
       />
       <CityPickerSheet
@@ -68,7 +68,7 @@ export default function LiveAzanScreen() {
         onRemoveSavedLocation={removeSavedLocation}
         onSearchAddress={searchAddress}
         searching={locLoading}
-        onUseCurrentLocation={refreshLoc}
+        onUseCurrentLocation={locateCity}
         onClose={() => setCityPickerOpen(false)}
       />
     </View>

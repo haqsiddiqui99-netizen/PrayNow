@@ -95,6 +95,49 @@ function RadiusChipRow({
   )
 }
 
+/** All distances in one slim pill; `fullWidth` shares the row equally between them. */
+function RadiusBar({
+  value,
+  onChange,
+  fullWidth,
+}: {
+  value: number
+  onChange: (radiusKm: MosqueRadiusKm) => void
+  fullWidth: boolean
+}) {
+  const styles = useStyles()
+  const { t, formatRadius } = useLanguage()
+  return (
+    <View style={[styles.bar, fullWidth && styles.barFull]}>
+      {MOSQUE_RADIUS_STOPS.map((stop) => {
+        const selected = value === stop.value
+        return (
+          <Pressable
+            key={String(stop.value)}
+            style={({ pressed }) => [
+              styles.barItem,
+              fullWidth && styles.chipFull,
+              selected && styles.chipActive,
+              pressed && !selected && styles.barPressed,
+            ]}
+            onPress={() => onChange(stop.value)}
+            accessibilityRole="button"
+            aria-selected={selected}
+            accessibilityLabel={
+              stop.value >= CITY_RADIUS_KM
+                ? t('radius.allCityA11y')
+                : t('radius.withinA11y', { radius: formatRadius(stop.value) })
+            }>
+            <Text style={[styles.chipText, selected && styles.chipTextActive]} numberOfLines={1}>
+              {formatRadius(stop.value)}
+            </Text>
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+
 function indexFromX(x: number, width: number, count: number) {
   if (width <= 0 || count <= 1) return 0
   // Stops sit on the edges (0 … width), not at column centers.
@@ -117,9 +160,10 @@ export function MosqueRadiusChips({
   value: number
   onChange: (radiusKm: MosqueRadiusKm) => void
   compact?: boolean
-  variant?: 'chips' | 'slider'
+  variant?: 'chips' | 'slider' | 'bar'
   fullWidth?: boolean
 }) {
+  if (variant === 'bar') return <RadiusBar value={value} onChange={onChange} fullWidth={fullWidth} />
   if (variant === 'chips') {
     return <RadiusChipRow value={value} onChange={onChange} compact={compact} fullWidth={fullWidth} />
   }
@@ -406,6 +450,16 @@ const useStyles = makeStyles(({ mode }) => {
     fontFamily: 'Figtree_700Bold',
     color: paper.ink,
   },
+  bar: { flexDirection: 'row', flexShrink: 0, backgroundColor: paper.chip, borderRadius: radius.pill, padding: 3 },
+  barFull: { width: '100%' },
+  barItem: {
+    minHeight: 34,
+    paddingHorizontal: 16,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  barPressed: { opacity: 0.6 },
   chipFullRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
