@@ -588,3 +588,16 @@ CREATE TABLE IF NOT EXISTS app_feedback (
 );
 CREATE INDEX IF NOT EXISTS idx_app_feedback_status ON app_feedback(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_app_feedback_user ON app_feedback(user_id, created_at DESC);
+
+-- Excel uploads of the mosque list. "changes" holds the old and new values, so an upload can be undone.
+CREATE TABLE IF NOT EXISTS mosque_sheet_uploads (
+  id            UUID PRIMARY KEY,
+  user_id       UUID REFERENCES users(id) ON DELETE SET NULL,
+  changed_count INTEGER NOT NULL DEFAULT 0,
+  new_count     INTEGER NOT NULL DEFAULT 0,
+  closed_count  INTEGER NOT NULL DEFAULT 0,
+  changes       TEXT NOT NULL DEFAULT '[]',
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  undone_at     TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_mosque_sheet_uploads_created ON mosque_sheet_uploads(created_at DESC);

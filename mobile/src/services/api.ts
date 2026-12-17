@@ -7,9 +7,9 @@ export type { AppUser }
 
 const FETCH_TIMEOUT_MS = 20000
 
-async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
+async function fetchWithTimeout(url: string, init?: RequestInit, timeoutMs = FETCH_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     return await fetch(url, { ...init, signal: controller.signal })
   } catch (error) {
@@ -1119,6 +1119,80 @@ export async function setFeedbackStatus(id: string, status: FeedbackStatus): Pro
     body: JSON.stringify({ status }),
   })
   if (!res.ok) await parseError(res, 'Could not update the message')
+}
+
+// --- Mosque list as an Excel file (app owner) ---
+
+export type SheetChange = {
+  /** Row number in the Excel file. */
+  row: number
+  kind: 'changed' | 'new' | 'closed'
+  name: string
+  city: string
+  fields: { key: string; label: string; old: string; new: string }[]
+  token: string
+}
+export type SheetCheck = {
+  changes: SheetChange[]
+  problems: { row: number; name: string; messages: string[] }[]
+  unchanged: number
+  /** False for a file that does not remember the values it was made with. */
+  hasOriginals: boolean
+}
+export type SheetSaved = {
+  saved: number
+  changed: number
+  new: number
+  closed: number
+  /** Ticked rows that someone changed in the app after the check. */
+  outdated: number
+  problems: number
+}
+export type SheetUpload = {
+  id: string
+  changed: number
+  new: number
+  closed: number
+  createdAt: string
+  undoneAt: string | null
+}
+
+/** Hundreds of mosques can take a while on a slow connection. */
+const SHEET_TIMEOUT_MS = 120000
+
+async function mosqueSheet(path: string, fallback: string, body?: object): Promise<Response> {
+  const res = await fetchWithTimeout(
+    `${getApiBaseUrl()}/api/admin/mosque-sheet${path}`,
+    body ? { method: 'POST', headers: await authHeaders(), body: JSON.stringify(body) } : { headers: await authHeaders(false) },
+    SHEET_TIMEOUT_MS,
+  )
+  if (!res.ok) await parseError(res, fallback)
+  return res
+}
+
+export async function downloadMosqueSheet(): Promise<Blob> {
+  return (await mosqueSheet('', 'Could not download the list')).blob()
+}
+
+export async function downloadSheetProblems(file: string): Promise<Blob> {
+  return (await mosqueSheet('/problems', 'Could not download the rows', { file })).blob()
+}
+
+/** `file` is the Excel file as base64. Nothing is saved. */
+export async function checkMosqueSheet(file: string): Promise<SheetCheck> {
+  return (await (await mosqueSheet('/check', 'Could not check the file', { file })).json()) as SheetCheck
+}
+
+export async function saveMosqueSheet(file: string, rows: { row: number; token: string }[]): Promise<SheetSaved> {
+  return (await (await mosqueSheet('/save', 'Could not save the mosques', { file, rows })).json()) as SheetSaved
+}
+
+export async function fetchSheetUploads(): Promise<SheetUpload[]> {
+  return ((await (await mosqueSheet('/uploads', 'Could not load past uploads')).json()) as { uploads: SheetUpload[] }).uploads
+}
+
+export async function undoSheetUpload(id: string): Promise<{ restored: number; kept: number }> {
+  return (await (await mosqueSheet(`/uploads/${id}/undo`, 'Could not undo the upload', {})).json()) as { restored: number; kept: number }
 }
 
 // --- Janaza (funeral prayer) announcements ---

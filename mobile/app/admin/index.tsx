@@ -14,6 +14,7 @@ import { isAppAdmin, isMosqueAdmin } from '@/src/utils/roles'
 
 type Href =
   | '/admin/mosques'
+  | '/admin/mosque-list'
   | '/admin/mosque-requests'
   | '/admin/corrections'
   | '/admin/feedback'
@@ -140,6 +141,7 @@ export default function AdminIndex() {
 
   const manage: Tile[] = [
     { title: t('owner.mosquesTile'), desc: t('owner.mosquesDesc'), href: '/admin/mosques', icon: 'business-outline', tone: 'success' },
+    { title: 'Mosque list (Excel)', desc: 'Download every mosque, fill in the details and upload them at once', href: '/admin/mosque-list', icon: 'document-text-outline', tone: 'success' },
     { title: 'Users', desc: 'Who is using the app: active, inactive, deleted, plans', href: '/admin/users', icon: 'pulse-outline', tone: 'accent' },
     { title: 'Leads & enquiries', desc: 'Views, taps and quote requests sent to Halal and Hajj & Umrah businesses', href: '/admin/halal-leads', icon: 'trending-up-outline', tone: 'success' },
     { title: 'Azan usage', desc: 'Minutes broadcast and listened, per mosque and per user, to plan Agora minutes', href: '/admin/azan-usage', icon: 'mic-outline', tone: 'warning' },
