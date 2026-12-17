@@ -34,7 +34,7 @@ import { MosqueReminderSheet } from '@/src/components/MosqueReminderSheet'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { hasActiveReminders, useMosqueNotify } from '@/src/context/MosqueNotifyContext'
-import { mosqueSchoolLabel } from '@/src/utils/mosqueSort'
+import { SchoolLabel } from '@/src/components/SchoolLabel'
 import { scriptFontSize } from '@/src/utils/scriptText'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { useLiveSession, useMosqueLive } from '@/src/hooks/useLiveAzanSession'
@@ -655,7 +655,6 @@ export function MosqueTabCard({
   const jumaSessions = getJumaSessions(mosque.jumaTimings, mosque.timings?.Dhuhr?.azan || '').filter((session) =>
     [session.azan, session.khutba, session.namaz].some((value) => value?.trim()),
   )
-  const school = mosqueSchoolLabel(mosque.sect, t)
   const facilities = Array.isArray(mosque.facilities)
     ? mosque.facilities.filter((name) => typeof name === 'string' && name.trim())
     : []
@@ -720,15 +719,18 @@ export function MosqueTabCard({
   return (
     <View>
       <View style={nameWraps ? styles.headStack : styles.head}>
-        <ScriptText
-          style={[styles.name, nameWraps && styles.nameFull]}
-          numberOfLines={2}
-          // onTextLayout is not available on web, so a height taller than one line means the name wrapped.
-          onLayout={(event) => {
-            if (!nameWraps && event.nativeEvent.layout.height > 56) setNameWraps(true)
-          }}>
-          {mosqueName(mosque)}
-        </ScriptText>
+        <View style={[styles.nameBlock, !nameWraps && styles.nameBlockInRow]}>
+          <ScriptText
+            style={styles.name}
+            numberOfLines={2}
+            // onTextLayout is not available on web, so a height taller than one line means the name wrapped.
+            onLayout={(event) => {
+              if (!nameWraps && event.nativeEvent.layout.height > 56) setNameWraps(true)
+            }}>
+            {mosqueName(mosque)}
+          </ScriptText>
+          <SchoolLabel sect={mosque.sect} />
+        </View>
         <View style={nameWraps ? styles.actionsRow : styles.actions}>
           <Pressable
             onPress={(event) => {
@@ -783,11 +785,6 @@ export function MosqueTabCard({
           <Text style={styles.dist}>{formatDistance(mosque.distance)}</Text>
           <Text style={styles.addr}>{`  ·  ${mosqueAddress(mosque)}`}</Text>
         </Text>
-        {school ? (
-          <View style={styles.school}>
-            <Text style={styles.schoolText} numberOfLines={1}>{school}</Text>
-          </View>
-        ) : null}
         <View style={styles.go}>
           <Ionicons name="chevron-forward" size={14} color={dark ? '#0F1F2E' : '#FFFFFF'} />
         </View>
@@ -1025,9 +1022,12 @@ const useStyles = makeStyles(({ mode }) => {
     },
     actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     actionsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
-    nameFull: { flex: 0, alignSelf: 'stretch' },
+    // The school label sits after the name and drops below it when there is no room.
+    nameBlock: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 2 },
+    nameBlockInRow: { flex: 1, minWidth: 0 },
     name: {
-      flex: 1,
+      flexShrink: 1,
+      maxWidth: '100%',
       fontFamily: Platform.select({ web: 'Helvetica, Arial, sans-serif', ios: 'Helvetica', default: 'sans-serif' }),
       fontWeight: '700',
       fontSize: 22,
@@ -1088,8 +1088,6 @@ const useStyles = makeStyles(({ mode }) => {
     routeLine: { flex: 1, minWidth: 0, fontSize: 13, lineHeight: 18 },
     dist: { fontFamily: F.bold, fontSize: 13, color: ink },
     addr: { fontFamily: F.medium, fontSize: 13, color: muted },
-    school: { flexShrink: 0, maxWidth: '55%', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: line, backgroundColor: tile },
-    schoolText: { fontFamily: F.semi, fontSize: 12, color: ink },
     go: {
       width: 26,
       height: 26,

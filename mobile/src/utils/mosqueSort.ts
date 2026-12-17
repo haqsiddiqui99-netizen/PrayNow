@@ -106,15 +106,14 @@ export function isPlainSunni(value: string): boolean {
 }
 
 /**
- * The school or group to show for a mosque, such as "Hanafi · Deobandi".
+ * The school or group to show for a mosque, such as "Sunni · Deobandi".
  * Empty when it is not known or not one of ours: a wrong label is worse than none.
  */
 export function mosqueSchoolLabel(value: string | null | undefined, t: (key: TranslationKey) => string): string {
   const id = madhabIdOf(value || '')
   const option = MOSQUE_MADHAB_OPTIONS.find((o) => o.id === id)
   if (!option) return isPlainSunni(value || '') ? t('maslak.sunni') : ''
-  const parent = MOSQUE_MADHAB_OPTIONS.find((o) => o.id === option.parent)
-  return parent ? `${t(parent.name)} · ${t(option.name)}` : t(option.name)
+  return option.parent ? `${t('maslak.sunni')} · ${t(option.name)}` : t(option.name)
 }
 
 /** Keeps mosques matching any selected madhab. Empty / `all` means no madhab filter. */
