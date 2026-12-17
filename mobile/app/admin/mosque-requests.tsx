@@ -17,6 +17,7 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import type { TranslationKey } from '@/src/i18n/translations'
 import { useTheme } from '@/src/context/ThemeContext'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
+import { adminRoleLabel } from '@/src/utils/adminRoles'
 import { isAppAdmin } from '@/src/utils/roles'
 import { RemoteImage } from '@/src/components/RemoteImage'
 import {
@@ -41,6 +42,15 @@ function timingLine(request: MosqueRequest) {
   if (request.nightTimings?.sehriEnd) parts.push(`Sehri ${request.nightTimings.sehriEnd}`)
   if (request.nightTimings?.iftar) parts.push(`Iftar ${request.nightTimings.iftar}`)
   return parts.join(' · ')
+}
+
+/** Everyone the sender listed, with the key of their role. */
+function membersOf(request: MosqueRequest) {
+  return [
+    ...(request.imams ?? []).map((p) => ({ ...p, role: 'imam' })),
+    ...(request.moazzins ?? []).map((p) => ({ ...p, role: 'moazzin' })),
+    ...(request.committee ?? []).map((p) => ({ ...p, role: p.role || 'member' })),
+  ]
 }
 
 const FILTERS: { key: MosqueRequestStatus | 'all'; label: TranslationKey }[] = [
@@ -173,8 +183,15 @@ export default function MosqueRequestsScreen() {
             )}
 
             <View style={styles.contactBlock}>
-              <Text style={styles.contactLabel}>{t('owner.owner')}</Text>
-              <Text style={styles.contactValue}>{request.ownerName}</Text>
+              <Text style={styles.contactLabel}>{t('owner.callToConfirm')}</Text>
+              <Text style={styles.contactValue}>
+                {[
+                  request.ownerName,
+                  request.contactRole === 'self' ? t('owner.theSender') : adminRoleLabel(request.contactRole, t),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
               <View style={styles.contactActions}>
                 <Pressable
                   style={styles.contactBtn}
@@ -192,6 +209,22 @@ export default function MosqueRequestsScreen() {
                 ) : null}
               </View>
             </View>
+
+            {membersOf(request).length ? (
+              <View style={styles.contactBlock}>
+                <Text style={styles.contactLabel}>{t('addMosque.sectionPeople')}</Text>
+                {membersOf(request).map((person, index) => (
+                  <View key={index} style={styles.memberRow}>
+                    <Text style={styles.memberName}>{`${person.name} · ${adminRoleLabel(person.role, t)}`}</Text>
+                    {person.mobile ? (
+                      <Pressable onPress={() => void Linking.openURL(`tel:${person.mobile}`)} hitSlop={6} accessibilityRole="link">
+                        <Text style={styles.contactBtnText}>{person.mobile}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            ) : null}
 
             {request.facilities?.length ? (
               <Text style={styles.meta}>{request.facilities.join(', ')}</Text>
@@ -304,6 +337,8 @@ const useStyles = makeAdminStyles(({ colors }) => ({
     color: colors.textMuted,
   },
   contactValue: {fontSize: 13.5, fontWeight: '700', color: colors.textPrimary, marginTop: 3 },
+  memberRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  memberName: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.textPrimary },
   contactActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   contactBtn: {
     flexDirection: 'row',

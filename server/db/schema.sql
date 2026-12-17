@@ -463,6 +463,10 @@ ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS maghrib_offset_minutes INTE
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS pin_code VARCHAR(6) NOT NULL DEFAULT '';
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS imams JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS moazzins JSONB NOT NULL DEFAULT '[]';
+-- Committee members: [{ role, name, mobile }]
+ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS committee JSONB NOT NULL DEFAULT '[]';
+-- Who owner_name and owner_mobile belong to: a role at the mosque, 'self' for the sender, '' in older requests.
+ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS contact_role VARCHAR(40) NOT NULL DEFAULT '';
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS maghrib_offset_minutes INTEGER;
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS name_hi VARCHAR(255) NOT NULL DEFAULT '';
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS name_ur VARCHAR(255) NOT NULL DEFAULT '';

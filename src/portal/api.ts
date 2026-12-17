@@ -21,6 +21,8 @@ export type AccountRow = {
   assignments: Array<{ mosque_id: string; mosque_name: string }>
 }
 
+export type RequestMember = { role?: string; name: string; mobile: string }
+
 export type MosqueRequestRow = {
   id: string
   name: string
@@ -32,6 +34,10 @@ export type MosqueRequestRow = {
   ownerName: string
   ownerMobile: string
   ownerEmail: string
+  contactRole?: string
+  imams?: RequestMember[]
+  moazzins?: RequestMember[]
+  committee?: RequestMember[]
   notes: string
   facilities?: string[]
   timings?: Record<string, { azan?: string; jamat?: string }> | null

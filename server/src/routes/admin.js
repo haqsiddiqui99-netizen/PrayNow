@@ -1348,7 +1348,8 @@ router.post('/admin/mosque-requests/:id/approve', authMiddleware, requireRole('a
         : request.address,
       area: request.area || request.city || '',
       city: request.city || null,
-      phone: request.owner_mobile,
+      // The mosque's phone is public, so the sender's own number never goes there.
+      phone: request.contact_role === 'self' ? null : request.owner_mobile,
       lat: request.lat,
       lng: request.lng,
       photos: photoIds.map(photoUrl),
@@ -1373,6 +1374,7 @@ router.post('/admin/mosque-requests/:id/approve', authMiddleware, requireRole('a
       ],
     )
 
+    await savePeople(client, mosqueId, { committee: parseJsonList(request.committee) })
     const schedule = scheduleFromRequest(request)
     if (schedule.timings) await upsertMosqueTimings(client, mosqueId, schedule.timings)
     if (schedule.night) await upsertNightTimings(client, mosqueId, schedule.night)

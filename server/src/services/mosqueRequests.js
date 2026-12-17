@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isMemoryDatabase } from '../db/memory.js'
+import { COMMITTEE_ROLES } from './mosques.js'
 
 /** Keeps a single submission comfortably inside the 10mb express.json limit. */
 export const MAX_PHOTOS = 5
@@ -50,6 +51,9 @@ function parseTextArray(value) {
   const inner = value.trim().replace(/^\{|\}$/g, '')
   return inner ? inner.split(',').map((item) => item.replace(/^"|"$/g, '').trim()).filter(Boolean) : []
 }
+
+const CONTACT_ROLES = ['self', 'imam', 'moazzin', ...COMMITTEE_ROLES]
+const MAX_COMMITTEE = 20
 
 const PRAYER_NAMES = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 
@@ -145,6 +149,18 @@ function staffList(value, label) {
   return out
 }
 
+/** Committee entries also carry a role. One we do not know is saved as a plain member. */
+function committeeList(value) {
+  if (value == null) return []
+  if (!Array.isArray(value)) throw new RequestValidationError('Committee must be a list')
+  return value.slice(0, MAX_COMMITTEE).flatMap((item) =>
+    staffList([item], 'Committee member').map((person) => ({
+      ...person,
+      role: COMMITTEE_ROLES.includes(item?.role) ? item.role : 'member',
+    })),
+  )
+}
+
 function pinCode(value) {
   const digits = String(value ?? '').replace(/\D/g, '')
   if (!digits) return ''
@@ -222,7 +238,7 @@ export function normalizeRequestInput(body) {
 
   const mobileDigits = String(body?.ownerMobile ?? '').replace(/\D/g, '')
   if (mobileDigits.length < 10 || mobileDigits.length > 15) {
-    throw new RequestValidationError('Owner mobile must be 10 to 15 digits')
+    throw new RequestValidationError('The contact mobile must be 10 to 15 digits')
   }
 
   const ownerEmail = text(body?.ownerEmail, { field: 'Owner email', max: 255 })
@@ -237,7 +253,7 @@ export function normalizeRequestInput(body) {
     city: text(body?.city, { field: 'City', max: 128 }),
     lat: coordinate(body?.lat, { field: 'Latitude', limit: 90 }),
     lng: coordinate(body?.lng, { field: 'Longitude', limit: 180 }),
-    ownerName: text(body?.ownerName, { field: 'Owner name', max: 255, required: true }),
+    ownerName: text(body?.ownerName, { field: 'Contact name', max: 255, required: true }),
     ownerMobile: mobileDigits,
     ownerEmail,
     notes: text(body?.notes, { field: 'Notes', max: 2000 }),
@@ -248,6 +264,8 @@ export function normalizeRequestInput(body) {
     pinCode: pinCode(body?.pinCode),
     imams: staffList(body?.imams, 'Imam'),
     moazzins: staffList(body?.moazzins, "Mo'azzin"),
+    committee: committeeList(body?.committee),
+    contactRole: CONTACT_ROLES.includes(body?.contactRole) ? body.contactRole : '',
     photos,
   }
 }
@@ -272,8 +290,9 @@ export async function insertMosqueRequest(client, userId, input) {
     `INSERT INTO mosque_requests
        (id, submitted_by, name, address, area, city, lat, lng,
         owner_name, owner_mobile, owner_email, notes, facilities,
-        timings, night_timings, maghrib_offset_minutes, imams, moazzins, pin_code)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+        timings, night_timings, maghrib_offset_minutes, imams, moazzins, pin_code,
+        committee, contact_role)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
     [
       id, userId, input.name, input.address, input.area, input.city, input.lat, input.lng,
       input.ownerName, input.ownerMobile, input.ownerEmail, input.notes, input.facilities,
@@ -283,6 +302,8 @@ export async function insertMosqueRequest(client, userId, input) {
       JSON.stringify(input.imams),
       JSON.stringify(input.moazzins),
       input.pinCode,
+      JSON.stringify(input.committee),
+      input.contactRole,
     ],
   )
   for (const [index, photo] of input.photos.entries()) {
@@ -323,6 +344,8 @@ function mapRequestRow(row, photoIds = []) {
     pinCode: row.pin_code || '',
     imams: parseJsonList(row.imams),
     moazzins: parseJsonList(row.moazzins),
+    committee: parseJsonList(row.committee),
+    contactRole: row.contact_role || '',
     status: row.status,
     reviewNote: row.review_note || '',
     reviewedAt: row.reviewed_at,

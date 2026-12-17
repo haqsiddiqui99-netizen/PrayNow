@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
+import * as Location from 'expo-location'
 import { useRouter } from 'expo-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -12,9 +13,9 @@ import {
   type KeyboardTypeOptions,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { showToast } from '@/src/components/AppToast'
 import { PageHeader, pageBackground } from '@/src/components/PageHeader'
-import { StaffListEditor } from '@/src/components/StaffListEditor'
-import type { PersonContact } from '@/src/types'
+import { CONTACT_SELF, RequestPeople, contactPerson, type RequestPerson } from '@/src/components/RequestPeople'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { renderFacilityIcon } from '@/src/utils/facilities'
@@ -165,7 +166,11 @@ function CompactTime({
     <View style={styles.compact}>
       <TextInput
         value={hourText}
-        onChangeText={(text) => setHourText(hourDigits(text))}
+        onChangeText={(text) => {
+          const next = hourDigits(text)
+          setHourText(next)
+          if (next && minuteText.length === 2) finish(next, minuteText, period)
+        }}
         onBlur={() => finish(hourText, minuteText, period)}
         keyboardType="number-pad"
         placeholder="5"
@@ -175,7 +180,12 @@ function CompactTime({
       <Text style={[styles.compactColon, { color: ink }]}>:</Text>
       <TextInput
         value={minuteText}
-        onChangeText={(text) => setMinuteText(minuteDigits(text))}
+        onChangeText={(text) => {
+          const next = minuteDigits(text)
+          setMinuteText(next)
+          // Saved as soon as it is complete, so sending straight from this box keeps the time.
+          if (hourText && next.length === 2) finish(hourText, next, period)
+        }}
         onBlur={() => finish(hourText, minuteText, period)}
         keyboardType="number-pad"
         placeholder="00"
@@ -270,6 +280,8 @@ function TimeChip({
   )
 }
 
+type SectionKey = 'mosque' | 'people' | 'times' | 'extras'
+
 export default function SubmitMosqueScreen() {
   const styles = useStyles()
   const { mode } = useTheme()
@@ -280,6 +292,7 @@ export default function SubmitMosqueScreen() {
   const insets = useSafeAreaInsets()
   const { location } = useLocation()
 
+  const [open, setOpen] = useState<Record<SectionKey, boolean>>({ mosque: true, people: true, times: false, extras: false })
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
   const [area, setArea] = useState('')
@@ -287,15 +300,16 @@ export default function SubmitMosqueScreen() {
   const [pinCode, setPinCode] = useState('')
   const [latText, setLatText] = useState('')
   const [lngText, setLngText] = useState('')
-  const [ownerName, setOwnerName] = useState('')
-  const [ownerMobile, setOwnerMobile] = useState('')
-  const [ownerEmail, setOwnerEmail] = useState('')
+  const [locating, setLocating] = useState(false)
+  const [people, setPeople] = useState<RequestPerson[]>([])
+  const [contact, setContact] = useState(CONTACT_SELF)
+  // Null until edited, so the account's own details fill in once they have loaded.
+  const [myName, setMyName] = useState<string | null>(null)
+  const [myMobile, setMyMobile] = useState<string | null>(null)
   const [notes, setNotes] = useState('')
   const [facilities, setFacilities] = useState<string[]>([])
   const [slots, setSlots] = useState(blankSlots)
   const [maghribOffset, setMaghribOffset] = useState('')
-  const [imams, setImams] = useState<PersonContact[]>([])
-  const [moazzins, setMoazzins] = useState<PersonContact[]>([])
   const [photos, setPhotos] = useState<PickedPhoto[]>([])
   const live = useRef<Record<string, { shown: string; period: 'AM' | 'PM' }>>({})
 
@@ -319,6 +333,10 @@ export default function SubmitMosqueScreen() {
   }, [loadMine])
 
   const remaining = MAX_REQUEST_PHOTOS - photos.length
+  const senderName = myName ?? user?.name ?? ''
+  const senderMobile = myMobile ?? user?.mobile ?? ''
+  const listed = people.filter((p) => p.name.trim())
+  const chosen = contactPerson(people, contact)
 
   const addPhotos = async (source: 'gallery' | 'camera') => {
     setBusyPhotos(true)
@@ -338,38 +356,32 @@ export default function SubmitMosqueScreen() {
     }
   }
 
-  const submit = async () => {
-    if (!name.trim() || !address.trim() || !ownerName.trim() || !ownerMobile.trim()) {
-      setError(t('addMosque.requiredError'))
-      return
-    }
-    const taken = (id: string, fallback: string) => {
-      const item = live.current[id]
-      if (!item) return fallback
-      const digits = item.shown.replace(/\D/g, '')
-      if (!digits) return ''
-      return commitClock(item.shown, item.period) || null
-    }
-    const nextSlots = blankSlots()
-    const fields: Array<[SlotName, 'azan' | 'jamat']> = [
-      ['Fajr', 'azan'],
-      ['Fajr', 'jamat'],
-      ['Dhuhr', 'azan'],
-      ['Dhuhr', 'jamat'],
-      ['Asr', 'azan'],
-      ['Asr', 'jamat'],
-      ['Maghrib', 'jamat'],
-      ['Isha', 'azan'],
-      ['Isha', 'jamat'],
-    ]
-    for (const [prayer, field] of fields) {
-      const value = taken(`${prayer}.${field}`, slots[prayer][field])
-      if (value == null) {
-        setError(t('addMosque.timeInvalid'))
+  const fillMyLocation = async () => {
+    setLocating(true)
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync()
+      if (permission.status !== 'granted') {
+        showToast(t('owner.locationDenied'))
         return
       }
-      nextSlots[prayer][field] = value
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
+      setLatText(position.coords.latitude.toFixed(6))
+      setLngText(position.coords.longitude.toFixed(6))
+    } catch {
+      showToast(t('owner.locationFailed'))
+    } finally {
+      setLocating(false)
     }
+  }
+
+  /** Shows the message and opens the section it is about. */
+  const fail = (section: SectionKey, message: string) => {
+    setOpen((prev) => ({ ...prev, [section]: true }))
+    setError(message)
+  }
+
+  const submit = async () => {
+    if (!name.trim() || !address.trim()) return fail('mosque', t('addMosque.requiredError'))
     const latNum = latText.trim() === '' ? null : Number(latText)
     const lngNum = lngText.trim() === '' ? null : Number(lngText)
     if (
@@ -377,15 +389,31 @@ export default function SubmitMosqueScreen() {
       (lngNum !== null && (!Number.isFinite(lngNum) || Math.abs(lngNum) > 180)) ||
       (latNum === null) !== (lngNum === null)
     ) {
-      setError(t('addMosque.coordsInvalid'))
-      return
+      return fail('mosque', t('addMosque.coordsInvalid'))
     }
-    if (pinCode && pinCode.length !== 6) {
-      setError(t('addMosque.pinInvalid'))
-      return
+    if (pinCode && pinCode.length !== 6) return fail('mosque', t('addMosque.pinInvalid'))
+
+    const contactName = (chosen?.name ?? senderName).trim()
+    const contactMobile = (chosen?.mobile ?? senderMobile).trim()
+    const contactDigits = contactMobile.replace(/\D/g, '').length
+    if (!contactName || contactDigits < 10 || contactDigits > 15) {
+      return fail('people', chosen ? t('addMosque.contactNeedsMobile', { name: contactName }) : t('addMosque.contactRequired'))
     }
+
+    const taken = (id: string, fallback: string) => {
+      const item = live.current[id]
+      if (!item) return fallback
+      const digits = item.shown.replace(/\D/g, '')
+      if (!digits) return ''
+      return commitClock(item.shown, item.period) || null
+    }
+    const maghribJamat = taken('Maghrib.jamat', slots.Maghrib.jamat)
+    if (maghribJamat == null) return fail('times', t('addMosque.timeInvalid'))
     const offsetDigits = maghribOffset.replace(/\D/g, '')
     const offset = offsetDigits === '' ? null : Math.min(45, Number(offsetDigits))
+
+    const withRole = (match: (role: string) => boolean) =>
+      listed.filter((p) => match(p.role)).map((p) => ({ role: p.role, name: p.name.trim(), mobile: p.mobile.trim() }))
 
     setSubmitting(true)
     setError('')
@@ -398,16 +426,18 @@ export default function SubmitMosqueScreen() {
         lat: latNum,
         lng: lngNum,
         pinCode,
-        ownerName: ownerName.trim(),
-        ownerMobile: ownerMobile.trim(),
-        ownerEmail: ownerEmail.trim(),
+        ownerName: contactName,
+        ownerMobile: contactMobile,
+        ownerEmail: '',
+        contactRole: chosen?.role ?? CONTACT_SELF,
         notes: notes.trim(),
         facilities,
-        timings: nextSlots,
+        timings: { ...slots, Maghrib: { ...slots.Maghrib, jamat: maghribJamat } },
         nightTimings: { sehriEnd: '', iftar: '' },
         maghribOffsetMinutes: offset,
-        imams: imams.filter((p) => p.name.trim()).map((p) => ({ name: p.name.trim(), mobile: p.mobile.trim() })),
-        moazzins: moazzins.filter((p) => p.name.trim()).map((p) => ({ name: p.name.trim(), mobile: p.mobile.trim() })),
+        imams: withRole((role) => role === 'imam'),
+        moazzins: withRole((role) => role === 'moazzin'),
+        committee: withRole((role) => role !== 'imam' && role !== 'moazzin'),
         photos: photos.map((photo) => photo.dataUrl),
       })
       setSubmitted(true)
@@ -420,21 +450,19 @@ export default function SubmitMosqueScreen() {
   }
 
   const reset = () => {
+    setOpen({ mosque: true, people: true, times: false, extras: false })
     setName('')
     setAddress('')
     setArea('')
     setPinCode('')
     setLatText('')
     setLngText('')
-    setOwnerName('')
-    setOwnerMobile('')
-    setOwnerEmail('')
+    setPeople([])
+    setContact(CONTACT_SELF)
     setNotes('')
     setFacilities([])
     setSlots(blankSlots())
     setMaghribOffset('')
-    setImams([])
-    setMoazzins([])
     live.current = {}
     setPhotos([])
     setSubmitted(false)
@@ -457,247 +485,251 @@ export default function SubmitMosqueScreen() {
     )
   }
 
+  const section = (key: SectionKey) => ({
+    open: open[key],
+    onToggle: () => setOpen((prev) => ({ ...prev, [key]: !prev[key] })),
+  })
+  const timesText = (Object.keys(slots) as SlotName[])
+    .filter((prayer) => slots[prayer].jamat || slots[prayer].azan)
+    .map((prayer) => `${prayerName(prayer)} ${slots[prayer].jamat || slots[prayer].azan}`)
+    .join(' · ')
+  const extrasText = [
+    photos.length ? `${t('addMosque.sectionPhotos')} ${t('addMosque.photoCount', { count: photos.length, max: MAX_REQUEST_PHOTOS })}` : '',
+    ...facilities.map((item) => facilityName(item)),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
   return (
     <ScrollView
       style={styles.page}
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
       keyboardShouldPersistTaps="handled">
-      <View style={styles.headerBleed}>
-        <PageHeader title={t('addMosque.title')} topInset={insets.top} />
-      </View>
-      {submitted ? (
-        <View style={styles.successCard}>
-          <Ionicons name="checkmark-circle" size={30} color={ink} />
-          <Text style={styles.successTitle}>{t('addMosque.successTitle')}</Text>
-          <Text style={styles.successBody}>{t('addMosque.successBody')}</Text>
-          <Pressable style={styles.primaryBtn} onPress={reset}>
-            <Text style={styles.primaryBtnText}>{t('addMosque.addAnother')}</Text>
-          </Pressable>
+      <View style={styles.inner}>
+        <View style={styles.headerBleed}>
+          <PageHeader title={t('addMosque.title')} topInset={insets.top} />
         </View>
-      ) : (
-        <>
-          <Text style={styles.lead}>{t('addMosque.subtitle')}</Text>
-
-          <Text style={styles.section}>{t('addMosque.sectionMosque')}</Text>
-          <Field
-            label={t('addMosque.name')}
-            placeholder={t('addMosque.namePlaceholder')}
-            value={name}
-            onChange={setName}
-            required
-          />
-          <Field
-            label={t('addMosque.address')}
-            placeholder={t('addMosque.addressPlaceholder')}
-            value={address}
-            onChange={setAddress}
-            multiline
-            required
-          />
-          <View style={styles.row}>
-            <View style={styles.half}>
-              <Field label={t('addMosque.area')} value={area} onChange={setArea} />
-            </View>
-            <View style={styles.half}>
-              <Field label={t('addMosque.city')} value={city} onChange={setCity} />
-            </View>
+        {submitted ? (
+          <View style={styles.successCard}>
+            <Ionicons name="checkmark-circle" size={30} color={ink} />
+            <Text style={styles.successTitle}>{t('addMosque.successTitle')}</Text>
+            <Text style={styles.successBody}>{t('addMosque.successBody')}</Text>
+            <Pressable style={styles.primaryBtn} onPress={reset}>
+              <Text style={styles.primaryBtnText}>{t('addMosque.addAnother')}</Text>
+            </Pressable>
           </View>
-          <Field
-            label={t('addMosque.pinCode')}
-            value={pinCode}
-            onChange={(v) => setPinCode(v.replace(/\D/g, '').slice(0, 6))}
-            keyboardType="number-pad"
-            placeholder="110001"
-          />
+        ) : (
+          <>
+            <Text style={styles.lead}>{t('addMosque.subtitle')}</Text>
 
-          <Text style={styles.section}>{t('addMosque.sectionLocation')}</Text>
-          <Pressable
-            style={styles.locationBtn}
-            onPress={() => {
-              setLatText(location.lat.toFixed(5))
-              setLngText(location.lng.toFixed(5))
-            }}>
-            <Ionicons name="locate" size={16} color={ink} />
-            <Text style={styles.locationBtnText}>{t('addMosque.useCurrentLocation')}</Text>
-          </Pressable>
-          <View style={styles.row}>
-            <View style={styles.half}>
-              <Field label={t('owner.lat')} value={latText} onChange={setLatText} keyboardType="numbers-and-punctuation" placeholder="28.61390" />
-            </View>
-            <View style={styles.half}>
-              <Field label={t('owner.lng')} value={lngText} onChange={setLngText} keyboardType="numbers-and-punctuation" placeholder="77.20900" />
-            </View>
-          </View>
-          <Text style={styles.hint}>{t('addMosque.coordsNone')}</Text>
-
-          <Text style={styles.section}>{t('addMosque.sectionTimings')}</Text>
-          <Text style={styles.hint}>{t('addMosque.timingsHint')}</Text>
-          <View style={styles.timeCard}>
-            <View style={styles.slotRow}>
-              <View style={styles.slotName} />
-              <Text style={styles.slotHead}>{t('mosque.azan')}</Text>
-              <Text style={styles.slotHead}>{t('mosque.jamat')}</Text>
-            </View>
-            {CLOCK_PRAYERS.map((prayer) => (
-              <View key={prayer} style={styles.slotRow}>
-                <Text style={styles.slotName}>{prayerName(prayer)}</Text>
-                <View style={styles.slotCell}>
-                  <CompactTime
-                    value={slots[prayer].azan}
-                    periodHint={prayer === 'Fajr' ? 'AM' : 'PM'}
-                    onChange={(next) => setSlots((prev) => ({ ...prev, [prayer]: { ...prev[prayer], azan: next } }))}
-                  />
-                </View>
-                <View style={styles.slotCell}>
-                  <CompactTime
-                    value={slots[prayer].jamat}
-                    periodHint={prayer === 'Fajr' ? 'AM' : 'PM'}
-                    onChange={(next) => setSlots((prev) => ({ ...prev, [prayer]: { ...prev[prayer], jamat: next } }))}
-                  />
-                </View>
-              </View>
-            ))}
-            <View style={styles.timeRow}>
-              <Text style={styles.maghribName}>{prayerName('Maghrib')}</Text>
-              <View style={styles.offsetCell}>
-                <TextInput
-                  value={maghribOffset}
-                  onChangeText={(text) => {
-                    const digits = text.replace(/\D/g, '').slice(0, 2)
-                    setMaghribOffset(digits === '' ? '' : String(Math.min(45, Number(digits))))
-                  }}
-                  keyboardType="number-pad"
-                  placeholder="5"
-                  placeholderTextColor={mode === 'dark' ? '#8F9BC0' : '#9AA3AE'}
-                  style={[styles.offsetInput, { color: ink }]}
-                />
-                <Text style={styles.offsetUnit}>{t('addMosque.maghribAfter')}</Text>
-              </View>
-              <TimeChip
-                value={slots.Maghrib.jamat}
-                periodHint="PM"
-                onChange={(next) => setSlots((prev) => ({ ...prev, Maghrib: { ...prev.Maghrib, jamat: next } }))}
-                onLive={(shown, period) => {
-                  live.current['Maghrib.jamat'] = { shown, period }
-                }}
+            <Section
+              icon="business-outline"
+              title={t('addMosque.sectionMosque')}
+              summary={[name.trim(), address.trim()].filter(Boolean).join(', ')}
+              done={Boolean(name.trim() && address.trim())}
+              {...section('mosque')}>
+              <Field label={t('addMosque.name')} placeholder={t('addMosque.namePlaceholder')} value={name} onChange={setName} required />
+              <Field
+                label={t('addMosque.address')}
+                placeholder={t('addMosque.addressPlaceholder')}
+                value={address}
+                onChange={setAddress}
+                multiline
+                required
               />
-            </View>
-          </View>
-          <Text style={styles.hint}>{t('addMosque.maghribHint')}</Text>
+              <View style={styles.row}>
+                <View style={styles.half}>
+                  <Field label={t('addMosque.area')} value={area} onChange={setArea} />
+                </View>
+                <View style={styles.half}>
+                  <Field label={t('addMosque.city')} value={city} onChange={setCity} />
+                </View>
+              </View>
+              <Field
+                label={t('addMosque.pinCode')}
+                value={pinCode}
+                onChange={(v) => setPinCode(v.replace(/\D/g, '').slice(0, 6))}
+                keyboardType="number-pad"
+                placeholder="110001"
+              />
+              <Pressable style={styles.locationBtn} onPress={() => void fillMyLocation()} disabled={locating} accessibilityRole="button">
+                {locating ? <ActivityIndicator size="small" color={ink} /> : <Ionicons name="locate" size={16} color={ink} />}
+                <Text style={styles.locationBtnText}>{t('addMosque.useCurrentLocation')}</Text>
+              </Pressable>
+              <Text style={[styles.hint, styles.hintGap]}>{t('addMosque.coordsNone')}</Text>
+              <View style={styles.row}>
+                <View style={styles.half}>
+                  <Field label={t('owner.lat')} value={latText} onChange={setLatText} keyboardType="numbers-and-punctuation" placeholder="28.61390" />
+                </View>
+                <View style={styles.half}>
+                  <Field label={t('owner.lng')} value={lngText} onChange={setLngText} keyboardType="numbers-and-punctuation" placeholder="77.20900" />
+                </View>
+              </View>
+            </Section>
 
-          <Text style={styles.section}>{t('addMosque.sectionPhotos')}</Text>
-          <Text style={styles.hint}>{t('addMosque.photosHint', { max: MAX_REQUEST_PHOTOS })}</Text>
-          <View style={styles.photoActions}>
-            <Pressable
-              style={[styles.photoBtn, remaining <= 0 && styles.photoBtnDisabled]}
-              disabled={remaining <= 0 || busyPhotos}
-              onPress={() => void addPhotos('gallery')}>
-              <Ionicons name="images-outline" size={16} color={ink} />
-              <Text style={styles.photoBtnText}>{t('addMosque.gallery')}</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.photoBtn, remaining <= 0 && styles.photoBtnDisabled]}
-              disabled={remaining <= 0 || busyPhotos}
-              onPress={() => void addPhotos('camera')}>
-              <Ionicons name="camera-outline" size={16} color={ink} />
-              <Text style={styles.photoBtnText}>{t('addMosque.camera')}</Text>
-            </Pressable>
-            {busyPhotos ? <ActivityIndicator color={ink} /> : null}
-            <Text style={styles.photoCount}>
-              {t('addMosque.photoCount', { count: photos.length, max: MAX_REQUEST_PHOTOS })}
-            </Text>
-          </View>
-          {photos.length > 0 ? (
-            <View style={styles.thumbRow}>
-              {photos.map((photo, index) => (
-                <View key={photo.uri} style={styles.thumbWrap}>
-                  <Image source={{ uri: photo.uri }} style={styles.thumb} />
-                  <Pressable
-                    style={styles.thumbRemove}
-                    hitSlop={6}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('addMosque.removePhoto')}
-                    onPress={() => setPhotos((prev) => prev.filter((_, i) => i !== index))}>
-                    <Ionicons name="close" size={12} color="#fff" />
-                  </Pressable>
+            <Section
+              icon="people-outline"
+              title={t('addMosque.sectionPeople')}
+              summary={listed.length ? listed.map((p) => p.name.trim()).join(', ') : t('addMosque.peopleHint')}
+              {...section('people')}>
+              <RequestPeople people={people} onChange={setPeople} contact={contact} onContact={setContact} />
+              {chosen ? (
+                <Text style={[styles.hint, styles.contactNote]}>
+                  {chosen.mobile.trim()
+                    ? t('addMosque.contactWill', { name: chosen.name.trim() })
+                    : t('addMosque.contactNeedsMobile', { name: chosen.name.trim() })}
+                </Text>
+              ) : (
+                <View style={styles.contactFields}>
+                  <Field label={t('addMosque.contactName')} value={senderName} onChange={setMyName} required />
+                  <Field label={t('addMosque.contactMobile')} value={senderMobile} onChange={setMyMobile} keyboardType="phone-pad" required />
+                  <Text style={styles.hint}>{t('addMosque.contactPrivate')}</Text>
+                </View>
+              )}
+            </Section>
+
+            <Section
+              icon="time-outline"
+              title={t('addMosque.sectionTimings')}
+              summary={timesText || t('addMosque.optional')}
+              {...section('times')}>
+              <Text style={styles.hint}>{t('addMosque.timingsHint')}</Text>
+              <View style={styles.slotRow}>
+                <View style={styles.slotName} />
+                <Text style={styles.slotHead}>{t('mosque.azan')}</Text>
+                <Text style={styles.slotHead}>{t('mosque.jamat')}</Text>
+              </View>
+              {CLOCK_PRAYERS.map((prayer) => (
+                <View key={prayer} style={styles.slotRow}>
+                  <Text style={styles.slotName}>{prayerName(prayer)}</Text>
+                  <View style={styles.slotCell}>
+                    <CompactTime
+                      value={slots[prayer].azan}
+                      periodHint={prayer === 'Fajr' ? 'AM' : 'PM'}
+                      onChange={(next) => setSlots((prev) => ({ ...prev, [prayer]: { ...prev[prayer], azan: next } }))}
+                    />
+                  </View>
+                  <View style={styles.slotCell}>
+                    <CompactTime
+                      value={slots[prayer].jamat}
+                      periodHint={prayer === 'Fajr' ? 'AM' : 'PM'}
+                      onChange={(next) => setSlots((prev) => ({ ...prev, [prayer]: { ...prev[prayer], jamat: next } }))}
+                    />
+                  </View>
                 </View>
               ))}
-            </View>
-          ) : null}
-
-          <Text style={styles.section}>{t('filter.facilities')}</Text>
-          <View style={styles.facilityCard}>
-            {FACILITIES.map((name, index) => {
-              const on = facilities.includes(name)
-              return (
-                <View key={name} style={[styles.facilityRow, index === FACILITIES.length - 1 && styles.facilityRowLast]}>
-                  <View style={styles.facilityIcon}>{renderFacilityIcon(name, 16, ink)}</View>
-                  <Text style={styles.facilityName}>{facilityName(name)}</Text>
-                  <Pressable
-                    onPress={() =>
-                      setFacilities((prev) => (prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name]))
-                    }
-                    hitSlop={8}
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: on }}
-                    accessibilityLabel={facilityName(name)}
-                    style={[styles.sw, on && styles.swOn]}>
-                    <View style={[styles.swKnob, on && styles.swKnobOn]} />
-                  </Pressable>
+              <View style={styles.timeRow}>
+                <Text style={styles.maghribName}>{prayerName('Maghrib')}</Text>
+                <View style={styles.offsetCell}>
+                  <TextInput
+                    value={maghribOffset}
+                    onChangeText={(text) => {
+                      const digits = text.replace(/\D/g, '').slice(0, 2)
+                      setMaghribOffset(digits === '' ? '' : String(Math.min(45, Number(digits))))
+                    }}
+                    keyboardType="number-pad"
+                    placeholder="5"
+                    placeholderTextColor={mode === 'dark' ? '#8F9BC0' : '#9AA3AE'}
+                    style={[styles.offsetInput, { color: ink }]}
+                  />
+                  <Text style={styles.offsetUnit}>{t('addMosque.maghribAfter')}</Text>
                 </View>
-              )
-            })}
-          </View>
+                <TimeChip
+                  value={slots.Maghrib.jamat}
+                  periodHint="PM"
+                  onChange={(next) => setSlots((prev) => ({ ...prev, Maghrib: { ...prev.Maghrib, jamat: next } }))}
+                  onLive={(shown, period) => {
+                    live.current['Maghrib.jamat'] = { shown, period }
+                  }}
+                />
+              </View>
+              <Text style={styles.hint}>{t('addMosque.maghribHint')}</Text>
+            </Section>
 
-          <Text style={styles.section}>{`${t('mosque.imam')} & ${t('mosque.moazzin')}`}</Text>
-          <StaffListEditor title={t('staff.imams')} people={imams} onChange={setImams} addLabel={t('staff.addImam')} />
-          <StaffListEditor title={t('staff.moazzins')} people={moazzins} onChange={setMoazzins} addLabel={t('staff.addMoazzin')} />
+            <Section
+              icon="camera-outline"
+              title={t('addMosque.sectionExtras')}
+              summary={extrasText || t('addMosque.optional')}
+              {...section('extras')}>
+              <Text style={styles.hint}>{t('addMosque.photosHint', { max: MAX_REQUEST_PHOTOS })}</Text>
+              <View style={styles.photoActions}>
+                <Pressable
+                  style={[styles.photoBtn, remaining <= 0 && styles.photoBtnDisabled]}
+                  disabled={remaining <= 0 || busyPhotos}
+                  onPress={() => void addPhotos('gallery')}>
+                  <Ionicons name="images-outline" size={16} color={ink} />
+                  <Text style={styles.photoBtnText}>{t('addMosque.gallery')}</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.photoBtn, remaining <= 0 && styles.photoBtnDisabled]}
+                  disabled={remaining <= 0 || busyPhotos}
+                  onPress={() => void addPhotos('camera')}>
+                  <Ionicons name="camera-outline" size={16} color={ink} />
+                  <Text style={styles.photoBtnText}>{t('addMosque.camera')}</Text>
+                </Pressable>
+                {busyPhotos ? <ActivityIndicator color={ink} /> : null}
+                <Text style={styles.photoCount}>
+                  {t('addMosque.photoCount', { count: photos.length, max: MAX_REQUEST_PHOTOS })}
+                </Text>
+              </View>
+              {photos.length > 0 ? (
+                <View style={styles.thumbRow}>
+                  {photos.map((photo, index) => (
+                    <View key={photo.uri} style={styles.thumbWrap}>
+                      <Image source={{ uri: photo.uri }} style={styles.thumb} />
+                      <Pressable
+                        style={styles.thumbRemove}
+                        hitSlop={6}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('addMosque.removePhoto')}
+                        onPress={() => setPhotos((prev) => prev.filter((_, i) => i !== index))}>
+                        <Ionicons name="close" size={12} color={mode === 'dark' ? '#0F1F2E' : '#fff'} />
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
 
-          <Text style={styles.section}>{t('addMosque.sectionOwner')}</Text>
-          <Field
-            label={t('addMosque.ownerName')}
-            value={ownerName}
-            onChange={setOwnerName}
-            required
-          />
-          <Field
-            label={t('addMosque.ownerMobile')}
-            value={ownerMobile}
-            onChange={setOwnerMobile}
-            keyboardType="phone-pad"
-            required
-          />
-          <Field
-            label={t('addMosque.ownerEmail')}
-            value={ownerEmail}
-            onChange={setOwnerEmail}
-            keyboardType="email-address"
-          />
-          <Field
-            label={t('addMosque.notes')}
-            placeholder={t('addMosque.notesPlaceholder')}
-            value={notes}
-            onChange={setNotes}
-            multiline
-          />
+              <Text style={[styles.label, styles.facilityLabel]}>{t('filter.facilities')}</Text>
+              <View style={styles.facilityWrap}>
+                {FACILITIES.map((item) => {
+                  const on = facilities.includes(item)
+                  return (
+                    <Pressable
+                      key={item}
+                      onPress={() => setFacilities((prev) => (prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]))}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      style={[styles.facility, on && styles.facilityOn]}>
+                      {renderFacilityIcon(item, 15, on ? onInkColor(mode) : ink)}
+                      <Text style={[styles.facilityText, on && styles.facilityTextOn]}>{facilityName(item)}</Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+              <Field
+                label={t('addMosque.notes')}
+                placeholder={t('addMosque.notesPlaceholder')}
+                value={notes}
+                onChange={setNotes}
+                multiline
+              />
+            </Section>
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          <Pressable
-            style={[styles.primaryBtn, submitting && styles.primaryBtnBusy]}
-            disabled={submitting}
-            onPress={() => void submit()}>
-            <Text style={styles.primaryBtnText}>
-              {submitting ? t('addMosque.submitting') : t('addMosque.submit')}
-            </Text>
-          </Pressable>
-        </>
-      )}
+            {error ? <Text style={styles.error} role="alert">{error}</Text> : null}
+            <Pressable
+              style={[styles.primaryBtn, submitting && styles.primaryBtnBusy]}
+              disabled={submitting}
+              onPress={() => void submit()}>
+              <Text style={styles.primaryBtnText}>
+                {submitting ? t('addMosque.submitting') : t('addMosque.submit')}
+              </Text>
+            </Pressable>
+          </>
+        )}
 
-      <Text style={styles.section}>{t('addMosque.myRequests')}</Text>
-      {mine.length === 0 ? (
-        <Text style={styles.hint}>{t('addMosque.emptyRequests')}</Text>
-      ) : (
-        mine.map((request) => (
+        {mine.length > 0 ? <Text style={styles.section}>{t('addMosque.myRequests')}</Text> : null}
+        {mine.map((request) => (
           <View key={request.id} style={styles.requestCard}>
             <View style={styles.requestHead}>
               <Text style={styles.requestName} numberOfLines={1}>
@@ -708,13 +740,51 @@ export default function SubmitMosqueScreen() {
             <Text style={styles.requestMeta} numberOfLines={2}>
               {request.address}
             </Text>
-            {request.reviewNote ? (
-              <Text style={styles.requestNote}>{request.reviewNote}</Text>
-            ) : null}
+            {request.reviewNote ? <Text style={styles.requestNote}>{request.reviewNote}</Text> : null}
           </View>
-        ))
-      )}
+        ))}
+      </View>
     </ScrollView>
+  )
+}
+
+/** A card that opens and closes. Closed content stays mounted, so half-typed times are kept. */
+function Section({
+  icon,
+  title,
+  summary,
+  done = false,
+  open,
+  onToggle,
+  children,
+}: {
+  icon: ComponentProps<typeof Ionicons>['name']
+  title: string
+  /** Shown under the title while the card is closed. */
+  summary: string
+  done?: boolean
+  open: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  const styles = useStyles()
+  const { mode } = useTheme()
+  const ink = inkColor(mode)
+  return (
+    <View style={styles.card}>
+      <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.cardHead}>
+        <View style={styles.cardIcon}>
+          <Ionicons name={icon} size={18} color={ink} />
+        </View>
+        <View style={styles.cardText}>
+          <Text style={styles.cardTitle}>{title}</Text>
+          {!open && summary ? <Text style={styles.cardSummary} numberOfLines={1}>{summary}</Text> : null}
+        </View>
+        {done && !open ? <Ionicons name="checkmark-circle" size={20} color={mode === 'dark' ? '#7FD6B4' : '#1F6B57'} /> : null}
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={ink} />
+      </Pressable>
+      <View style={open ? styles.cardBody : styles.hidden}>{children}</View>
+    </View>
   )
 }
 
@@ -777,6 +847,10 @@ function Field({
   )
 }
 
+function onInkColor(mode: string) {
+  return mode === 'dark' ? '#0F1F2E' : '#FFFFFF'
+}
+
 function inkColor(mode: string) {
   return mode === 'dark' ? '#EEF1FA' : '#0F1F2E'
 }
@@ -792,6 +866,18 @@ const useStyles = makeStyles(({ mode }) => {
   return {
     page: { flex: 1, backgroundColor: pageBackground(mode) },
     content: { paddingHorizontal: 12 },
+    inner: { width: '100%', maxWidth: 680, alignSelf: 'center' },
+    hidden: { display: 'none' },
+    card: { backgroundColor: card, borderWidth: 1, borderColor: line, borderRadius: 20, marginTop: 10 },
+    cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+    cardIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: chip },
+    cardText: { flex: 1, minWidth: 0 },
+    cardTitle: { fontFamily: 'Figtree_700Bold', fontSize: 15.5, color: ink },
+    cardSummary: { fontFamily: 'Figtree_500Medium', fontSize: 12.5, color: muted, marginTop: 1 },
+    cardBody: { paddingHorizontal: 14, paddingBottom: 14 },
+    contactFields: { marginTop: 12 },
+    contactNote: { marginTop: 8 },
+    hintGap: { marginBottom: 10 },
     headerBleed: { marginHorizontal: -12, marginBottom: 4 },
     gate: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 32 },
     gateTitle: { fontFamily: 'Newsreader_600SemiBold', fontSize: 22, color: ink, marginTop: 4 },
@@ -813,10 +899,10 @@ const useStyles = makeStyles(({ mode }) => {
     input: {
       borderWidth: 1,
       borderColor: line,
-      borderRadius: 16,
+      borderRadius: 14,
       paddingHorizontal: 14,
-      paddingVertical: 12,
-      backgroundColor: card,
+      paddingVertical: 11,
+      backgroundColor: dark ? '#0F152A' : '#F7F5F1',
       color: ink,
       fontFamily: 'Figtree_500Medium',
       fontSize: 14,
@@ -853,39 +939,6 @@ const useStyles = makeStyles(({ mode }) => {
     thumbRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
     thumbWrap: { position: 'relative' },
     thumb: { width: 72, height: 72, borderRadius: 14, backgroundColor: chip },
-    facilityCard: {
-      backgroundColor: card,
-      borderRadius: 20,
-      borderWidth: 1,
-      borderColor: line,
-      paddingHorizontal: 12,
-    },
-    facilityRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      paddingVertical: 10,
-      borderBottomWidth: 1,
-      borderBottomColor: line,
-    },
-    facilityRowLast: { borderBottomWidth: 0 },
-    facilityIcon: {
-      width: 32,
-      height: 32,
-      borderRadius: 10,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: chip,
-    },
-    timeCard: {
-      marginTop: 8,
-      backgroundColor: card,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: line,
-      paddingHorizontal: 10,
-      paddingBottom: 6,
-    },
     slotRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5 },
     slotName: { width: 64, fontFamily: 'Figtree_700Bold', fontSize: 13, color: ink },
     slotCell: { flex: 1 },
@@ -944,11 +997,22 @@ const useStyles = makeStyles(({ mode }) => {
       paddingVertical: 0,
     },
     offsetUnit: { flex: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 11, color: muted, lineHeight: 13 },
-    facilityName: { flex: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 14, color: ink },
-    sw: { width: 36, height: 22, borderRadius: 11, backgroundColor: dark ? '#27304E' : '#D5DCE6', padding: 2 },
-    swOn: { backgroundColor: ink },
-    swKnob: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#FFFFFF' },
-    swKnobOn: { marginLeft: 14, backgroundColor: dark ? '#0F1F2E' : '#FFFFFF' },
+    facilityLabel: { marginTop: 16 },
+    facilityWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 14 },
+    facility: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: line,
+      backgroundColor: chip,
+    },
+    facilityOn: { backgroundColor: ink, borderColor: ink },
+    facilityText: { fontFamily: 'Figtree_600SemiBold', fontSize: 13, color: ink },
+    facilityTextOn: { color: onInkColor(mode) },
     thumbRemove: {
       position: 'absolute',
       top: -5,

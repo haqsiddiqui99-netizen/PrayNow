@@ -11,6 +11,15 @@ const ROLE_AT_MOSQUE: Record<AdminRequestRow['roleAtMosque'], string> = {
   other: 'Other',
 }
 
+function membersLine(item: MosqueRequestRow) {
+  const people = [
+    ...(item.imams ?? []).map((p) => ({ ...p, role: 'imam' })),
+    ...(item.moazzins ?? []).map((p) => ({ ...p, role: "mo'azzin" })),
+    ...(item.committee ?? []).map((p) => ({ ...p, role: p.role ?? 'member' })),
+  ]
+  return people.map((p) => [p.name, `(${p.role.replace(/_/g, ' ')})`, p.mobile].filter(Boolean).join(' ')).join(' · ')
+}
+
 function timingLine(item: MosqueRequestRow) {
   const parts: string[] = []
   for (const name of ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"]) {
@@ -143,9 +152,12 @@ export function QueuesDesk() {
                 <p>{item.address}</p>
                 <p className="muted">
                   {[item.area, item.city].filter(Boolean).join(' · ')}
-                  {item.ownerName ? ` · ${item.ownerName}` : ''}
-                  {item.ownerMobile ? ` · ${item.ownerMobile}` : ''}
                 </p>
+                <p className="muted">
+                  Call to confirm: {item.ownerName} · {item.ownerMobile}
+                  {item.contactRole === 'self' ? ' (the sender)' : ''}
+                </p>
+                {membersLine(item) ? <p className="muted">{membersLine(item)}</p> : null}
                 {item.facilities?.length ? <p className="muted">{item.facilities.join(', ')}</p> : null}
                 {timingLine(item) ? <p className="muted">{timingLine(item)}</p> : null}
                 {item.notes ? <p>{item.notes}</p> : null}

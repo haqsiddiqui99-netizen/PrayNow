@@ -903,6 +903,8 @@ export async function deleteMosqueEvent(mosqueId: string, eventId: string): Prom
 
 export type MosqueRequestStatus = 'pending' | 'approved' | 'rejected'
 
+export type RequestMember = { role?: string; name: string; mobile: string }
+
 export type MosqueRequestInput = {
   name: string
   address: string
@@ -922,6 +924,9 @@ export type MosqueRequestInput = {
   pinCode?: string
   imams?: Array<{ name: string; mobile: string }>
   moazzins?: Array<{ name: string; mobile: string }>
+  committee?: RequestMember[]
+  /** Who ownerName and ownerMobile belong to: a role, or 'self' for the sender. */
+  contactRole?: string
   /** Each entry is a `data:image/...;base64,` URL produced on the device. */
   photos: string[]
 }
@@ -937,6 +942,11 @@ export type MosqueRequest = {
   ownerName: string
   ownerMobile: string
   ownerEmail: string
+  /** A role at the mosque, 'self' for the sender, '' in older requests. */
+  contactRole?: string
+  imams?: RequestMember[]
+  moazzins?: RequestMember[]
+  committee?: RequestMember[]
   notes: string
   facilities: string[]
   timings?: Record<string, { azan?: string; jamat?: string }> | null
