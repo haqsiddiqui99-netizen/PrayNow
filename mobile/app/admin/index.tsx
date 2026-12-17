@@ -9,7 +9,7 @@ import { useTheme } from '@/src/context/ThemeContext'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { fetchAdminCorrections, fetchAdminMosqueRequests, fetchFeedback, fetchManagerMosques } from '@/src/services/api'
 import type { Mosque } from '@/src/types'
-import { filterMosquesByMadhab, MOSQUE_MADHAB_OPTIONS, type MosqueMadhabId } from '@/src/utils/mosqueSort'
+import { isPlainSunni, madhabIdOf, MOSQUE_MADHAB_OPTIONS, mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 import { isAppAdmin, isMosqueAdmin } from '@/src/utils/roles'
 
 type Href =
@@ -82,13 +82,14 @@ export default function AdminIndex() {
   const schools = useMemo(() => {
     if (!mosques) return []
     const rows = MOSQUE_MADHAB_OPTIONS.filter((o) => o.id !== 'all').map((o) => ({
-      label: o.label,
-      count: filterMosquesByMadhab(mosques, o.id as MosqueMadhabId).length,
+      label: mosqueSchoolLabel(o.label, t),
+      count: mosques.filter((m) => madhabIdOf(m.sect || '') === o.id).length,
     }))
+    rows.push({ label: t('maslak.sunni'), count: mosques.filter((m) => isPlainSunni(m.sect || '')).length })
     const known = rows.reduce((n, r) => n + r.count, 0)
     rows.push({ label: 'Not specified', count: Math.max(0, mosques.length - known) })
     return rows.filter((r) => r.count > 0).sort((a, b) => b.count - a.count)
-  }, [mosques])
+  }, [mosques, t])
 
   if (isMosqueAdmin(user) && !isOwner) {
     return <Redirect href="/admin/my-mosques" />
@@ -241,7 +242,7 @@ const useStyles = makeAdminStyles(({ colors }) => ({
   },
   chartTitle: { fontSize: 14, fontWeight: '800', color: colors.textPrimary, marginBottom: 10 },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
-  barLabel: { width: 92, fontSize: 12, color: colors.textSecondary, fontWeight: '600' },
+  barLabel: { width: 124, fontSize: 12, color: colors.textSecondary, fontWeight: '600' },
   barTrack: { flex: 1, height: 12, borderRadius: 6, backgroundColor: colors.surface1, overflow: 'hidden' },
   barFill: { height: 12, borderRadius: 6, backgroundColor: colors.primary },
   barValue: { width: 40, textAlign: 'right', fontSize: 12, fontWeight: '800', color: colors.textPrimary },

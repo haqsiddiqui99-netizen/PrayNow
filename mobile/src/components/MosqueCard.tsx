@@ -15,6 +15,7 @@ import { MosqueNotifyToggle } from '@/src/components/MosqueNotifyToggle'
 import { JumaOnlyVenueCard } from '@/src/components/JumaOnlyVenueCard'
 import { MosqueTimingsGrid } from '@/src/components/MosqueTimingsGrid'
 import { useLongPress } from '@/src/hooks/useLongPress'
+import { mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 import type { Mosque, TravelMode } from '@/src/types'
 import { getCurrentPrayerForMosques, getLivePrayerInfo } from '@/src/utils/prayerSchedule'
 import { formatCapacity } from '@/src/utils/mosqueSort'
@@ -169,7 +170,7 @@ function MosqueCardImpl({
 
             <Text style={styles.meta}>
               {[
-                mosque.sect,
+                mosqueSchoolLabel(mosque.sect, t),
                 mosque.reviewCount > 0
                   ? t('mosque.reviews', { count: mosque.reviewCount.toLocaleString() })
                   : null,

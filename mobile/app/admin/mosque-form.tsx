@@ -61,7 +61,7 @@ export default function MosqueFormScreen() {
   const [addressAr, setAddressAr] = useState('')
   const [area, setArea] = useState('')
   const [phone, setPhone] = useState('')
-  const [sect, setSect] = useState('Hanafi')
+  const [sect, setSect] = useState('')
   const [locating, setLocating] = useState(false)
   const [lat, setLat] = useState('28.6139')
   const [lng, setLng] = useState('77.2090')
@@ -185,8 +185,6 @@ export default function MosqueFormScreen() {
       facilities,
       ...fromEditorMembers(members),
       maghribOffsetMinutes: maghribOffset === '' ? null : Math.min(45, Number(maghribOffset)),
-      events: [],
-      photos: [],
     }
     try {
       if (editing && id) {
@@ -211,7 +209,7 @@ export default function MosqueFormScreen() {
           })
           if (saved.pendingReview?.length) showToast(t('owner.pendingReview'), 'information-circle-outline')
         }
-      } else await createAdminMosque(payload)
+      } else await createAdminMosque({ ...payload, events: [], photos: [] })
       if (router.canGoBack()) router.back()
       else router.replace('/admin')
     } catch (e) {

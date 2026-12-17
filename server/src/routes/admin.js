@@ -20,6 +20,7 @@ import { startSession, stopSession, getLiveSessionForMosque, saveMosqueAzanRecor
 import { buildAgoraCredentials } from '../services/agora.js'
 import { notifyMosqueSubscribers, notifyUsers } from '../services/notifications.js'
 import {
+  MOSQUE_SCHOOLS,
   correctionFromRow,
   correctionSummary,
   fetchCorrectionById,
@@ -311,7 +312,9 @@ router.put('/admin/mosques/:id', authMiddleware, requireRole('admin'), async (re
         f.address, f.address_hi ?? null, f.address_ur ?? null, f.address_ar ?? null,
         f.area, f.city, f.phone, f.lat, f.lng, f.sect,
         f.imam, f.imam_mobile, f.imam_photo, f.moazzin_name, f.moazzin_mobile, f.moazzin_photo,
-        f.imams, f.moazzins, f.juma_khutba, f.juma_namaz, f.juma_sessions, f.sermon_language, f.facilities, f.events, f.photos, f.capacity, b.isActive,
+        f.imams, f.moazzins, f.juma_khutba, f.juma_namaz, f.juma_sessions, f.sermon_language,
+        // Left out means keep what is saved, so editing a mosque never wipes its photos or notices.
+        b.facilities ?? null, b.events ?? null, b.photos ?? null, f.capacity, b.isActive,
       ],
     )
     await saveVenueType(client, dbId, b.venueType)
@@ -647,7 +650,8 @@ router.put('/manager/mosques/:id', authMiddleware, requireRole('admin', 'mosque_
         mf.address_ar ?? null,
         b.area || null,
         b.phone ?? null,
-        b.sect || null,
+        // An empty text clears it; leaving it out keeps what is saved.
+        typeof b.sect === 'string' ? b.sect.trim().slice(0, 64) : null,
         b.lat ?? null,
         b.lng ?? null,
         b.capacity ?? null,
@@ -1271,6 +1275,13 @@ router.patch(
       if (!existing) return res.status(404).json({ error: 'Correction not found' })
       const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, existing.mosque_db_id)
       if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+      // Other reports are fixed by hand, but approving a school or group saves it on the mosque.
+      if (status === 'fixed' && existing.status === 'pending' && existing.topic === 'maslak' && MOSQUE_SCHOOLS.includes(existing.suggestion)) {
+        await client.query(`UPDATE mosques SET sect = $2, updated_at = NOW() WHERE id = $1`, [
+          existing.mosque_db_id,
+          existing.suggestion,
+        ])
+      }
       await client.query(
         `UPDATE mosque_corrections SET status = $2, resolved_by = $3, resolved_at = NOW() WHERE id = $1`,
         [existing.id, status, req.user.sub],

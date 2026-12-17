@@ -42,6 +42,7 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { mosqueSearchText } from '@/src/utils/mosqueGroups'
 import { searchWords } from '@/src/utils/mosqueSearch'
+import { mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 import { scriptTextStyle } from '@/src/utils/scriptText'
 import { getLiveSession, isMosqueLive, subscribeLiveSessions } from '@/src/store/liveAzanSessions'
 import type { Mosque, PrayerName } from '@/src/types'
@@ -805,8 +806,8 @@ const MosqueRow = memo(function MosqueRow({
           <ScriptText style={styles.rowName} numberOfLines={2}>
             {mosqueName(mosque)}
           </ScriptText>
-          <ScriptText style={styles.rowSub} numberOfLines={1}>
-            {placeName(mosque.area || mosque.city)} · {formatDistance(mosque.distance)}
+          <ScriptText style={styles.rowSub} numberOfLines={2}>
+            {[placeName(mosque.area || mosque.city), formatDistance(mosque.distance), mosqueSchoolLabel(mosque.sect, t)].filter(Boolean).join(' · ')}
           </ScriptText>
         </View>
       </Pressable>

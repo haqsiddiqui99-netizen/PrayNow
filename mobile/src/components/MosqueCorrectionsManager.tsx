@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { showToast } from '@/src/components/AppToast'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 import { localeOf } from '@/src/hooks/useMosqueEvents'
 import type { TranslationKey } from '@/src/i18n/translations'
 import {
@@ -26,6 +27,7 @@ const TOPIC_LABEL: Record<CorrectionTopic, TranslationKey> = {
   address: 'correction.topicAddress',
   phone: 'correction.topicPhone',
   facilities: 'correction.topicFacilities',
+  maslak: 'correction.topicMaslak',
   other: 'correction.topicOther',
 }
 
@@ -75,7 +77,11 @@ export function CorrectionItem({
         </Text>
       ) : null}
       <Text style={styles.topic}>{topic}</Text>
-      {item.suggestion ? <Text style={styles.suggestion}>{item.suggestion}</Text> : null}
+      {item.suggestion ? (
+        <Text style={styles.suggestion}>
+          {(item.topic === 'maslak' && mosqueSchoolLabel(item.suggestion, t)) || item.suggestion}
+        </Text>
+      ) : null}
       {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
       <Text style={styles.meta}>{by}</Text>
       {item.status === 'pending' ? (
@@ -90,7 +96,7 @@ export function CorrectionItem({
             ) : (
               <>
                 <Ionicons name="checkmark" size={15} color={dark ? '#0F1F2E' : '#FFFFFF'} />
-                <Text style={styles.fixText}>{t('correction.fixed')}</Text>
+                <Text style={styles.fixText}>{item.topic === 'maslak' ? t('correction.approve') : t('correction.fixed')}</Text>
               </>
             )}
           </Pressable>
@@ -116,7 +122,14 @@ export function CorrectionItem({
 }
 
 /** "Reports from followers" for one mosque, shown in My Mosque. */
-export function MosqueCorrectionsManager({ mosqueId }: { mosqueId: string }) {
+export function MosqueCorrectionsManager({
+  mosqueId,
+  onSchoolApproved,
+}: {
+  mosqueId: string
+  /** Approving a school or group saves it on the mosque straight away. */
+  onSchoolApproved?: (value: string) => void
+}) {
   const styles = useStyles()
   const { t } = useLanguage()
   const [items, setItems] = useState<MosqueCorrection[] | null>(null)
@@ -149,7 +162,10 @@ export function MosqueCorrectionsManager({ mosqueId }: { mosqueId: string }) {
           <CorrectionItem
             key={item.id}
             item={item}
-            onResolved={(done) => setItems((list) => (list ?? []).filter((x) => x.id !== done.id))}
+            onResolved={(done) => {
+              setItems((list) => (list ?? []).filter((x) => x.id !== done.id))
+              if (done.topic === 'maslak' && done.status === 'fixed') onSchoolApproved?.(done.suggestion)
+            }}
           />
         ))
       )}

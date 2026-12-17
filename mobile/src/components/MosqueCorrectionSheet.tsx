@@ -11,11 +11,13 @@ import type { TranslationKey } from '@/src/i18n/translations'
 import { submitCorrection, type CorrectionTopic } from '@/src/services/api'
 import type { Mosque, PrayerName } from '@/src/types'
 import { getJumaSessions } from '@/src/utils/jumaTimings'
+import { MOSQUE_MADHAB_OPTIONS, mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 
 const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 const TOPICS: { id: CorrectionTopic; label: TranslationKey; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'jamaat', label: 'correction.topicJamaat', icon: 'time-outline' },
   { id: 'juma', label: 'correction.topicJuma', icon: 'calendar-outline' },
+  { id: 'maslak', label: 'correction.topicMaslak', icon: 'bookmark-outline' },
   { id: 'address', label: 'correction.topicAddress', icon: 'location-outline' },
   { id: 'phone', label: 'correction.topicPhone', icon: 'call-outline' },
   { id: 'facilities', label: 'correction.topicFacilities', icon: 'grid-outline' },
@@ -68,13 +70,14 @@ export function MosqueCorrectionSheet({ mosque, visible, onClose }: Props) {
     if (topic === 'juma') return juma?.namaz ? formatClock(juma.namaz) : ''
     if (topic === 'address') return [mosque.address, mosque.area].filter(Boolean).join(', ')
     if (topic === 'phone') return mosque.phone || ''
+    if (topic === 'maslak') return mosqueSchoolLabel(mosque.sect, t)
     return ''
   })()
   const timeTopic = topic === 'jamaat' || topic === 'juma'
 
   const onSend = async () => {
     if (busy) return
-    if (!suggestion.trim() && !note.trim()) {
+    if (!suggestion.trim() && (topic === 'maslak' || !note.trim())) {
       showToast(t('correction.needDetail'), 'information-circle-outline')
       return
     }
@@ -135,7 +138,12 @@ export function MosqueCorrectionSheet({ mosque, visible, onClose }: Props) {
                     return (
                       <Pressable
                         key={item.id}
-                        onPress={() => setTopic(item.id)}
+                        onPress={() => {
+                          if (item.id === topic) return
+                          // A picked school is not a time or an address, and the other way round.
+                          if (item.id === 'maslak' || topic === 'maslak') setSuggestion('')
+                          setTopic(item.id)
+                        }}
                         accessibilityRole="radio"
                         accessibilityState={{ selected: on }}
                         style={[styles.topic, on && styles.chipOn]}>
@@ -174,14 +182,32 @@ export function MosqueCorrectionSheet({ mosque, visible, onClose }: Props) {
                 {current ? <Text style={styles.current}>{t('correction.shownNow', { value: current })}</Text> : null}
 
                 <Text style={styles.section}>{t('correction.right')}</Text>
-                <TextInput
-                  value={suggestion}
-                  onChangeText={setSuggestion}
-                  placeholder={timeTopic ? t('correction.timePlaceholder') : t('correction.rightPlaceholder')}
-                  placeholderTextColor={muted}
-                  maxLength={200}
-                  style={styles.input}
-                />
+                {topic === 'maslak' ? (
+                  <View style={styles.topics}>
+                    {MOSQUE_MADHAB_OPTIONS.filter((option) => option.id !== 'all').map((option) => {
+                      const on = suggestion === option.label
+                      return (
+                        <Pressable
+                          key={option.id}
+                          onPress={() => setSuggestion(option.label)}
+                          accessibilityRole="radio"
+                          aria-checked={on}
+                          style={[styles.topic, on && styles.chipOn]}>
+                          <Text style={[styles.chipText, on && styles.chipTextOn]}>{t(option.longName ?? option.name)}</Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                ) : (
+                  <TextInput
+                    value={suggestion}
+                    onChangeText={setSuggestion}
+                    placeholder={timeTopic ? t('correction.timePlaceholder') : t('correction.rightPlaceholder')}
+                    placeholderTextColor={muted}
+                    maxLength={200}
+                    style={styles.input}
+                  />
+                )}
                 <Text style={styles.section}>{t('correction.note')}</Text>
                 <TextInput
                   value={note}

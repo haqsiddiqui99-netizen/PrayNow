@@ -283,7 +283,7 @@ export function mosqueFieldsFromBody(body) {
     phone: body.phone || null,
     lat: body.lat,
     lng: body.lng,
-    sect: body.sect || null,
+    sect: typeof body.sect === 'string' ? body.sect.trim().slice(0, 64) : null,
     imam: leadImam.name || null,
     imam_mobile: leadImam.mobile || null,
     imam_photo: leadImam.photo || null,

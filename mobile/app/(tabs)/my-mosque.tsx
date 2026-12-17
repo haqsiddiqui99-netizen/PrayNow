@@ -11,6 +11,7 @@ import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, T
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AdminRoleCard } from '@/src/components/AdminRoleCard'
 import { GradientFill } from '@/src/components/GradientFill'
+import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MosqueCorrectionsManager } from '@/src/components/MosqueCorrectionsManager'
 import { MosqueEventsManager } from '@/src/components/MosqueEventsManager'
 import { MosqueJanazaManager } from '@/src/components/MosqueJanazaManager'
@@ -156,6 +157,7 @@ export default function MyMosqueTab() {
   const [features, setFeatures] = useState<FeatureRow[]>([])
   const [featureDraft, setFeatureDraft] = useState('')
   const [featureNote, setFeatureNote] = useState('')
+  const [schoolNote, setSchoolNote] = useState('')
 
   const [title, setTitle] = useState('')
   const [message, setMessage] = useState('')
@@ -368,6 +370,20 @@ export default function MyMosqueTab() {
     }
   }
 
+  const saveSchool = async (sect: string) => {
+    if (!mosque) return
+    const previous = mosque.sect
+    setSchoolNote('')
+    setMosque((prev) => (prev ? { ...prev, sect } : prev))
+    try {
+      await updateAssignedMosque(mosque.id, { sect })
+      setSchoolNote(t('maslak.saved'))
+    } catch (e) {
+      setMosque((prev) => (prev ? { ...prev, sect: previous } : prev))
+      setSchoolNote(e instanceof Error && e.message ? e.message : t('maslak.saveFail'))
+    }
+  }
+
   const addFeature = (name: string) => {
     const trimmed = name.trim()
     if (!trimmed || features.some((row) => row.name.toLowerCase() === trimmed.toLowerCase())) return
@@ -518,7 +534,10 @@ export default function MyMosqueTab() {
           </Panel>
 
           <Panel>
-            <MosqueCorrectionsManager mosqueId={mosque.id} />
+            <MosqueCorrectionsManager
+              mosqueId={mosque.id}
+              onSchoolApproved={(sect) => setMosque((prev) => (prev ? { ...prev, sect } : prev))}
+            />
           </Panel>
 
           <Panel>
@@ -729,6 +748,18 @@ export default function MyMosqueTab() {
               </View>
             ) : null}
             {timesNote ? <Text style={styles.ok}>{timesNote}</Text> : null}
+          </Panel>
+
+          {/* School or group */}
+          <Panel>
+            <View style={styles.sectionHead}>
+              <View style={styles.sectionTitleWrap}>
+                <Text style={styles.sectionTitle}>{t('owner.madhab')}</Text>
+                <Text style={styles.sectionSub}>{t('maslak.panelSub')}</Text>
+              </View>
+            </View>
+            <MadhabSelect value={mosque.sect || ''} onChange={(value) => void saveSchool(value)} hideLabel />
+            {schoolNote ? <Text style={styles.ok}>{schoolNote}</Text> : null}
           </Panel>
 
           {/* Features */}

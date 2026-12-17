@@ -4,26 +4,35 @@ import { Pressable, Text, View } from 'react-native'
 import { paperColors } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
-import { MOSQUE_MADHAB_OPTIONS, madhabIdOf } from '@/src/utils/mosqueSort'
+import { MOSQUE_MADHAB_OPTIONS, madhabIdOf, mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 
 const OPTIONS = MOSQUE_MADHAB_OPTIONS.filter((option) => option.id !== 'all')
 
 /**
- * Dropdown of the same madhabs as the Home filter. An older value that is not in
- * the list (such as "Sunni") stays shown and saved until another one is picked.
+ * Dropdown of the same schools and groups as the Home filter. An older value that is
+ * not in the list (such as "Sunni") stays shown and saved until another one is picked.
  */
-export function MadhabSelect({ value, onChange }: { value: string; onChange: (label: string) => void }) {
+export function MadhabSelect({
+  value,
+  onChange,
+  hideLabel = false,
+}: {
+  value: string
+  /** Gets the value to save; empty means not known. */
+  onChange: (label: string) => void
+  hideLabel?: boolean
+}) {
   const styles = useStyles()
   const { mode } = useTheme()
   const paper = paperColors(mode)
   const { t } = useLanguage()
   const [open, setOpen] = useState(false)
   const selectedId = madhabIdOf(value)
-  const shown = OPTIONS.find((option) => option.id === selectedId)?.label ?? value.trim()
+  const shown = mosqueSchoolLabel(value, t) || value.trim()
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.label}>{t('owner.madhab')}</Text>
+      {hideLabel ? null : <Text style={styles.label}>{t('owner.madhab')}</Text>}
       <Pressable
         style={({ pressed }) => [styles.field, pressed && styles.pressed]}
         onPress={() => setOpen((v) => !v)}
@@ -42,7 +51,7 @@ export function MadhabSelect({ value, onChange }: { value: string; onChange: (la
             return (
               <Pressable
                 key={option.id}
-                style={({ pressed }) => [styles.option, i > 0 && styles.optionBorder, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.option, option.parent && styles.optionChild, i > 0 && styles.optionBorder, pressed && styles.pressed]}
                 onPress={() => {
                   onChange(option.label)
                   setOpen(false)
@@ -50,13 +59,24 @@ export function MadhabSelect({ value, onChange }: { value: string; onChange: (la
                 accessibilityRole="button"
                 aria-pressed={on}>
                 <View style={styles.copy}>
-                  <Text style={[styles.optionText, on && styles.optionOn]}>{option.label}</Text>
-                  {option.imam ? <Text style={styles.imam}>{option.imam}</Text> : null}
+                  <Text style={[styles.optionText, on && styles.optionOn]}>{t(option.longName ?? option.name)}</Text>
+                  {option.imam ? <Text style={styles.imam}>{t(option.imam)}</Text> : null}
                 </View>
                 {on ? <Ionicons name="checkmark" size={18} color={paper.ink} /> : null}
               </Pressable>
             )
           })}
+          <Pressable
+            style={({ pressed }) => [styles.option, styles.optionBorder, pressed && styles.pressed]}
+            onPress={() => {
+              onChange('')
+              setOpen(false)
+            }}
+            accessibilityRole="button"
+            aria-pressed={!value.trim()}>
+            <Text style={[styles.optionText, styles.copy, !value.trim() && styles.optionOn]}>{t('maslak.unknown')}</Text>
+            {value.trim() ? null : <Ionicons name="checkmark" size={18} color={paper.ink} />}
+          </Pressable>
         </View>
       ) : null}
     </View>
@@ -73,6 +93,7 @@ const useStyles = makeStyles(({ mode }) => {
     placeholder: { color: paper.faint },
     menu: { marginTop: 6, borderWidth: 1, borderColor: paper.line, borderRadius: 16, backgroundColor: paper.card, overflow: 'hidden' },
     option: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
+    optionChild: { paddingStart: 32 },
     optionBorder: { borderTopWidth: 1, borderTopColor: paper.line },
     copy: { flex: 1, minWidth: 0 },
     optionText: { fontFamily: 'Figtree_500Medium', fontSize: 14, color: paper.ink },

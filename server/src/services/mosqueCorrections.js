@@ -1,4 +1,6 @@
-export const CORRECTION_TOPICS = ['jamaat', 'juma', 'address', 'phone', 'facilities', 'other']
+export const CORRECTION_TOPICS = ['jamaat', 'juma', 'address', 'phone', 'facilities', 'maslak', 'other']
+/** The schools and groups a mosque can be saved as. Same list as the app's picker. */
+export const MOSQUE_SCHOOLS = ['Hanafi', 'Barelvi', 'Deobandi', 'Ahle Hadees', "Shafi'i", 'Maliki', 'Hanbali', 'Jafri']
 const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 const STATUSES = ['pending', 'fixed', 'dismissed']
 
@@ -39,6 +41,7 @@ export function correctionFieldsFromBody(body) {
   if (topic === 'jamaat' && !PRAYERS.includes(prayer)) return { error: 'Pick the prayer' }
   const suggestion = String(body?.suggestion || '').trim().slice(0, 500)
   const note = String(body?.note || '').trim().slice(0, 1000)
+  if (topic === 'maslak' && !MOSQUE_SCHOOLS.includes(suggestion)) return { error: 'Pick the school or group' }
   if (!suggestion && !note) return { error: 'Tell us the right detail' }
   return { topic, prayer, suggestion, note }
 }
@@ -119,6 +122,7 @@ const TOPIC_LABEL = {
   address: 'address',
   phone: 'phone number',
   facilities: 'facilities',
+  maslak: 'school or group',
   other: 'details',
 }
 

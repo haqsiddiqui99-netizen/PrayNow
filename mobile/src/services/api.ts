@@ -1014,7 +1014,7 @@ export async function rejectMosqueRequest(id: string, reviewNote = ''): Promise<
 
 // --- Corrections reported by followers ---
 
-export type CorrectionTopic = 'jamaat' | 'juma' | 'address' | 'phone' | 'facilities' | 'other'
+export type CorrectionTopic = 'maslak' | 'jamaat' | 'juma' | 'address' | 'phone' | 'facilities' | 'other'
 export type CorrectionStatus = 'pending' | 'fixed' | 'dismissed'
 
 export type MosqueCorrection = {

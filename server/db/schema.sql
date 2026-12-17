@@ -348,7 +348,7 @@ CREATE TABLE IF NOT EXISTS mosque_corrections (
   mosque_id    UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
   user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   topic        VARCHAR(24) NOT NULL
-                 CHECK (topic IN ('jamaat','juma','address','phone','facilities','other')),
+                 CHECK (topic IN ('jamaat','juma','address','phone','facilities','maslak','other')),
   prayer       VARCHAR(16),
   suggestion   VARCHAR(500) NOT NULL DEFAULT '',
   note         TEXT NOT NULL DEFAULT '',
@@ -358,6 +358,11 @@ CREATE TABLE IF NOT EXISTS mosque_corrections (
   resolved_at  TIMESTAMPTZ,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Databases made before the school or group could be suggested still have the shorter list.
+ALTER TABLE mosque_corrections DROP CONSTRAINT IF EXISTS mosque_corrections_topic_check;
+ALTER TABLE mosque_corrections ADD CONSTRAINT mosque_corrections_topic_check
+  CHECK (topic IN ('jamaat','juma','address','phone','facilities','maslak','other'));
 
 CREATE INDEX IF NOT EXISTS idx_mosque_corrections_mosque ON mosque_corrections(mosque_id, status, created_at DESC);
 

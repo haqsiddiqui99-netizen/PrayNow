@@ -251,6 +251,30 @@ export default function HomeScreen() {
     />
   )
 
+  const filtersOn = madhabFilter.length + facilityFilter.length > 0
+  const emptyNearby = (
+    <View>
+      <Text style={styles.emptyNearby}>
+        {searchQuery
+          ? t('mosques.emptySearch', { query: mosqueSearch.trim() })
+          : filtersOn
+            ? t('mosques.emptyMadhab')
+            : t('mosques.emptyHint', { city: supportedCity?.name ?? '' })}
+      </Text>
+      {filtersOn ? (
+        <Pressable
+          style={styles.emptyClear}
+          onPress={() => {
+            setMadhabFilter([])
+            setFacilityFilter([])
+          }}
+          accessibilityRole="button">
+          <Text style={styles.emptyClearText}>{t('filter.clearFilters')}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  )
+
   return (
     <View style={styles.page}>
       <AnimatedScrollView
@@ -369,13 +393,7 @@ export default function HomeScreen() {
             </View>
           </View>
           {nearbySort}
-          {!loading && !failed && citySupported && nearbyTotal === 0 && viewMode === 'list' ? (
-            <Text style={styles.emptyNearby}>
-              {searchQuery
-                ? t('mosques.emptySearch', { query: mosqueSearch.trim() })
-                : t('mosques.emptyHint', { city: supportedCity?.name ?? '' })}
-            </Text>
-          ) : null}
+          {!loading && !failed && citySupported && nearbyTotal === 0 && viewMode === 'list' ? emptyNearby : null}
           </View>
           {viewMode === 'map' ? (
             <View style={styles.mapSection}>
@@ -398,11 +416,7 @@ export default function HomeScreen() {
               ) : failed ? (
                 <LoadFailed message={t('mosques.loadFail')} onRetry={() => void reload()} />
               ) : (
-                <Text style={styles.emptyNearby}>
-                  {searchQuery
-                    ? t('mosques.emptySearch', { query: mosqueSearch.trim() })
-                    : t('mosques.emptyHint', { city: supportedCity?.name ?? '' })}
-                </Text>
+                emptyNearby
               )}
             </View>
           ) : loading && nearbyTotal === 0 ? (
@@ -565,6 +579,8 @@ const useStyles = makeStyles(({ mode }) => {
     color: paper.muted,
     fontSize: 13,
   },
+  emptyClear: { alignSelf: 'center', marginBottom: 10, paddingHorizontal: 18, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: paper.ink },
+  emptyClearText: { fontFamily: 'Figtree_700Bold', fontSize: 13, color: paper.onInk },
   emptyNearby: {
     fontFamily: 'Figtree_500Medium',
     fontSize: 13,

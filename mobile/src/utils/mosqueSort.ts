@@ -10,23 +10,44 @@ export type MosqueSortMode =
   | 'capacity-high'
   | 'capacity-low'
 
-export type MosqueMadhabFilter = 'all' | 'hanafi' | 'shafii' | 'maliki' | 'hanbali' | 'jafri'
+export type MosqueMadhabFilter =
+  | 'all'
+  | 'hanafi'
+  | 'barelvi'
+  | 'deobandi'
+  | 'ahle-hadees'
+  | 'shafii'
+  | 'maliki'
+  | 'hanbali'
+  | 'jafri'
 export type MosqueMadhabId = Exclude<MosqueMadhabFilter, 'all'>
 
 /** @deprecated Use MosqueMadhabFilter */
 export type MosqueSectFilter = MosqueMadhabFilter
 
+/**
+ * Barelvi and Deobandi both follow the Hanafi school, so they sit under it.
+ * Ahle Hadees follow no single school, so they have their own entry.
+ */
 export const MOSQUE_MADHAB_OPTIONS: {
   id: MosqueMadhabFilter
+  /** What is saved on the mosque. */
   label: string
-  imam?: string
+  name: TranslationKey
+  /** A clearer name for lists, where there is room. */
+  longName?: TranslationKey
+  imam?: TranslationKey
+  parent?: 'hanafi'
 }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'hanafi', label: 'Hanafi', imam: 'Imam Abu Hanifa' },
-  { id: 'shafii', label: "Shafi'i", imam: "Imam Shafi'i" },
-  { id: 'maliki', label: 'Maliki', imam: 'Imam Malik' },
-  { id: 'hanbali', label: 'Hanbali', imam: 'Imam Ahmad ibn Hanbal' },
-  { id: 'jafri', label: 'Jafri', imam: 'Imam Jafar al-Sadiq' },
+  { id: 'all', label: 'All', name: 'maslak.all' },
+  { id: 'hanafi', label: 'Hanafi', name: 'maslak.hanafi', imam: 'maslak.imamHanafi' },
+  { id: 'barelvi', label: 'Barelvi', name: 'maslak.barelvi', longName: 'maslak.barelviLong', parent: 'hanafi' },
+  { id: 'deobandi', label: 'Deobandi', name: 'maslak.deobandi', parent: 'hanafi' },
+  { id: 'ahle-hadees', label: 'Ahle Hadees', name: 'maslak.ahleHadees' },
+  { id: 'shafii', label: "Shafi'i", name: 'maslak.shafii', imam: 'maslak.imamShafii' },
+  { id: 'maliki', label: 'Maliki', name: 'maslak.maliki', imam: 'maslak.imamMaliki' },
+  { id: 'hanbali', label: 'Hanbali', name: 'maslak.hanbali', imam: 'maslak.imamHanbali' },
+  { id: 'jafri', label: 'Jafri', name: 'maslak.jafri', imam: 'maslak.imamJafri' },
 ]
 
 export const MOSQUE_MADHAB_IDS = MOSQUE_MADHAB_OPTIONS.map((o) => o.id).filter(
@@ -38,19 +59,13 @@ export const MOSQUE_SECT_OPTIONS = MOSQUE_MADHAB_OPTIONS
 
 const MADHAB_ALIASES: Record<Exclude<MosqueMadhabFilter, 'all'>, string[]> = {
   hanafi: ['hanafi', 'hanafee'],
+  barelvi: ['barelvi', 'barelwi', 'bareilvi'],
+  deobandi: ['deobandi', 'deoband'],
+  'ahle-hadees': ['ahle hadees', 'ahle hadith', 'ahle hadis', 'ahl-e-hadith', 'ahl-e-hadees'],
   shafii: ['shafii', 'shafi', 'shafei', "shafi'i"],
   maliki: ['maliki', 'maleki'],
   hanbali: ['hanbali', 'hambali'],
-  jafri: ['jafri', 'jafari', 'jafariyya', "ja'fari"],
-}
-
-/** Map legacy sect tags from OSM/seed data to a madhab filter id. */
-const LEGACY_SECT_TO_MADHAB: Record<string, Exclude<MosqueMadhabFilter, 'all'>> = {
-  shia: 'jafri',
-  'ahle-hadees': 'hanbali',
-  deobandi: 'hanafi',
-  barelvi: 'hanafi',
-  sunni: 'hanafi',
+  jafri: ['jafri', 'jafari', 'jafariyya', "ja'fari", 'shia'],
 }
 
 function normalizeMadhab(value: string) {
@@ -71,9 +86,35 @@ export function madhabIdOf(value: string): MosqueMadhabId | null {
   )
 }
 
-function mosqueMatchesMadhab(mosqueSect: string, madhab: Exclude<MosqueMadhabFilter, 'all'>): boolean {
-  const normalized = normalizeMadhab(mosqueSect)
-  return madhabIdOf(mosqueSect) === madhab || LEGACY_SECT_TO_MADHAB[normalized] === madhab
+/** Hanafi also covers the groups under it. */
+function mosqueMatchesMadhab(mosqueSect: string, madhab: MosqueMadhabId): boolean {
+  const id = madhabIdOf(mosqueSect)
+  if (!id) return false
+  return id === madhab || MOSQUE_MADHAB_OPTIONS.some((o) => o.id === id && o.parent === madhab)
+}
+
+/** Adds or removes one choice. Barelvi or Deobandi replaces Hanafi, to narrow the list, and the other way round. */
+export function toggleMadhab(selected: readonly MosqueMadhabId[], id: MosqueMadhabId): MosqueMadhabId[] {
+  if (selected.includes(id)) return selected.filter((x) => x !== id)
+  const parentOf = (x: MosqueMadhabId) => MOSQUE_MADHAB_OPTIONS.find((o) => o.id === x)?.parent
+  return [...selected.filter((x) => x !== parentOf(id) && parentOf(x) !== id), id]
+}
+
+/** Many mosques are saved only as "Sunni", which covers several groups. */
+export function isPlainSunni(value: string): boolean {
+  return normalizeMadhab(value) === 'sunni'
+}
+
+/**
+ * The school or group to show for a mosque, such as "Hanafi · Deobandi".
+ * Empty when it is not known or not one of ours: a wrong label is worse than none.
+ */
+export function mosqueSchoolLabel(value: string | null | undefined, t: (key: TranslationKey) => string): string {
+  const id = madhabIdOf(value || '')
+  const option = MOSQUE_MADHAB_OPTIONS.find((o) => o.id === id)
+  if (!option) return isPlainSunni(value || '') ? t('maslak.sunni') : ''
+  const parent = MOSQUE_MADHAB_OPTIONS.find((o) => o.id === option.parent)
+  return parent ? `${t(parent.name)} · ${t(option.name)}` : t(option.name)
 }
 
 /** Keeps mosques matching any selected madhab. Empty / `all` means no madhab filter. */
