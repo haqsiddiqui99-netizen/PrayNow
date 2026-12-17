@@ -133,7 +133,8 @@ const useStyles = makeStyles(({ mode }) => {
   const paper = paperColors(mode)
   return {
     backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(6,14,20,0.45)' },
-    dismiss: { flex: 1 },
+    // Behind the sheet on every side, so a tap anywhere outside closes it.
+    dismiss: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
     sheet: {
       width: '100%',
       maxWidth: SHEET_MAX_W,
