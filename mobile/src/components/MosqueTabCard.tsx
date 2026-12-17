@@ -34,6 +34,8 @@ import { MosqueReminderSheet } from '@/src/components/MosqueReminderSheet'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { hasActiveReminders, useMosqueNotify } from '@/src/context/MosqueNotifyContext'
+import { MosqueStaffAccordion } from '@/src/components/MosqueStaffAccordion'
+import { PanelRow, PanelRowIcon } from '@/src/components/PanelRow'
 import { SchoolLabel } from '@/src/components/SchoolLabel'
 import { scriptFontSize } from '@/src/utils/scriptText'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
@@ -593,7 +595,7 @@ export function MosqueTabCard({
 }: {
   mosque: Mosque
   travelMode: TravelMode
-  /** Mosques tab lists every salah. Home keeps them behind the expander. */
+  /** The mosque page lists every salah. Home keeps them, and the members, in rows that open inside the box. */
   showAllPrayers?: boolean
 }) {
   const styles = useStyles()
@@ -716,6 +718,110 @@ export function MosqueTabCard({
     setShowAll((value) => !value)
   }
 
+  const schedule = (
+    <>
+      <View style={styles.schedule}>
+        <View style={styles.columnHead}>
+          <View style={styles.flex} />
+          <View style={styles.timePair}>
+            <Text style={[styles.timeKicker, styles.headCell]}>{t('mosque.azan')}</Text>
+            <Text style={[styles.timeKicker, styles.headCell]}>{t('mosque.namaz')}</Text>
+          </View>
+        </View>
+        {PRAYERS.map((name) => {
+          const times = slotTimes(mosque, name, now)
+          const active = name === focus
+          const azanClock = clockParts(times.azan)
+          const jamatClock = clockParts(times.jamat)
+          return (
+            <View key={name} style={[styles.slot, active && styles.slotNow]}>
+              <View style={[styles.slotIcon, active && styles.slotIconNow]}>
+                <Ionicons name={prayerIcon(name)} size={16} color={active ? (dark ? '#F3D7A1' : '#8A5A12') : iconInk} />
+              </View>
+              <View style={styles.slotNameCol}>
+                <Text style={[styles.slotName, active && styles.slotNameNow]} numberOfLines={1}>
+                  {prayerName(name)}
+                </Text>
+                {active ? <Text style={styles.slotNowLabel}>{t('mosque.now')}</Text> : null}
+              </View>
+              <View style={styles.timePair}>
+                <View style={[styles.timeCell, active && styles.timeCellNow]}>
+                  <Text style={[styles.timeMain, active && styles.timeMainNow]} numberOfLines={1}>
+                    {digits(azanClock.time)}
+                    {azanClock.mer ? <Text style={styles.timeMer}> {merLabel(azanClock.mer)}</Text> : null}
+                  </Text>
+                </View>
+                <View style={[styles.timeCell, active && styles.timeCellNow]}>
+                  <Text style={[styles.timeMain, active && styles.timeMainNow]} numberOfLines={1}>
+                    {digits(jamatClock.time)}
+                    {jamatClock.mer ? <Text style={styles.timeMer}> {merLabel(jamatClock.mer)}</Text> : null}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          )
+        })}
+        <View style={styles.jumaBlock}>
+          {jumaSessions.length === 0 ? (
+            <>
+              <Text style={styles.jumaTitle}>{prayerName('Juma')}</Text>
+              <Text style={styles.noJuma}>{t('mosque.noJuma')}</Text>
+            </>
+          ) : (
+            <>
+              <View style={styles.columnHead}>
+                <View style={styles.flex} />
+                <View style={styles.timePair}>
+                  {[t('mosque.azan'), t('mosque.khutbah'), t('mosque.namaz')].map((label) => (
+                    <Text key={label} style={[styles.timeKicker, styles.headCell]} numberOfLines={1}>
+                      {label}
+                    </Text>
+                  ))}
+                </View>
+              </View>
+              {jumaSessions.map((session, index) => (
+                <View key={`juma-${index}`} style={styles.slot}>
+                  <View style={styles.slotIcon}>
+                    <Ionicons name="people-outline" size={16} color={iconInk} />
+                  </View>
+                  <View style={styles.slotNameCol}>
+                    <Text style={styles.slotName} numberOfLines={1}>
+                      {prayerName('Juma')}
+                      {jumaSessions.length > 1 ? ` ${digits(index + 1)}` : ''}
+                    </Text>
+                  </View>
+                  <View style={styles.timePair}>
+                    {[session.azan, session.khutba, session.namaz].map((value, cell) => {
+                      const parts = clockParts(value.trim() || '\u2014')
+                      return (
+                        <View key={cell} style={styles.timeCell}>
+                          <Text style={styles.timeMain} numberOfLines={1}>
+                            {digits(parts.time)}
+                            {parts.mer ? <Text style={styles.timeMer}> {merLabel(parts.mer)}</Text> : null}
+                          </Text>
+                        </View>
+                      )
+                    })}
+                  </View>
+                </View>
+              ))}
+            </>
+          )}
+        </View>
+      </View>
+      <Pressable
+        onPress={(event) => {
+          event.stopPropagation?.()
+          setCorrectionOpen(true)
+        }}
+        accessibilityRole="button"
+        style={styles.suggest}>
+        <Ionicons name="create-outline" size={14} color={panelMuted} />
+        <Text style={styles.moreText}>{t('correction.cardLink')}</Text>
+      </Pressable>
+    </>
+  )
+
   return (
     <View>
       <View style={nameWraps ? styles.headStack : styles.head}>
@@ -815,7 +921,7 @@ export function MosqueTabCard({
 
       <MosqueEventsList mosque={mosque} />
 
-      <View style={[styles.panel, { backgroundColor: panelBottom }]}>
+      <View style={[styles.panel, !showAllPrayers && styles.panelWithRows, { backgroundColor: panelBottom }]}>
         <GradientFill colors={[panelTop, panelBottom]} vertical />
         <View style={styles.pTop}>
           <View style={styles.pTitle}>
@@ -861,123 +967,23 @@ export function MosqueTabCard({
           />
         </View>
 
-        {showAllPrayers ? null : (
-          <Pressable
-            onPress={(event) => {
-              event.stopPropagation?.()
-              toggleAll()
-            }}
-            style={styles.more}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: showAll }}>
-            <Text style={styles.moreText}>{t('mosque.allToday')}</Text>
-            <Ionicons name={showAll ? 'chevron-up' : 'chevron-down'} size={16} color={panelMuted} />
-          </Pressable>
-        )}
-
-        {showAllPrayers || showAll ? (
-          <View style={styles.schedule}>
-            <View style={styles.columnHead}>
-              <View style={styles.flex} />
-              <View style={styles.timePair}>
-                <Text style={[styles.timeKicker, styles.headCell]}>{t('mosque.azan')}</Text>
-                <Text style={[styles.timeKicker, styles.headCell]}>{t('mosque.namaz')}</Text>
-              </View>
-            </View>
-            {PRAYERS.map((name) => {
-              const times = slotTimes(mosque, name, now)
-              const active = name === focus
-              const azanClock = clockParts(times.azan)
-              const jamatClock = clockParts(times.jamat)
-              return (
-                <View key={name} style={[styles.slot, active && styles.slotNow]}>
-                  <View style={[styles.slotIcon, active && styles.slotIconNow]}>
-                    <Ionicons name={prayerIcon(name)} size={16} color={active ? (dark ? '#F3D7A1' : '#8A5A12') : iconInk} />
-                  </View>
-                  <View style={styles.slotNameCol}>
-                    <Text style={[styles.slotName, active && styles.slotNameNow]} numberOfLines={1}>
-                      {prayerName(name)}
-                    </Text>
-                    {active ? <Text style={styles.slotNowLabel}>{t('mosque.now')}</Text> : null}
-                  </View>
-                  <View style={styles.timePair}>
-                    <View style={[styles.timeCell, active && styles.timeCellNow]}>
-                      <Text style={[styles.timeMain, active && styles.timeMainNow]} numberOfLines={1}>
-                        {digits(azanClock.time)}
-                        {azanClock.mer ? <Text style={styles.timeMer}> {merLabel(azanClock.mer)}</Text> : null}
-                      </Text>
-                    </View>
-                    <View style={[styles.timeCell, active && styles.timeCellNow]}>
-                      <Text style={[styles.timeMain, active && styles.timeMainNow]} numberOfLines={1}>
-                        {digits(jamatClock.time)}
-                        {jamatClock.mer ? <Text style={styles.timeMer}> {merLabel(jamatClock.mer)}</Text> : null}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-              )
-            })}
-            <View style={styles.jumaBlock}>
-              {jumaSessions.length === 0 ? (
-                <>
-                  <Text style={styles.jumaTitle}>{prayerName('Juma')}</Text>
-                  <Text style={styles.noJuma}>{t('mosque.noJuma')}</Text>
-                </>
-              ) : (
-                <>
-                  <View style={styles.columnHead}>
-                    <View style={styles.flex} />
-                    <View style={styles.timePair}>
-                      {[t('mosque.azan'), t('mosque.khutbah'), t('mosque.namaz')].map((label) => (
-                        <Text key={label} style={[styles.timeKicker, styles.headCell]} numberOfLines={1}>
-                          {label}
-                        </Text>
-                      ))}
-                    </View>
-                  </View>
-                  {jumaSessions.map((session, index) => (
-                    <View key={`juma-${index}`} style={styles.slot}>
-                      <View style={styles.slotIcon}>
-                        <Ionicons name="people-outline" size={16} color={iconInk} />
-                      </View>
-                      <View style={styles.slotNameCol}>
-                        <Text style={styles.slotName} numberOfLines={1}>
-                          {prayerName('Juma')}
-                          {jumaSessions.length > 1 ? ` ${digits(index + 1)}` : ''}
-                        </Text>
-                      </View>
-                      <View style={styles.timePair}>
-                        {[session.azan, session.khutba, session.namaz].map((value, cell) => {
-                          const parts = clockParts(value.trim() || '\u2014')
-                          return (
-                            <View key={cell} style={styles.timeCell}>
-                              <Text style={styles.timeMain} numberOfLines={1}>
-                                {digits(parts.time)}
-                                {parts.mer ? <Text style={styles.timeMer}> {merLabel(parts.mer)}</Text> : null}
-                              </Text>
-                            </View>
-                          )
-                        })}
-                      </View>
-                    </View>
-                  ))}
-                </>
-              )}
-            </View>
+        {showAllPrayers ? (
+          schedule
+        ) : (
+          <View style={styles.rows}>
+            <PanelRow
+              leading={<PanelRowIcon name="time-outline" />}
+              title={t('mosque.allToday')}
+              sub={[t('mosque.azan'), t('mosque.namaz'), jumaSessions.length ? prayerName('Juma') : '']
+                .filter(Boolean)
+                .join(' · ')}
+              open={showAll}
+              onToggle={toggleAll}>
+              {showAll ? schedule : null}
+            </PanelRow>
+            <MosqueStaffAccordion mosque={mosque} />
           </View>
-        ) : null}
-        {showAllPrayers || showAll ? (
-          <Pressable
-            onPress={(event) => {
-              event.stopPropagation?.()
-              setCorrectionOpen(true)
-            }}
-            accessibilityRole="button"
-            style={styles.suggest}>
-            <Ionicons name="create-outline" size={14} color={panelMuted} />
-            <Text style={styles.moreText}>{t('correction.cardLink')}</Text>
-          </Pressable>
-        ) : null}
+        )}
       </View>
       <MosqueCorrectionSheet mosque={mosque} visible={correctionOpen} onClose={() => setCorrectionOpen(false)} />
     </View>
@@ -1127,6 +1133,9 @@ const useStyles = makeStyles(({ mode }) => {
       borderColor: tileLine,
       overflow: 'hidden',
     },
+    panelWithRows: { paddingBottom: 0 },
+    // The rows run edge to edge inside the box.
+    rows: { marginTop: 14, marginHorizontal: -16 },
     pTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     pTitle: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 },
     pName: { fontFamily: F.display, fontSize: 24, lineHeight: 28, color: panelInk, letterSpacing: -0.3 },
@@ -1157,21 +1166,13 @@ const useStyles = makeStyles(({ mode }) => {
     },
     badgeLiveText: { fontFamily: F.heavy, fontSize: 10, color: '#FFFFFF', letterSpacing: 0.6 },
     liveWrap: { marginTop: 14 },
-    more: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-      marginTop: 10,
-      paddingVertical: 8,
-    },
     moreText: { fontFamily: F.semi, fontSize: 13, color: panelMuted },
     suggest: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: 6,
-      marginTop: 2,
+      marginTop: 8,
       paddingVertical: 2,
     },
     share: {
