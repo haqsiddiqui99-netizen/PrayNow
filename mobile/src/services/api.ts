@@ -1012,11 +1012,12 @@ export async function fetchAdminMosqueRequests(
   return data.requests ?? []
 }
 
-export async function approveMosqueRequest(id: string, reviewNote = ''): Promise<Mosque> {
+/** keepPhotoIds: the request photos to keep on the mosque; the rest are deleted. Leave it out to keep all. */
+export async function approveMosqueRequest(id: string, reviewNote = '', keepPhotoIds?: string[]): Promise<Mosque> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/mosque-requests/${id}/approve`, {
     method: 'POST',
     headers: await authHeaders(),
-    body: JSON.stringify({ reviewNote }),
+    body: JSON.stringify(keepPhotoIds ? { reviewNote, keepPhotoIds } : { reviewNote }),
   })
   if (!res.ok) await parseError(res, 'Failed to approve request')
   const data = (await res.json()) as { mosque: Mosque }

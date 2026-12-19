@@ -4,13 +4,13 @@ export const MAX_REQUEST_PHOTOS = 5
 /** Mirrors MAX_PHOTO_BYTES on the server, with headroom for base64 overhead. */
 const MAX_PHOTO_BYTES = 1_200_000
 
-/** Long edge of the uploaded image. Plenty for a mosque photo on any phone. */
-const MAX_EDGE = 1280
+/** Long edge of the uploaded image. Sharp on any phone, and about 100–150 KB, so the server stays light. */
+const MAX_EDGE = 1024
 
 /** Each retry trades quality for size when a photo lands over the cap. */
 const COMPRESSION_STEPS = [
-  { edge: MAX_EDGE, compress: 0.6 },
-  { edge: 1024, compress: 0.5 },
+  { edge: MAX_EDGE, compress: 0.5 },
+  { edge: 900, compress: 0.45 },
   { edge: 800, compress: 0.4 },
 ]
 

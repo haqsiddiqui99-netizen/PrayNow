@@ -61,6 +61,9 @@ function membersOf(request: MosqueRequest) {
   ]
 }
 
+/** A request photo's id is the last part of its URL. */
+const photoIdOf = (url: string) => url.split('/').pop() ?? url
+
 const FILTERS: { key: MosqueRequestStatus | 'all'; label: TranslationKey }[] = [
   { key: 'pending', label: 'owner.fPending' },
   { key: 'needs_info', label: 'owner.fNeedsInfo' },
@@ -89,6 +92,8 @@ export default function MosqueRequestsScreen() {
   const [error, setError] = useState('')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [actingOn, setActingOn] = useState('')
+  /** Photos left out per request; everything else is kept on approval. */
+  const [leftOut, setLeftOut] = useState<Record<string, string[]>>({})
   /** The request whose "Ask for details" panel is open, with what is ticked so far. */
   const [asking, setAsking] = useState<{ id: string; topics: InfoTopic[] } | null>(null)
 
@@ -118,7 +123,9 @@ export default function MosqueRequestsScreen() {
     try {
       const note = notes[request.id]?.trim() ?? ''
       if (action === 'approve') {
-        const mosque = await approveMosqueRequest(request.id, note)
+        const out = leftOut[request.id] ?? []
+        const keep = request.photoUrls.filter((url) => !out.includes(url)).map(photoIdOf)
+        const mosque = await approveMosqueRequest(request.id, note, keep)
         showToast(t('owner.createdBody', { name: mosque.name }))
       } else {
         await rejectMosqueRequest(request.id, note)
@@ -208,11 +215,46 @@ export default function MosqueRequestsScreen() {
             </Text>
 
             {request.photoUrls.length > 0 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoRow}>
-                {request.photoUrls.map((url) => (
-                  <RemoteImage key={url} uri={resolveApiUrl(url)} style={styles.photo} />
-                ))}
-              </ScrollView>
+              <>
+                {request.status === 'pending' || request.status === 'needs_info' ? (
+                  <Text style={styles.meta}>
+                    {t('owner.photosKept', {
+                      count: request.photoUrls.length - (leftOut[request.id]?.length ?? 0),
+                      total: request.photoUrls.length,
+                    })}
+                  </Text>
+                ) : null}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoRow}>
+                  {request.photoUrls.map((url) => {
+                    const open = request.status === 'pending' || request.status === 'needs_info'
+                    const kept = !(leftOut[request.id] ?? []).includes(url)
+                    return (
+                      <Pressable
+                        key={url}
+                        disabled={!open}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: kept }}
+                        onPress={() =>
+                          setLeftOut((prev) => {
+                            const list = prev[request.id] ?? []
+                            return { ...prev, [request.id]: kept ? [...list, url] : list.filter((x) => x !== url) }
+                          })
+                        }
+                        style={styles.photoWrap}>
+                        <RemoteImage uri={resolveApiUrl(url)} style={[styles.photo, open && !kept && styles.photoOut]} />
+                        {open ? (
+                          <View style={[styles.photoCheck, !kept && styles.photoCheckOff]}>
+                            {kept ? <Ionicons name="checkmark" size={13} color="#FFFFFF" /> : null}
+                          </View>
+                        ) : null}
+                      </Pressable>
+                    )
+                  })}
+                </ScrollView>
+                {request.status === 'pending' || request.status === 'needs_info' ? (
+                  <Text style={styles.meta}>{t('owner.photosKeep')}</Text>
+                ) : null}
+              </>
             ) : (
               <Text style={styles.meta}>{t('owner.noPhotos')}</Text>
             )}
@@ -345,7 +387,13 @@ export default function MosqueRequestsScreen() {
                     disabled={actingOn === request.id}
                     onPress={() => void review(request, 'approve')}>
                     <Text style={styles.approveText}>
-                      {actingOn === request.id ? t('owner.working') : t('owner.approve')}
+                      {actingOn === request.id
+                        ? t('owner.working')
+                        : !request.photoUrls.length
+                          ? t('owner.approve')
+                          : request.photoUrls.length - (leftOut[request.id]?.length ?? 0) > 0
+                            ? t('owner.approveKeep', { count: request.photoUrls.length - (leftOut[request.id]?.length ?? 0) })
+                            : t('owner.approveNoPhotos')}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -459,13 +507,28 @@ const useStyles = makeAdminStyles(({ colors }) => ({
   address: {fontSize: 12.5, color: colors.textSecondary, marginTop: 6, lineHeight: 18 },
   meta: {fontSize: 11, color: colors.textMuted, marginTop: 4 },
   photoRow: { marginTop: 10 },
+  photoWrap: { marginRight: 8 },
   photo: {
     width: 96,
     height: 96,
     borderRadius: 8,
-    marginRight: 8,
     backgroundColor: colors.surface1,
   },
+  photoOut: { opacity: 0.35 },
+  photoCheck: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0F1F2E',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  photoCheckOff: { backgroundColor: 'rgba(255,255,255,0.9)', borderColor: '#8C96A3' },
   contactBlock: {
     marginTop: 12,
     paddingTop: 10,

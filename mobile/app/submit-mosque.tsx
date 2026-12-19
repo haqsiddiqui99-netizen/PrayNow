@@ -857,11 +857,15 @@ export default function SubmitMosqueScreen() {
                     <Pressable
                       key={item}
                       onPress={() => setFacilities((prev) => (prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]))}
-                      accessibilityRole="checkbox"
+                      accessibilityRole="switch"
                       accessibilityState={{ checked: on }}
-                      style={[styles.facility, on && styles.facilityOn]}>
-                      {renderFacilityIcon(item, 15, on ? onInkColor(mode) : ink)}
-                      <Text style={[styles.facilityText, on && styles.facilityTextOn]}>{facilityName(item)}</Text>
+                      accessibilityLabel={facilityName(item)}
+                      style={({ pressed }) => [styles.facility, pressed && styles.facilityPressed]}>
+                      <View style={styles.facilityIcon}>{renderFacilityIcon(item, 17, ink)}</View>
+                      <Text style={styles.facilityText}>{facilityName(item)}</Text>
+                      <View style={[styles.switch, on && styles.switchOn]}>
+                        <View style={[styles.knob, on && styles.knobOn]} />
+                      </View>
                     </Pressable>
                   )
                 })}
@@ -1047,10 +1051,6 @@ function Field({
   )
 }
 
-function onInkColor(mode: string) {
-  return mode === 'dark' ? '#0F1F2E' : '#FFFFFF'
-}
-
 function inkColor(mode: string) {
   return mode === 'dark' ? '#EEF1FA' : '#0F1F2E'
 }
@@ -1221,21 +1221,26 @@ const useStyles = makeStyles(({ mode }) => {
     },
     offsetUnit: { flex: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 11, color: muted, lineHeight: 13 },
     facilityLabel: { marginTop: 16 },
-    facilityWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 14 },
+    // Rows with switches: two columns when the form is wide, one on a phone. The -1 hides the first rows' top lines.
+    facilityWrap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, marginTop: -1, marginBottom: 14, overflow: 'hidden' },
     facility: {
+      flexGrow: 1,
+      flexBasis: 240,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: line,
-      backgroundColor: chip,
+      gap: 12,
+      paddingVertical: 9,
+      paddingHorizontal: 4,
+      borderTopWidth: 1,
+      borderTopColor: line,
     },
-    facilityOn: { backgroundColor: ink, borderColor: ink },
-    facilityText: { fontFamily: 'Figtree_600SemiBold', fontSize: 13, color: ink },
-    facilityTextOn: { color: onInkColor(mode) },
+    facilityPressed: { opacity: 0.7 },
+    facilityIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: chip },
+    facilityText: { flex: 1, minWidth: 0, fontFamily: 'Figtree_600SemiBold', fontSize: 14, color: ink },
+    switch: { width: 42, height: 24, borderRadius: 12, padding: 3, backgroundColor: dark ? '#2A3352' : '#D9DEE4' },
+    switchOn: { backgroundColor: ink },
+    knob: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#FFFFFF' },
+    knobOn: { marginLeft: 18, backgroundColor: dark ? '#0F152A' : '#FFFFFF' },
     thumbRemove: {
       position: 'absolute',
       top: -5,

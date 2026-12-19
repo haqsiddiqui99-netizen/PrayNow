@@ -52,6 +52,7 @@ import {
   parseJsonList,
   photoUrl,
   requestPhotoIds,
+  prunePhotos,
   scheduleFromRequest,
   OPEN_STATUSES,
   infoRequestFromBody,
@@ -1391,7 +1392,10 @@ router.post('/admin/mosque-requests/:id/approve', authMiddleware, requireRole('a
       return res.status(409).json({ error: `Request was already ${request.status}` })
     }
 
-    const photoIds = await requestPhotoIds(client, request.id)
+    // The app admin can keep only some photos; the rest are deleted so the server stays light.
+    // Without a list (older app, owner desk) every photo is kept.
+    const keepList = Array.isArray(req.body?.keepPhotoIds) ? req.body.keepPhotoIds.map(String) : null
+    const photoIds = keepList ? await prunePhotos(client, request.id, keepList) : await requestPhotoIds(client, request.id)
     const f = mosqueFieldsFromBody({
       name: request.name,
       // The mosque list has no PIN column, so keep the PIN inside the address.
@@ -1465,6 +1469,8 @@ router.post('/admin/mosque-requests/:id/reject', authMiddleware, requireRole('ad
       reviewNote: String(req.body?.reviewNote || '').slice(0, 2000),
       reviewerId: req.user.sub,
     })
+    // Nobody else can see a rejected request's photos, so they go at once.
+    await prunePhotos(client, request.id, [])
     await tellSender(client, request, false, req.body?.reviewNote)
     res.json({ ok: true })
   } catch (err) {

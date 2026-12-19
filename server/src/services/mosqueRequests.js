@@ -555,6 +555,20 @@ export function scheduleFromRequest(request) {
   }
 }
 
+/**
+ * Deletes a request's photos, except the ones listed in keepIds. Returns the ids kept, in order.
+ * Approved mosques show their photos straight from this table, so only unwanted ones are removed.
+ */
+export async function prunePhotos(client, requestId, keepIds = []) {
+  const all = await requestPhotoIds(client, requestId)
+  const keep = all.filter((id) => keepIds.map(String).includes(String(id)))
+  const drop = all.filter((id) => !keep.includes(id))
+  for (const id of drop) {
+    await client.query('DELETE FROM mosque_request_photos WHERE id = $1', [id])
+  }
+  return keep
+}
+
 export async function requestPhotoIds(client, requestId) {
   const { rows } = await client.query(
     `SELECT id FROM mosque_request_photos WHERE request_id = $1 ORDER BY sort_order`,
