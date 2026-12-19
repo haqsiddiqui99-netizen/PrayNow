@@ -3,8 +3,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { showToast } from '@/src/components/AppToast'
 import { GradientFill } from '@/src/components/GradientFill'
 import { LIVE_PILL_BASE, LivePillFill } from '@/src/components/LivePillFill'
-import { ScrollRevealRow } from '@/src/components/ScrollRevealRow'
-import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
   LayoutAnimation,
@@ -44,7 +43,7 @@ import { useLiveSession, useMosqueLive } from '@/src/hooks/useLiveAzanSession'
 import type { Mosque, PrayerName, TravelMode } from '@/src/types'
 import { fetchLastAzan, type LastAzanRecording } from '@/src/services/api'
 import { getAzanState, subscribeAzan, toggleLastAzan, toggleLiveAzan } from '@/src/utils/azanAudio'
-import { renderFacilityIcon } from '@/src/utils/facilities'
+import { cardFacilities, renderFacilityIcon } from '@/src/utils/facilities'
 import { getJumaSessions } from '@/src/utils/jumaTimings'
 import { openGoogleMaps } from '@/src/utils/maps'
 import { mosqueMessage, shareToWhatsApp } from '@/src/utils/share'
@@ -637,14 +636,13 @@ export function MosqueTabCard({
   const jumaSessions = getJumaSessions(mosque.jumaTimings, mosque.timings?.Dhuhr?.azan || '').filter((session) =>
     [session.azan, session.khutba, session.namaz].some((value) => value?.trim()),
   )
-  const facilities = Array.isArray(mosque.facilities)
-    ? mosque.facilities.filter((name) => typeof name === 'string' && name.trim())
-    : []
+  const facilities = useMemo(() => cardFacilities(mosque.facilities), [mosque.facilities])
   const dark = mode === 'dark'
   const iconInk = dark ? '#EEF1FA' : '#0F1F2E'
   const liveText = dark ? '#FF8A7A' : '#D93A2B'
   const accent = iconInk
   const chipInk = dark ? '#A9B4F5' : '#1B5E52'
+  const featOffInk = dark ? '#7F8BB0' : '#7C8794'
   const panelTop = dark ? '#18213D' : '#FBFBFC'
   const panelBottom = dark ? '#121930' : '#F2F3F6'
   const panelMuted = dark ? '#BDC7E3' : '#5A6676'
@@ -877,17 +875,20 @@ export function MosqueTabCard({
       </Pressable>
 
       <View style={styles.feats}>
-        <ScrollRevealRow label="facilities">
           {mosque.capacity > 0 ? (
             <View style={styles.feat}>
               <Ionicons name="people-outline" size={14} color={chipInk} />
               <Text style={styles.featText}>{digits(formatIN(mosque.capacity))} {t('mosque.capacity')}</Text>
             </View>
           ) : null}
-          {facilities.map((name) => (
-            <View key={name} style={styles.feat}>
-              {renderFacilityIcon(name, 14, chipInk)}
-              <Text style={styles.featText}>{facilityName(name)}</Text>
+          {facilities.map(({ name, available }) => (
+            <View
+              key={name}
+              accessible
+              accessibilityLabel={available ? facilityName(name) : t('facility.notAvailable', { name: facilityName(name) })}
+              style={[styles.feat, !available && styles.featOff]}>
+              {renderFacilityIcon(name, 13, available ? chipInk : featOffInk)}
+              <Text style={[styles.featText, !available && styles.featTextOff]}>{facilityName(name)}</Text>
             </View>
           ))}
           {!facilities.length && !(mosque.capacity > 0) ? (
@@ -896,7 +897,6 @@ export function MosqueTabCard({
               <Text style={[styles.featText, { color: panelMuted }]}>{t('mosque.facilitiesEmpty')}</Text>
             </View>
           ) : null}
-        </ScrollRevealRow>
       </View>
 
       <MosqueEventsList mosque={mosque} />
@@ -1083,6 +1083,10 @@ const useStyles = makeStyles(({ mode }) => {
       justifyContent: 'center',
     },
     feats: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+      paddingHorizontal: 12,
       paddingTop: 10,
       paddingBottom: 12,
     },
@@ -1090,16 +1094,19 @@ const useStyles = makeStyles(({ mode }) => {
       flexDirection: 'row',
       alignItems: 'center',
       flexGrow: 0,
-      flexShrink: 0,
+      maxWidth: '100%',
       gap: 5,
-      paddingVertical: 6,
-      paddingLeft: 9,
-      paddingRight: 11,
+      paddingVertical: 5,
+      paddingLeft: 8,
+      paddingRight: 10,
       borderRadius: 999,
       backgroundColor: chip,
     },
     featIcon: { color: chipInk },
-    featText: { fontFamily: F.semi, fontSize: 12.5, color: chipInk },
+    featText: { fontFamily: F.semi, fontSize: 12, color: chipInk, flexShrink: 1 },
+    /** A facility this mosque doesn't have. */
+    featOff: { backgroundColor: 'transparent', borderWidth: 1, paddingVertical: 4, borderColor: dark ? 'rgba(255,255,255,0.1)' : 'rgba(15,31,46,0.1)' },
+    featTextOff: { color: dark ? '#7F8BB0' : '#7C8794', textDecorationLine: 'line-through' },
     panelTop: { backgroundColor: panelTop },
     panelBottom: { backgroundColor: panelBottom },
     panel: {

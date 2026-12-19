@@ -80,6 +80,52 @@ export function hasFacility(facilities: string[], aliases: readonly string[]) {
   return aliases.some((alias) => set.has(normalizeFacility(alias)))
 }
 
+/** WiFi and Library are no longer offered. Mosques saved with them earlier just don't show them. */
+export function isRetiredFacility(name: string): boolean {
+  const key = facilityTranslationKey(String(name))
+  return key === 'facility.wifi' || key === 'facility.library'
+}
+
+const CARD_FACILITIES = [
+  { name: 'Wudu Area', keys: ['facility.wuduArea', 'facility.wazu'] },
+  { name: 'Washroom', keys: ['facility.washroom'] },
+  { name: 'Women section', keys: ['facility.womenSection', 'facility.womenPrayer'] },
+  { name: 'Two-wheeler parking', keys: ['facility.parking2'] },
+  { name: 'Four-wheeler parking', keys: ['facility.parking4'] },
+  { name: 'Drinking water', keys: ['facility.drinkingWater'] },
+  { name: 'Chairs available', keys: ['facility.chairs'] },
+  { name: 'Wheelchair access', keys: ['facility.wheelchair'] },
+  { name: 'AC', keys: ['facility.ac'] },
+] as const satisfies readonly { name: string; keys: readonly TranslationKey[] }[]
+
+/**
+ * Every facility for a mosque card, the available ones first. Empty when the mosque has listed none:
+ * then nothing is known, so nothing may be shown as missing.
+ */
+export function cardFacilities(facilities: readonly string[] | undefined): { name: string; available: boolean }[] {
+  const listed = (Array.isArray(facilities) ? facilities : []).filter(
+    (name) => typeof name === 'string' && name.trim() && !isRetiredFacility(name),
+  )
+  if (!listed.length) return []
+  const have = new Set(listed.map((name) => facilityTranslationKey(name)).filter(Boolean))
+  const standard = new Set<TranslationKey>(CARD_FACILITIES.flatMap((f) => [...f.keys]))
+  const has = (f: (typeof CARD_FACILITIES)[number]) => f.keys.some((key) => have.has(key))
+  // Plain "Parking" doesn't say for which vehicles, so neither kind may be shown as missing.
+  const anyParking = have.has('facility.parking')
+  const extras = listed.filter((name, index) => {
+    const key = facilityTranslationKey(name)
+    return !(key && standard.has(key)) && listed.indexOf(name) === index
+  })
+  return [
+    ...CARD_FACILITIES.filter(has).map((f) => ({ name: f.name, available: true })),
+    ...extras.map((name) => ({ name, available: true })),
+    ...CARD_FACILITIES.filter((f) => !has(f) && !(anyParking && f.name.endsWith('parking'))).map((f) => ({
+      name: f.name,
+      available: false,
+    })),
+  ]
+}
+
 export function renderFacilityIcon(
   canonical: string,
   size: number,

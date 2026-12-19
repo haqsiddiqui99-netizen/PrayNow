@@ -185,6 +185,7 @@ const en = {
   'facility.womenSection': 'Women section',
   'facility.womenPrayer': 'Women prayer area',
   'facility.library': 'Library',
+  'facility.notAvailable': "{name}: not available",
   'facility.ac': 'AC',
   'facility.historical': 'Historical site',
 
@@ -1769,6 +1770,7 @@ const hi: Record<TranslationKey, string> = {
   'facility.womenSection': 'महिला भाग',
   'facility.womenPrayer': 'महिला नमाज़ स्थान',
   'facility.library': 'पुस्तकालय',
+  'facility.notAvailable': "{name}: उपलब्ध नहीं",
   'facility.ac': 'एसी',
   'facility.historical': 'ऐतिहासिक स्थल',
 
@@ -3351,6 +3353,7 @@ const ur: Record<TranslationKey, string> = {
   'facility.womenSection': 'خواتین کا حصہ',
   'facility.womenPrayer': 'خواتین کی نماز کی جگہ',
   'facility.library': 'لائبریری',
+  'facility.notAvailable': "{name}: دستیاب نہیں",
   'facility.ac': 'اے سی',
   'facility.historical': 'تاریخی مقام',
 
@@ -4933,6 +4936,7 @@ const ar: Record<TranslationKey, string> = {
   'facility.womenSection': 'قسم النساء',
   'facility.womenPrayer': 'مصلى النساء',
   'facility.library': 'مكتبة',
+  'facility.notAvailable': "{name}: غير متوفر",
   'facility.ac': 'تكييف',
   'facility.historical': 'موقع تاريخي',
 

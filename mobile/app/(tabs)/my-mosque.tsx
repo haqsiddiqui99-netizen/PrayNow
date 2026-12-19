@@ -35,7 +35,7 @@ import {
 import { recordingToBase64 } from '@/src/services/islamicChat'
 import { refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { BroadcastPrayer, JumaSession, Mosque, MosqueTimings, PrayerName, TaraweehSettings } from '@/src/types'
-import { renderFacilityIcon } from '@/src/utils/facilities'
+import { isRetiredFacility, renderFacilityIcon } from '@/src/utils/facilities'
 import { getJumaSessions, toJumaTimingsPayload } from '@/src/utils/jumaTimings'
 import { getCurrentPrayerForMosques, getLivePrayerInfo, isFriday } from '@/src/utils/prayerSchedule'
 import { isMosqueAdmin } from '@/src/utils/roles'
@@ -53,8 +53,6 @@ const SUGGESTED_FEATURES = [
   'Wheelchair access',
   'Chairs available',
   'Drinking water',
-  'WiFi',
-  'Library',
   'AC',
 ]
 const DEFAULT_TARAWEH: TaraweehSettings = {
@@ -77,7 +75,9 @@ const F = {
 type FeatureRow = { name: string; enabled: boolean }
 
 function featureRows(mosque: Mosque): FeatureRow[] {
-  const options = mosque.featureOptions?.length ? mosque.featureOptions : mosque.facilities || []
+  const options = (mosque.featureOptions?.length ? mosque.featureOptions : mosque.facilities || []).filter(
+    (name) => !isRetiredFacility(name),
+  )
   const enabled = new Set(mosque.facilities || [])
   const allOn = !mosque.featureOptions?.length
   return options.map((name) => ({ name, enabled: allOn || enabled.has(name) }))

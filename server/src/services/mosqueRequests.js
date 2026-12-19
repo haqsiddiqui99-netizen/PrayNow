@@ -20,12 +20,10 @@ const FACILITY_OPTIONS = [
   'Washroom',
   'Two-wheeler parking',
   'Four-wheeler parking',
-  'WiFi',
   'Wheelchair access',
   'Chairs available',
   'Drinking water',
   'Women section',
-  'Library',
   'AC',
 ]
 
@@ -157,6 +155,8 @@ function facilities(value) {
   for (const item of value) {
     const name = String(item ?? '').trim()
     if (!name) continue
+    // No longer offered, but older apps still send them.
+    if (name === 'WiFi' || name === 'Library') continue
     if (!allowed.has(name)) throw new RequestValidationError('Unknown facility')
     if (!picked.includes(name)) picked.push(name)
   }

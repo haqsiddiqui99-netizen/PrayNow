@@ -42,12 +42,10 @@ const FACILITIES = [
   'Washroom',
   'Two-wheeler parking',
   'Four-wheeler parking',
-  'WiFi',
   'Wheelchair access',
   'Chairs available',
   'Drinking water',
   'Women section',
-  'Library',
   'AC',
 ] as const
 

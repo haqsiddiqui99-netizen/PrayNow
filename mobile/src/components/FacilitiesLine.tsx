@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { formatCapacity } from '@/src/utils/mosqueSort'
-import { HOME_AMENITY_CATALOG, hasFacility, renderFacilityIcon } from '@/src/utils/facilities'
+import { HOME_AMENITY_CATALOG, hasFacility, isRetiredFacility, renderFacilityIcon } from '@/src/utils/facilities'
 
 const SCROLL_STEP = 120
 
@@ -48,7 +48,7 @@ function CapacityChip({ capacity }: { capacity: number }) {
 }
 
 export function FacilitiesLine({
-  facilities,
+  facilities: listed,
   capacity,
   hintBackgroundColor,
   multiline = false,
@@ -65,6 +65,7 @@ export function FacilitiesLine({
   const styles = useStyles()
   const { colors } = useTheme()
   const { t } = useLanguage()
+  const facilities = listed.filter((name) => !isRetiredFacility(name))
   const scrollRef = useRef<ScrollView>(null)
   const [viewportWidth, setViewportWidth] = useState(0)
   const [contentWidth, setContentWidth] = useState(0)
