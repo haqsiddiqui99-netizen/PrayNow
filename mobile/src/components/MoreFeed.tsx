@@ -14,6 +14,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated'
+import { AccountRows } from '@/src/components/AccountRows'
 import { ManageMosqueCard, useManagePromptHidden } from '@/src/components/ManageMosqueCard'
 import { UserMenu } from '@/src/components/UserMenu'
 import { getSiteUrl } from '@/src/config/api'
@@ -373,6 +374,7 @@ export function MoreFeed({
               })}
             </View>
           ) : null}
+          <AccountRows />
         </Animated.View>
 
         <View style={styles.links}>
