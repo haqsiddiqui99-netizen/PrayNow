@@ -17,7 +17,7 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import type { TranslationKey } from '@/src/i18n/translations'
 import type { AppNotification } from '@/src/services/api'
-import { isAppAdmin, isMosqueAdmin } from '@/src/utils/roles'
+import { notificationHref } from '@/src/utils/notificationRoute'
 
 const TYPE_LABEL: Record<AppNotification['type'], TranslationKey> = {
   announcement: 'inbox.typeAnnouncement',
@@ -26,6 +26,7 @@ const TYPE_LABEL: Record<AppNotification['type'], TranslationKey> = {
   timings: 'inbox.typeTimings',
   correction: 'inbox.typeCorrection',
   janaza: 'inbox.typeJanaza',
+  request: 'inbox.typeRequest',
 }
 
 function formatWhen(iso: string, locale: string) {
@@ -107,9 +108,8 @@ export default function NotificationsScreen() {
               style={[styles.row, !item.read && styles.rowUnread]}
               onPress={() => {
                 void markRead(item.id)
-                if (item.type === 'correction' && isAppAdmin(user)) router.push('/admin/corrections')
-                else if (item.type === 'correction' && isMosqueAdmin(user)) router.push('/(tabs)/my-mosque')
-                else if (item.mosqueId) router.push(`/mosque/${item.mosqueId}`)
+                const href = notificationHref(item, user)
+                if (href) router.push(href)
               }}>
               <View style={styles.rowTop}>
                 <Text style={styles.mosque} numberOfLines={1}>

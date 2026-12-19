@@ -645,7 +645,7 @@ export async function registerPushToken(token: string, platform = 'unknown'): Pr
 
 export type AppNotification = {
   id: string
-  type: 'timings' | 'announcement' | 'azan_alert' | 'facilities' | 'correction' | 'janaza'
+  type: 'timings' | 'announcement' | 'azan_alert' | 'facilities' | 'correction' | 'janaza' | 'request'
   title: string
   body: string
   mosqueId: string | null

@@ -309,7 +309,25 @@ router.post('/me/mosque-requests', authMiddleware, async (req, res) => {
     throw err
   }
   try {
-    const id = await withClient((client) => insertMosqueRequest(client, req.user.sub, input))
+    const id = await withClient(async (client) => {
+      const requestId = await insertMosqueRequest(client, req.user.sub, input)
+      // Every app admin hears about it at once: a pop-up in the open app, a phone notification otherwise.
+      try {
+        const { rows } = await client.query(
+          `SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE AND id <> $1`,
+          [req.user.sub],
+        )
+        const place = [input.area, input.city].filter(Boolean).join(', ')
+        await notifyUsers(client, rows.map((r) => r.id), null, {
+          type: 'request',
+          title: `New mosque request: ${input.name}`.slice(0, 255),
+          body: `${place ? `${place} · ` : ''}Sent by ${input.ownerName}. Open Mosque requests to review it.`.slice(0, 500),
+        })
+      } catch (err) {
+        console.warn('[notify] mosque request alert failed', err instanceof Error ? err.message : err)
+      }
+      return requestId
+    })
     res.status(201).json({ ok: true, id, status: 'pending' })
   } catch (err) {
     console.error('mosque request submit failed', err)

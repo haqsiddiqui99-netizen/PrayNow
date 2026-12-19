@@ -37,6 +37,24 @@ export function listenForPushOpens(onOpen: () => void): () => void {
   }
 }
 
+/** Calls `onArrive` when a push arrives while the app is open. Returns a cleanup function. */
+export function listenForPushArrivals(onArrive: () => void): () => void {
+  if (isExpoGo() || Platform.OS === 'web') return () => {}
+  let removed = false
+  let remove: (() => void) | null = null
+  void import('expo-notifications')
+    .then((Notifications) => {
+      if (removed) return
+      const sub = Notifications.addNotificationReceivedListener(() => onArrive())
+      remove = () => sub.remove()
+    })
+    .catch(() => {})
+  return () => {
+    removed = true
+    remove?.()
+  }
+}
+
 /** Request permission and register Expo push token with the API (logged-in users). */
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
   if (isExpoGo()) {

@@ -1329,6 +1329,24 @@ router.get('/admin/mosque-requests', authMiddleware, requireRole('admin'), async
  * Approving creates the real mosque from the request and carries its photos over
  * by URL, so the uploaded bytes are reused rather than copied a second time.
  */
+/** Tells the person who sent a mosque request what the app admin decided. Never blocks the decision. */
+async function tellSender(client, request, approved, reviewNote) {
+  try {
+    const note = String(reviewNote || '').trim()
+    await notifyUsers(client, [request.submitted_by], null, {
+      type: 'request',
+      title: (approved ? `Approved: ${request.name}` : `Not approved: ${request.name}`).slice(0, 255),
+      body: (
+        (approved
+          ? 'Thank you! Your mosque request was approved and the mosque is being added to PrayNow.'
+          : 'Your mosque request was not approved.') + (note ? ` Note from the team: ${note}` : '')
+      ).slice(0, 500),
+    })
+  } catch (err) {
+    console.warn('[notify] request decision alert failed', err instanceof Error ? err.message : err)
+  }
+}
+
 router.post('/admin/mosque-requests/:id/approve', authMiddleware, requireRole('admin'), async (req, res) => {
   const client = await pool.connect()
   try {
@@ -1387,6 +1405,7 @@ router.post('/admin/mosque-requests/:id/approve', authMiddleware, requireRole('a
       mosqueId,
     })
     const mosque = await fetchMosqueById(client, mosqueId)
+    await tellSender(client, request, true, req.body?.reviewNote)
     res.json({ ok: true, mosque })
   } catch (err) {
     console.error('mosque request approve failed', err)
@@ -1410,6 +1429,7 @@ router.post('/admin/mosque-requests/:id/reject', authMiddleware, requireRole('ad
       reviewNote: String(req.body?.reviewNote || '').slice(0, 2000),
       reviewerId: req.user.sub,
     })
+    await tellSender(client, request, false, req.body?.reviewNote)
     res.json({ ok: true })
   } catch (err) {
     console.error('mosque request reject failed', err)
