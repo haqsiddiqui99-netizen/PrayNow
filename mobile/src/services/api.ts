@@ -198,13 +198,23 @@ export interface LiveAzanSession {
 
 /** Mosques currently broadcasting azan live. Returns [] when offline/unavailable. */
 export async function fetchLiveAzanSessions(): Promise<LiveAzanSession[]> {
+  return (await fetchLiveAzanList())?.sessions ?? []
+}
+
+/**
+ * The live azans, or null when the server can't be reached. With `known` (the key of the list the app
+ * has), the server answers as soon as an azan starts or ends, or after about 12 seconds.
+ * An older server sends no key and answers at once.
+ */
+export async function fetchLiveAzanList(known = ''): Promise<{ sessions: LiveAzanSession[]; key: string } | null> {
   try {
-    const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/live-azan/sessions`)
-    if (!res.ok) return []
-    const data = (await res.json()) as { sessions?: LiveAzanSession[] }
-    return data.sessions ?? []
+    const query = known ? `?known=${encodeURIComponent(known)}` : ''
+    const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/live-azan/sessions${query}`, undefined, known ? 25000 : undefined)
+    if (!res.ok) return null
+    const data = (await res.json()) as { sessions?: LiveAzanSession[]; key?: string }
+    return { sessions: data.sessions ?? [], key: data.key ?? '' }
   } catch {
-    return []
+    return null
   }
 }
 

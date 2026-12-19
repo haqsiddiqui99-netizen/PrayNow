@@ -1,17 +1,26 @@
 import { AppState } from 'react-native'
-import { fetchLiveAzanSessions, type LiveAzanSession } from '@/src/services/api'
+import { fetchLiveAzanList, type LiveAzanSession } from '@/src/services/api'
 
 /**
- * Lightweight polling store for live azan broadcast sessions.
- * Polling starts when the first subscriber attaches and stops when the last
- * one detaches, so it costs nothing when the mosque list isn't on screen.
+ * Which mosques are live now. While a screen needs it, one request is kept waiting at the server,
+ * which answers the moment an azan starts or ends. It stops when no screen needs it, or when the
+ * app is in the background.
  */
 
-const POLL_INTERVAL_MS = 10000
+/** Wait between requests when the server is an older one that answers at once. */
+const OLD_SERVER_GAP_MS = 5000
+const GAP_MS = 300
+const RETRY_MS = 3000
+/** After this many failures in a row, a live azan can no longer be trusted to be live. */
+const FAILURES_TO_CLEAR = 4
 
 let sessions: LiveAzanSession[] = []
 let byMosqueId: Map<string, LiveAzanSession> = new Map()
-let timer: ReturnType<typeof setInterval> | null = null
+let key = ''
+/** Each watch has its own number; an older one stops when it sees a newer number. */
+let watchRun = 0
+let watching = false
+let appStateSub: { remove: () => void } | null = null
 let inFlight: Promise<void> | null = null
 const listeners = new Set<() => void>()
 
@@ -19,15 +28,20 @@ function notify() {
   listeners.forEach((cb) => cb())
 }
 
+function apply(next: { sessions: LiveAzanSession[]; key: string }) {
+  sessions = next.sessions
+  key = next.key
+  byMosqueId = new Map(next.sessions.map((s) => [String(s.mosqueId), s]))
+  notify()
+}
+
 /** Callers arriving during a load wait for that load, so they never act on the old list. */
 function poll(): Promise<void> {
   if (inFlight) return inFlight
   inFlight = (async () => {
     try {
-      const next = await fetchLiveAzanSessions()
-      sessions = next
-      byMosqueId = new Map(next.map((s) => [String(s.mosqueId), s]))
-      notify()
+      const next = await fetchLiveAzanList()
+      if (next) apply(next)
     } finally {
       inFlight = null
     }
@@ -35,20 +49,51 @@ function poll(): Promise<void> {
   return inFlight
 }
 
+async function watch(run: number) {
+  // The first request answers at once, so a screen never opens on an old list.
+  let known = ''
+  let failures = 0
+  while (run === watchRun) {
+    const next = await fetchLiveAzanList(known)
+    if (run !== watchRun) return
+    if (next) {
+      failures = 0
+      apply(next)
+    } else {
+      failures += 1
+      if (failures === FAILURES_TO_CLEAR && sessions.length) apply({ sessions: [], key: '' })
+    }
+    const gap = !next ? RETRY_MS : next.key ? GAP_MS : OLD_SERVER_GAP_MS
+    await new Promise((resolve) => setTimeout(resolve, gap))
+    known = key
+  }
+}
+
+function startWatch() {
+  if (watching) return
+  watching = true
+  void watch(++watchRun)
+}
+
+function stopWatch() {
+  watching = false
+  watchRun += 1
+}
+
 function ensurePolling() {
-  if (timer) return
-  void poll()
-  timer = setInterval(() => {
-    // Skip network calls while the app is in the background.
-    if (AppState.currentState === 'active') void poll()
-  }, POLL_INTERVAL_MS)
+  if (appStateSub) return
+  appStateSub = AppState.addEventListener('change', (state) => {
+    if (state === 'active') startWatch()
+    else if (state === 'background') stopWatch()
+  })
+  if (AppState.currentState !== 'background') startWatch()
 }
 
 function maybeStopPolling() {
-  if (listeners.size === 0 && timer) {
-    clearInterval(timer)
-    timer = null
-  }
+  if (listeners.size > 0) return
+  appStateSub?.remove()
+  appStateSub = null
+  stopWatch()
 }
 
 /** Subscribe to session changes. Returns an unsubscribe fn. */

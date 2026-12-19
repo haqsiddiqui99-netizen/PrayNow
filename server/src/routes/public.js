@@ -10,7 +10,8 @@ import { buildLiveAzanFeeds } from '../services/liveAzan.js'
 import { listUpcomingEvents } from '../services/mosqueEvents.js'
 import { listActiveJanaza } from '../services/mosqueJanaza.js'
 import { listNeeds } from '../services/mosqueNeeds.js'
-import { getLiveSessions, getLiveSessionForMosque, getLatestRecording, getMosqueAzanRecording, getMosqueAzanAudio, joinLiveListener, leaveLiveListener, sessionSecondsLeft } from '../services/liveAzanSessions.js'
+import { getLiveSessionForMosque, getLatestRecording, getMosqueAzanRecording, getMosqueAzanAudio, joinLiveListener, leaveLiveListener, sessionSecondsLeft } from '../services/liveAzanSessions.js'
+import { waitForLiveChange } from '../services/liveWatch.js'
 import { buildAgoraCredentials } from '../services/agora.js'
 import { askOpenAiIslamicQuestion, transcribeOpenAiAudio } from '../services/islamicChat.js'
 import {
@@ -353,13 +354,15 @@ router.get('/live-azan', async (_req, res) => {
 })
 
 // All mosques currently broadcasting azan (used to light up LIVE badges).
-router.get('/live-azan/sessions', async (_req, res) => {
-  const client = await pool.connect()
+// With ?known=<key> the answer waits a few seconds for a change, so an azan shows at once.
+router.get('/live-azan/sessions', async (req, res) => {
   try {
-    await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
-    res.json({ sessions: await getLiveSessions(client), serverTime: new Date().toISOString() })
-  } finally {
-    client.release()
+    const known = typeof req.query.known === 'string' ? req.query.known : ''
+    const { sessions, key } = await waitForLiveChange(known, (stop) => res.on('close', stop))
+    if (!res.writableEnded && !res.destroyed) res.json({ sessions, key, serverTime: new Date().toISOString() })
+  } catch (err) {
+    console.error('live azan list failed', err)
+    res.status(500).json({ error: 'Could not load live azans' })
   }
 })
 

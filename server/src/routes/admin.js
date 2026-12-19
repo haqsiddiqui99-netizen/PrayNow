@@ -16,6 +16,7 @@ import {
   userCanManageMosque,
   resolveMosqueDbId,
 } from '../services/mosques.js'
+import { liveAzanChanged } from '../services/liveWatch.js'
 import { startSession, beatSession, stopSession, getLiveSessionForMosque, saveMosqueAzanRecording, sessionSecondsLeft } from '../services/liveAzanSessions.js'
 import { buildAgoraCredentials } from '../services/agora.js'
 import { notifyMosqueSubscribers, notifyUsers } from '../services/notifications.js'
@@ -1071,6 +1072,7 @@ router.post(
       })
       const agora = buildAgoraCredentials(session.channel, 'publisher', 0, sessionSecondsLeft(session))
       res.status(201).json({ session, agora })
+      void liveAzanChanged()
     } catch (err) {
       console.error('Start azan failed:', err)
       res.status(500).json({ error: err.message || 'Failed to start azan' })
@@ -1122,6 +1124,7 @@ router.post(
         recordingUrl: req.body?.recordingUrl || null,
       })
       res.json({ session, ended: Boolean(session) })
+      void liveAzanChanged()
     } finally {
       client.release()
     }
