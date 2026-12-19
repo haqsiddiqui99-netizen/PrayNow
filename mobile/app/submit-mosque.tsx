@@ -97,20 +97,21 @@ function clockOf(hour: number, minute: number, period: 'AM' | 'PM') {
   return `${hour}:${String(minute).padStart(2, '0')} ${period}`
 }
 
-/** Hours are 1–12. A second digit is kept only when the pair is still a real hour. */
+/**
+ * Hours are 1–12. Typing into a box that is already full starts it again from the new digit,
+ * so a time can be changed without deleting it first.
+ */
 function hourDigits(text: string) {
-  const digits = text.replace(/\D/g, '').slice(0, 2)
-  if (!digits || digits[0] === '0') return ''
-  if (digits.length === 1) return digits
-  return Number(digits) <= 12 ? digits : digits[0]
+  let digits = text.replace(/\D/g, '').replace(/^0+/, '')
+  if (digits.length > 2 || (digits.length === 2 && Number(digits) > 12)) digits = digits.slice(-1)
+  return digits === '0' ? '' : digits
 }
 
-/** Minutes are 00–59, so the first digit can only be 0–5. */
+/** Minutes are 00–59. Like the hour, a digit typed into a full box starts it again. */
 function minuteDigits(text: string) {
-  const digits = text.replace(/\D/g, '').slice(0, 2)
-  if (!digits || Number(digits[0]) > 5) return ''
-  if (digits.length === 1) return digits
-  return Number(digits) <= 59 ? digits : digits[0]
+  let digits = text.replace(/\D/g, '')
+  if (digits.length > 2 || (digits.length === 2 && Number(digits) > 59)) digits = digits.slice(-1)
+  return digits.length === 1 && Number(digits) > 5 ? `0${digits}` : digits
 }
 
 function CompactTime({
@@ -146,7 +147,8 @@ function CompactTime({
 
   const finish = (nextHour: string, nextMinute: string, nextPeriod: 'AM' | 'PM') => {
     const hour = hourDigits(nextHour)
-    const minute = minuteDigits(nextMinute)
+    // An hour alone means on the hour: "5" is 5:00.
+    const minute = hour && !nextMinute ? '00' : minuteDigits(nextMinute)
     setHourText(hour)
     setMinuteText(minute)
     if (!hour && !minute) {
@@ -172,6 +174,7 @@ function CompactTime({
           if (next && minuteText.length === 2) finish(next, minuteText, period)
         }}
         onBlur={() => finish(hourText, minuteText, period)}
+        selectTextOnFocus
         keyboardType="number-pad"
         placeholder="5"
         placeholderTextColor={placeholder}
@@ -187,6 +190,7 @@ function CompactTime({
           if (hourText && next.length === 2) finish(hourText, next, period)
         }}
         onBlur={() => finish(hourText, minuteText, period)}
+        selectTextOnFocus
         keyboardType="number-pad"
         placeholder="00"
         placeholderTextColor={placeholder}
@@ -197,7 +201,7 @@ function CompactTime({
         onPress={() => {
           const next = period === 'AM' ? 'PM' : 'AM'
           setPeriod(next)
-          finish(hourText, minuteText, next)
+          if (hourText) finish(hourText, minuteText, next)
         }}
         style={styles.compactPeriod}>
         <Text style={[styles.compactPeriodText, { color: ink }]}>{period}</Text>
@@ -261,6 +265,7 @@ function TimeChip({
           publish(shown, period, false)
         }}
         onBlur={() => publish(draft, period, true)}
+        selectTextOnFocus
         keyboardType="number-pad"
         placeholder="5:12"
         placeholderTextColor={mode === 'dark' ? '#8F9BC0' : '#9AA3AE'}
