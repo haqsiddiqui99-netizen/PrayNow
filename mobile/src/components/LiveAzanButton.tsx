@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useLanguage } from '@/src/context/LanguageContext'
-import { GradientFill } from '@/src/components/GradientFill'
+import { LIVE_PILL_BASE, LivePillFill } from '@/src/components/LivePillFill'
 import { memo, useCallback, useEffect, useState } from 'react'
 import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, {
@@ -227,7 +227,6 @@ export const LiveAzanButton = memo(function LiveAzanButton({
     (isPlaying ? 'pause' : state === 'before' ? 'notifications' : state === 'after' ? 'refresh' : 'play')
 
   const progress = Math.min(1, Math.max(0, 1 - minutesToAzan / 60))
-  const diag = Math.ceil(Math.hypot(box.w, box.h)) + 4
 
   return (
     <Pressable
@@ -241,27 +240,9 @@ export const LiveAzanButton = memo(function LiveAzanButton({
         pressed && { transform: [{ scale: 0.982 }] },
       ]}>
       <View style={[styles.pill, isLive ? styles.pillLive : styles.pillSoft]} onLayout={onLayout}>
-        {isLive && box.w > 0 && (
-          <>
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                {
-                  position: 'absolute',
-                  width: diag,
-                  height: diag,
-                  left: (box.w - diag) / 2,
-                  top: (box.h - diag) / 2,
-                },
-                spinStyle,
-              ]}>
-              <GradientFill colors={[C.live, C.amber, C.pink, C.aqua, C.live]} />
-            </Animated.View>
-            <Animated.View pointerEvents="none" style={[styles.sheen, sheenStyle]}>
-              <GradientFill colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.28)', 'rgba(255,255,255,0)']} />
-            </Animated.View>
-          </>
-        )}
+        {isLive ? (
+          <LivePillFill box={box} spinStyle={spinStyle} sheenStyle={sheenStyle} sheenBox={styles.sheen} />
+        ) : null}
 
         <View style={styles.row}>
           <View style={styles.knobSlot}>
@@ -344,7 +325,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     justifyContent: 'center',
   },
-  pillLive: { backgroundColor: '#14305A' },
+  pillLive: { backgroundColor: LIVE_PILL_BASE },
   pillSoft: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: C.line },
 
   row: {

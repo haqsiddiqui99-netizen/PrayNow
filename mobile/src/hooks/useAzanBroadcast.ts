@@ -2,11 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { PermissionsAndroid, Platform } from 'react-native'
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { deleteAsync, EncodingType, readAsStringAsync } from 'expo-file-system/legacy'
+import { showToast } from '@/src/components/AppToast'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { AzanBroadcaster, isAgoraNativeAvailable } from '@/src/services/agoraClient'
-import { startMosqueAzan, stopMosqueAzan, uploadMosqueAzanRecording } from '@/src/services/api'
+import { beatMosqueAzan, startMosqueAzan, stopMosqueAzan, uploadMosqueAzanRecording } from '@/src/services/api'
 import { isMosqueLive, refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { BroadcastPrayer } from '@/src/types'
+import { AzanEndDetector, SAMPLE_MS } from '@/src/utils/azanEndDetector'
+
+/** The server ends the azan after 15 seconds without one of these. */
+const BEAT_MS = 4000
 
 const KEEP_AWAKE_TAG = 'praynow-azan-broadcast'
 
@@ -33,6 +38,16 @@ function releaseScreenAwake() {
 }
 
 async function ensureMicPermission(): Promise<boolean> {
+  if (Platform.OS === 'web') {
+    // Asked before going live, so listeners never wait on a permission box. Only opens on https or localhost.
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream.getTracks().forEach((track) => track.stop())
+      return true
+    } catch {
+      return false
+    }
+  }
   if (Platform.OS !== 'android') return true
   const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)
   return granted === PermissionsAndroid.RESULTS.GRANTED
@@ -41,6 +56,12 @@ async function ensureMicPermission(): Promise<boolean> {
 export function useAzanBroadcast(mosqueId: string | undefined) {
   const { t } = useLanguage()
   const broadcasterRef = useRef<AzanBroadcaster | null>(null)
+  /** Set only while this phone is the one broadcasting. */
+  const detectorRef = useRef<AzanEndDetector | null>(null)
+  const sessionIdRef = useRef<string | null>(null)
+  const [stopsIn, setStopsIn] = useState<number | null>(null)
+  const mosqueIdRef = useRef(mosqueId)
+  mosqueIdRef.current = mosqueId
   const [live, setLive] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -52,9 +73,13 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
 
   useEffect(() => {
     return () => {
+      const wasLive = detectorRef.current !== null
+      detectorRef.current = null
       void broadcasterRef.current?.stop()
       broadcasterRef.current = null
       releaseScreenAwake()
+      // Leaving the screen ends the sound, so the mosque must not stay marked as live.
+      if (wasLive && mosqueIdRef.current) void stopMosqueAzan(mosqueIdRef.current).catch(() => {})
     }
   }, [])
 
@@ -70,7 +95,8 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
 
   const syncLive = useCallback(async () => {
     await refreshLiveSessions()
-    if (mosqueId) setLive(isMosqueLive(mosqueId))
+    // While this phone is sending, keep the stop button even if the server list can't be read.
+    if (mosqueId) setLive(isMosqueLive(mosqueId) || broadcasterRef.current !== null)
   }, [mosqueId])
 
   const onStart = useCallback(async (nextPrayer?: BroadcastPrayer) => {
@@ -90,20 +116,29 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
       if (!result.agora?.configured || !result.agora.appId) {
         throw new Error(t('cast.notConfigured'))
       }
+      sessionIdRef.current = result.session.id
 
       if (isAgoraNativeAvailable()) {
         const broadcaster = new AzanBroadcaster()
-        await broadcaster.start(result.agora)
+        const detector = new AzanEndDetector(Date.now())
         broadcasterRef.current = broadcaster
+        await broadcaster.start(result.agora, {
+          levelEveryMs: SAMPLE_MS,
+          onLevel: (volume) => detector.push(volume, Date.now()),
+          onExpired: () => void autoStopRef.current(),
+        })
+        detectorRef.current = detector
         await holdScreenAwake()
         setHint(t('cast.micLive'))
       } else {
+        detectorRef.current = new AzanEndDetector(Date.now())
         setHint(t('cast.devOnly'))
       }
 
       await refreshLiveSessions()
-      setLive(isMosqueLive(mosqueId))
+      setLive(isMosqueLive(mosqueId) || broadcasterRef.current !== null)
     } catch (e) {
+      detectorRef.current = null
       await broadcasterRef.current?.stop().catch(() => {})
       broadcasterRef.current = null
       releaseScreenAwake()
@@ -114,8 +149,11 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
     }
   }, [mosqueId, prayer, t])
 
-  const onStop = useCallback(async () => {
+  /** overElsewhere: the server already ended it, so a newer azan from another device must be left alone. */
+  const stopBroadcast = useCallback(async (auto: boolean, overElsewhere = false) => {
     if (!mosqueId) return
+    detectorRef.current = null
+    setStopsIn(null)
     setBusy(true)
     setError('')
     try {
@@ -140,10 +178,19 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
           await deleteAsync(recordingUri, { idempotent: true }).catch(() => {})
         }
       }
-      await stopMosqueAzan(mosqueId)
+      if (!overElsewhere) await stopMosqueAzan(mosqueId)
       await refreshLiveSessions()
       setLive(false)
-      setHint(saved ? t('live.lastSaved') : recordingUri ? t('live.lastSaveFail') : t('cast.stopped'))
+      setHint(
+        auto && !overElsewhere
+          ? t('cast.autoStopped')
+          : saved
+            ? t('live.lastSaved')
+            : recordingUri
+              ? t('live.lastSaveFail')
+              : t('cast.stopped'),
+      )
+      if (auto && !overElsewhere) showToast(t('cast.autoStopped'))
     } catch (e) {
       setError(e instanceof Error ? e.message : t('cast.stopFail'))
     } finally {
@@ -151,8 +198,51 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
     }
   }, [mosqueId, t])
 
+  const onStop = useCallback(() => stopBroadcast(false), [stopBroadcast])
+
+  const autoStopRef = useRef<(overElsewhere?: boolean) => Promise<void>>(async () => {})
+  autoStopRef.current = async (overElsewhere = false) => {
+    // Already stopping, by hand or by itself.
+    if (!detectorRef.current) return
+    await stopBroadcast(true, overElsewhere)
+  }
+
+  // Once a second: end the broadcast when the azan is over, and count down before that.
+  useEffect(() => {
+    if (!live) return
+    const timer = setInterval(() => {
+      const detector = detectorRef.current
+      if (!detector) return
+      if (detector.ended(Date.now())) void autoStopRef.current()
+      else setStopsIn(detector.stopsIn())
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [live])
+
+  // Tell the server this phone or computer is still broadcasting.
+  useEffect(() => {
+    if (!live || !mosqueId) return
+    let waiting = false
+    const timer = setInterval(() => {
+      const sessionId = sessionIdRef.current
+      if (waiting || !detectorRef.current || !sessionId) return
+      waiting = true
+      beatMosqueAzan(mosqueId, sessionId)
+        .then((stillLive) => {
+          if (!stillLive && sessionIdRef.current === sessionId) void autoStopRef.current(true)
+        })
+        .catch(() => {})
+        .finally(() => {
+          waiting = false
+        })
+    }, BEAT_MS)
+    return () => clearInterval(timer)
+  }, [live, mosqueId])
+
   return {
     live,
+    /** Seconds until a quiet broadcast stops by itself, or null. */
+    stopsIn: live ? stopsIn : null,
     busy,
     error,
     setError,

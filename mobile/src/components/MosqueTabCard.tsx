@@ -2,6 +2,7 @@ import { useSharedNow } from '@/src/hooks/useSharedNow'
 import { Ionicons } from '@expo/vector-icons'
 import { showToast } from '@/src/components/AppToast'
 import { GradientFill } from '@/src/components/GradientFill'
+import { LIVE_PILL_BASE, LivePillFill } from '@/src/components/LivePillFill'
 import { ScrollRevealRow } from '@/src/components/ScrollRevealRow'
 import { memo, useCallback, useEffect, useState } from 'react'
 import {
@@ -352,7 +353,6 @@ export const TabLiveButton = memo(function TabLiveButton({
     [onPress],
   )
 
-  const diag = Math.ceil(Math.hypot(box.w, box.h)) + 4
   const title = titleOverride ?? (replaying ? t('live.playingLast') : idle ? idleHeadline || t('live.idleTitle') : playing ? t('live.listening') : t('live.listen'))
   const idleLine = idleNote || t('live.idleDetail')
   const knobIcon = icon ?? (replaying ? 'pause' : canReplay ? 'play' : idle ? 'moon-outline' : playing ? 'pause' : 'play')
@@ -380,29 +380,9 @@ export const TabLiveButton = memo(function TabLiveButton({
           },
         ]}
         onLayout={onLayout}>
-        {vivid && box.w > 0 && (
-          <>
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                {
-                  position: 'absolute',
-                  width: diag,
-                  height: diag,
-                  left: (box.w - diag) / 2,
-                  top: (box.h - diag) / 2,
-                },
-                spinStyle,
-              ]}>
-              <GradientFill colors={[BC.live, BC.amber, BC.pink, BC.aqua, BC.live]} steps={140} />
-            </Animated.View>
-            {!reduce && (
-              <Animated.View pointerEvents="none" style={[btn.sheen, sheenStyle]}>
-                <GradientFill colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.28)', 'rgba(255,255,255,0)']} steps={24} />
-              </Animated.View>
-            )}
-          </>
-        )}
+        {vivid ? (
+          <LivePillFill box={box} spinStyle={spinStyle} sheenStyle={reduce ? undefined : sheenStyle} sheenBox={btn.sheen} />
+        ) : null}
         <View style={btn.row}>
           <View style={btn.knobSlot}>
             {playing && <Animated.View style={[btn.knobRing, ringStyle]} />}
@@ -494,7 +474,7 @@ const useButtonStyles = makeStyles(() => ({
     borderRadius: 999,
     overflow: 'hidden',
     justifyContent: 'center',
-    backgroundColor: '#14305A',
+    backgroundColor: LIVE_PILL_BASE,
   },
   row: {
     flexDirection: 'row',

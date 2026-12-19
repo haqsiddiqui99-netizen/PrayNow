@@ -41,9 +41,8 @@ export function buildRtcToken(channel, role = 'subscriber', uid = 0, ttlSeconds 
   if (!appId || !certificate) return null
 
   const rtcRole = role === 'publisher' ? RtcRole.PUBLISHER : RtcRole.SUBSCRIBER
-  const now = Math.floor(Date.now() / 1000)
-  const expire = now + ttlSeconds
-  return RtcTokenBuilder.buildTokenWithUid(appId, certificate, channel, uid, rtcRole, expire, expire)
+  // agora-token takes seconds from now, not a clock time.
+  return RtcTokenBuilder.buildTokenWithUid(appId, certificate, channel, uid, rtcRole, ttlSeconds, ttlSeconds)
 }
 
 /**

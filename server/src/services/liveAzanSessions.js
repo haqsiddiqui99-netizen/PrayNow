@@ -7,8 +7,67 @@ import { closeAllListens } from './azanUsage.js'
  * A mosque has at most one 'live' session at a time.
  */
 
+/** Hard limit for one azan, above the app's own limit. It also covers older apps, which send no heartbeat. */
+export const MAX_SESSION_MS = 10 * 60 * 1000
+/** The admin's app was closed, switched off or lost its network: no heartbeat for this long. */
+export const LOST_AFTER_MS = 15 * 1000
+
+/** Seconds this session may still run. Agora passes last no longer, so Agora cuts the sound itself. */
+export function sessionSecondsLeft(session) {
+  const left = new Date(session.started_at).getTime() + MAX_SESSION_MS - Date.now()
+  return Math.max(30, Math.ceil(left / 1000))
+}
+
+/** Ends sessions past the limit or gone silent. Run before reading live sessions, so none can stay live for hours. */
+export async function endExpiredSessions(client) {
+  const { rows } = await client.query(
+    `SELECT id, started_at, last_seen_at FROM mosque_live_azan_sessions WHERE status = 'live'`,
+  )
+  const now = Date.now()
+  for (const row of rows) {
+    const limit = new Date(row.started_at).getTime() + MAX_SESSION_MS
+    const seen = row.last_seen_at ? new Date(row.last_seen_at).getTime() : null
+    const over = now >= limit
+    const lost = seen != null && now - seen >= LOST_AFTER_MS
+    if (!over && !lost) continue
+    const endedAt = new Date(lost ? Math.min(seen + LOST_AFTER_MS, limit) : limit)
+    // Checked again in the UPDATE, in case a heartbeat arrived meanwhile.
+    const { rows: ended } = await client.query(
+      `UPDATE mosque_live_azan_sessions SET status = 'ended', ended_at = $2, end_reason = $3
+       WHERE id = $1 AND status = 'live' AND ($4::boolean OR last_seen_at <= $5) RETURNING id`,
+      [row.id, endedAt, over ? 'limit' : 'lost', over, new Date(now - LOST_AFTER_MS)],
+    )
+    if (!ended[0]) continue
+    await client.query('UPDATE azan_listens SET left_at = $2 WHERE session_id = $1 AND left_at IS NULL', [row.id, new Date(now)])
+  }
+}
+
+/**
+ * The admin's app is still broadcasting. Returns false when this azan is over for good.
+ * A short network drop must not cut an azan, so one ended as 'lost' goes live again.
+ */
+export async function beatSession(client, { mosqueDbId, sessionId }) {
+  await endExpiredSessions(client)
+  const { rows } = await client.query(
+    'SELECT id, status, end_reason, started_at FROM mosque_live_azan_sessions WHERE mosque_id = $1 ORDER BY started_at DESC LIMIT 1',
+    [mosqueDbId],
+  )
+  const latest = rows[0]
+  if (!latest || latest.id !== sessionId) return false
+  if (latest.status !== 'live' && latest.end_reason !== 'lost') return false
+  if (Date.now() - new Date(latest.started_at).getTime() >= MAX_SESSION_MS) return false
+  // The same condition again, so a stop arriving at this moment wins.
+  const { rows: alive } = await client.query(
+    `UPDATE mosque_live_azan_sessions SET status = 'live', ended_at = NULL, end_reason = NULL, last_seen_at = NOW()
+     WHERE id = $1 AND (status = 'live' OR end_reason = 'lost') RETURNING id`,
+    [sessionId],
+  )
+  return Boolean(alive[0])
+}
+
 /** Return the active (live) session for a mosque, or null. */
 export async function getLiveSessionForMosque(client, mosqueDbId) {
+  await endExpiredSessions(client)
   const { rows } = await client.query(
     `SELECT * FROM mosque_live_azan_sessions
      WHERE mosque_id = $1 AND status = 'live'
@@ -22,7 +81,7 @@ export async function getLiveSessionForMosque(client, mosqueDbId) {
  * Start (or return the existing) live session for a mosque.
  * Ends any stale live sessions for the same mosque first.
  */
-export async function startSession(client, { mosqueDbId, prayerName = null, userId = null }) {
+export async function startSession(client, { mosqueDbId, prayerName = null, userId = null, heartbeat = false }) {
   await closeAllListens(client, mosqueDbId)
   await client.query(
     `UPDATE mosque_live_azan_sessions
@@ -34,10 +93,10 @@ export async function startSession(client, { mosqueDbId, prayerName = null, user
   const id = randomUUID()
   const channel = channelForMosque(mosqueDbId)
   const { rows } = await client.query(
-    `INSERT INTO mosque_live_azan_sessions (id, mosque_id, prayer_name, channel, started_by, status)
-     VALUES ($1, $2, $3, $4, $5, 'live')
+    `INSERT INTO mosque_live_azan_sessions (id, mosque_id, prayer_name, channel, started_by, status, last_seen_at)
+     VALUES ($1, $2, $3, $4, $5, 'live', $6)
      RETURNING *`,
-    [id, mosqueDbId, prayerName, channel, userId],
+    [id, mosqueDbId, prayerName, channel, userId, heartbeat ? new Date() : null],
   )
   return rows[0]
 }
@@ -53,11 +112,14 @@ export async function stopSession(client, { mosqueDbId, recordingUrl = null }) {
      RETURNING *`,
     [mosqueDbId, recordingUrl],
   )
+  // Stopped by hand: a late heartbeat must not bring back one that was marked lost.
+  await client.query("UPDATE mosque_live_azan_sessions SET end_reason = NULL WHERE mosque_id = $1 AND end_reason = 'lost'", [mosqueDbId])
   return rows[0] || null
 }
 
 /** All currently live sessions joined with mosque details. */
 export async function getLiveSessions(client) {
+  await endExpiredSessions(client)
   const { rows } = await client.query(
     `SELECT s.id, s.channel, s.prayer_name, s.listeners, s.started_at,
             m.id AS mosque_db_id, m.legacy_id, m.name AS mosque_name, m.area, m.city,

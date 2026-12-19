@@ -458,7 +458,7 @@ export default function MyMosqueTab() {
                 listeners={listeners}
                 azanTime={selectedTimes.azan}
                 countdown
-                title={broadcast.busy ? t('admin.wait') : broadcast.live ? t('admin.live') : t('admin.startAzan', { name: prayerName(selected) })}
+                title={broadcast.busy ? t('admin.wait') : broadcast.stopsIn != null ? digits(t('cast.stopsIn', { count: broadcast.stopsIn })) : broadcast.live ? t('admin.live') : t('admin.startAzan', { name: prayerName(selected) })}
                 icon={broadcast.live ? 'stop' : 'mic'}
                 actionLabel={broadcast.live ? t('admin.stopLive') : t('admin.startAzan', { name: prayerName(selected) })}
                 onPress={() => {
@@ -467,6 +467,9 @@ export default function MyMosqueTab() {
                 }}
               />
             </View>
+            {broadcast.live || broadcast.hint ? (
+              <Text style={styles.hint}>{broadcast.live ? t('cast.autoNote') : broadcast.hint}</Text>
+            ) : null}
             {broadcast.error ? <Text style={styles.warn}>{broadcast.error}</Text> : null}
           </Panel>
 

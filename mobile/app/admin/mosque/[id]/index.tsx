@@ -168,7 +168,7 @@ export default function MosqueHubScreen() {
             style={[styles.btn, styles.btnStop]}
             disabled={broadcast.busy}
             onPress={() => void broadcast.onStop()}>
-            <Text style={styles.btnText}>{broadcast.busy ? t('admin.stopping') : t('admin.stopAzan')}</Text>
+            <Text style={styles.btnText}>{broadcast.busy ? t('admin.stopping') : broadcast.stopsIn != null ? t('cast.stopsIn', { count: broadcast.stopsIn }) : t('admin.stopAzan')}</Text>
           </Pressable>
         )}
 

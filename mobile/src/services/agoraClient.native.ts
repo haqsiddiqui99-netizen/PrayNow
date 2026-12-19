@@ -1,5 +1,6 @@
 import Constants from 'expo-constants'
 import { cacheDirectory } from 'expo-file-system/legacy'
+import type { IRtcEngineEventHandler } from 'react-native-agora'
 
 export interface AgoraCredentials {
   configured: boolean
@@ -34,7 +35,20 @@ type AzanRtcEngine = {
     quality?: number
   }): number
   stopAudioRecording(): number
+  enableAudioVolumeIndication(interval: number, smooth: number, reportVad: boolean): number
+  registerEventHandler(handler: IRtcEngineEventHandler): boolean
 }
+
+export type BroadcastEvents = {
+  /** Microphone level, 0–255, every `levelEveryMs`. */
+  onLevel?: (volume: number) => void
+  levelEveryMs?: number
+  /** The server's time limit for this azan was reached. */
+  onExpired?: () => void
+}
+
+/** How long a listener waits for the mosque to come back after its sound drops. */
+const REJOIN_WAIT_MS = 15_000
 
 const LAST_AZAN_FILE = 'praynow-last-azan.aac'
 
@@ -112,7 +126,7 @@ export class AzanBroadcaster {
   private recordTimer: ReturnType<typeof setTimeout> | null = null
   private recordUri: string | null = null
 
-  async start(creds: AgoraCredentials): Promise<void> {
+  async start(creds: AgoraCredentials, events: BroadcastEvents = {}): Promise<void> {
     if (!creds.appId) {
       throw new Error('Live audio is not configured on the server (missing Agora App ID).')
     }
@@ -125,6 +139,18 @@ export class AzanBroadcaster {
     await this.stop()
     const engine = createEngine(creds.appId)
     engine.setClientRole(agora.ClientRoleType.ClientRoleBroadcaster)
+    engine.registerEventHandler({
+      onAudioVolumeIndication: (_connection, speakers) => {
+        if (this.engine !== engine) return
+        // uid 0 is this phone's own microphone.
+        const own = speakers.find((speaker) => !speaker.uid)
+        if (own) events.onLevel?.(own.volume ?? 0)
+      },
+      onRequestToken: () => {
+        if (this.engine === engine) events.onExpired?.()
+      },
+    })
+    if (events.onLevel) engine.enableAudioVolumeIndication(events.levelEveryMs ?? 500, 3, false)
     joinLiveChannel(engine, creds, agora.ClientRoleType.ClientRoleBroadcaster)
     this.engine = engine
     this.scheduleRecording()
@@ -194,8 +220,10 @@ export class AzanBroadcaster {
 /** App user: listen to a mosque's live azan broadcast. */
 export class AzanListener {
   private engine: AzanRtcEngine | null = null
+  private goneTimer: ReturnType<typeof setTimeout> | null = null
 
-  async start(creds: AgoraCredentials): Promise<void> {
+  /** onEnded runs once when the mosque has stopped, so nobody stays connected to an empty channel. */
+  async start(creds: AgoraCredentials, onEnded?: () => void): Promise<void> {
     if (!creds.appId) {
       throw new Error('Live audio is not configured on the server (missing Agora App ID).')
     }
@@ -206,11 +234,40 @@ export class AzanListener {
     await this.stop()
     const engine = createEngine(creds.appId)
     engine.setClientRole(agora.ClientRoleType.ClientRoleAudience)
-    joinLiveChannel(engine, creds, agora.ClientRoleType.ClientRoleAudience)
+    const end = () => {
+      if (this.engine === engine) onEnded?.()
+    }
+    engine.registerEventHandler({
+      onUserJoined: () => this.clearGoneTimer(),
+      // A short network drop at the mosque also lands here, so wait for it to come back.
+      onUserOffline: () => {
+        if (this.engine === engine) this.waitForMosque(end)
+      },
+      onRequestToken: end,
+    })
     this.engine = engine
+    // Covers joining just after the mosque stopped.
+    this.waitForMosque(end)
+    try {
+      joinLiveChannel(engine, creds, agora.ClientRoleType.ClientRoleAudience)
+    } catch (error) {
+      await this.stop()
+      throw error
+    }
+  }
+
+  private waitForMosque(end: () => void) {
+    this.clearGoneTimer()
+    this.goneTimer = setTimeout(end, REJOIN_WAIT_MS)
+  }
+
+  private clearGoneTimer() {
+    if (this.goneTimer) clearTimeout(this.goneTimer)
+    this.goneTimer = null
   }
 
   async stop(): Promise<void> {
+    this.clearGoneTimer()
     if (!this.engine) return
     try {
       this.engine.leaveChannel()

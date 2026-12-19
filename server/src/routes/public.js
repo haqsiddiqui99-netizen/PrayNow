@@ -10,7 +10,7 @@ import { buildLiveAzanFeeds } from '../services/liveAzan.js'
 import { listUpcomingEvents } from '../services/mosqueEvents.js'
 import { listActiveJanaza } from '../services/mosqueJanaza.js'
 import { listNeeds } from '../services/mosqueNeeds.js'
-import { getLiveSessions, getLiveSessionForMosque, getLatestRecording, getMosqueAzanRecording, getMosqueAzanAudio, joinLiveListener, leaveLiveListener } from '../services/liveAzanSessions.js'
+import { getLiveSessions, getLiveSessionForMosque, getLatestRecording, getMosqueAzanRecording, getMosqueAzanAudio, joinLiveListener, leaveLiveListener, sessionSecondsLeft } from '../services/liveAzanSessions.js'
 import { buildAgoraCredentials } from '../services/agora.js'
 import { askOpenAiIslamicQuestion, transcribeOpenAiAudio } from '../services/islamicChat.js'
 import {
@@ -417,7 +417,7 @@ router.get('/mosques/:id/azan/listen', async (req, res) => {
     res.json({
       sessionId: session.id,
       channel: session.channel,
-      agora: buildAgoraCredentials(session.channel, 'subscriber', 0),
+      agora: buildAgoraCredentials(session.channel, 'subscriber', 0, sessionSecondsLeft(session)),
     })
   } finally {
     client.release()

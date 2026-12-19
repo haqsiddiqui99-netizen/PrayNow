@@ -16,7 +16,7 @@ import {
   userCanManageMosque,
   resolveMosqueDbId,
 } from '../services/mosques.js'
-import { startSession, stopSession, getLiveSessionForMosque, saveMosqueAzanRecording } from '../services/liveAzanSessions.js'
+import { startSession, beatSession, stopSession, getLiveSessionForMosque, saveMosqueAzanRecording, sessionSecondsLeft } from '../services/liveAzanSessions.js'
 import { buildAgoraCredentials } from '../services/agora.js'
 import { notifyMosqueSubscribers, notifyUsers } from '../services/notifications.js'
 import {
@@ -1068,12 +1068,36 @@ router.post(
         mosqueDbId: dbId,
         prayerName: req.body?.prayerName || null,
         userId: req.user.sub,
+        heartbeat: req.body?.heartbeat === true,
       })
-      const agora = buildAgoraCredentials(session.channel, 'publisher', 0)
+      const agora = buildAgoraCredentials(session.channel, 'publisher', 0, sessionSecondsLeft(session))
       res.status(201).json({ session, agora })
     } catch (err) {
       console.error('Start azan failed:', err)
       res.status(500).json({ error: err.message || 'Failed to start azan' })
+    } finally {
+      client.release()
+    }
+  },
+)
+
+// The broadcasting phone or computer reports every few seconds while the azan is on air.
+router.post(
+  '/manager/mosques/:id/azan/heartbeat',
+  authMiddleware,
+  requireRole('admin', 'mosque_manager'),
+  async (req, res) => {
+    const client = await pool.connect()
+    try {
+      await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
+      const dbId = await resolveMosqueDbId(client, req.params.id)
+      if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
+      const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
+      if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+      res.json({ live: await beatSession(client, { mosqueDbId: dbId, sessionId: String(req.body?.sessionId || '') }) })
+    } catch (err) {
+      console.error('azan heartbeat failed', err)
+      res.status(500).json({ error: 'Heartbeat failed' })
     } finally {
       client.release()
     }
@@ -1214,7 +1238,7 @@ router.get(
 
       const session = await getLiveSessionForMosque(client, dbId)
       if (!session) return res.status(404).json({ error: 'No live session' })
-      res.json({ agora: buildAgoraCredentials(session.channel, 'publisher', 0) })
+      res.json({ agora: buildAgoraCredentials(session.channel, 'publisher', 0, sessionSecondsLeft(session)) })
     } finally {
       client.release()
     }

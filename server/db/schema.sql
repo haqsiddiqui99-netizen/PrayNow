@@ -112,6 +112,11 @@ CREATE TABLE IF NOT EXISTS mosque_live_azan_sessions (
   ended_at      TIMESTAMPTZ
 );
 
+-- Last "still broadcasting" from the admin's app. NULL for older apps, which don't send it.
+ALTER TABLE mosque_live_azan_sessions ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+-- 'lost' when the app went silent. Such an azan resumes if the app comes back.
+ALTER TABLE mosque_live_azan_sessions ADD COLUMN IF NOT EXISTS end_reason VARCHAR(16);
+
 CREATE INDEX IF NOT EXISTS idx_azan_sessions_mosque ON mosque_live_azan_sessions(mosque_id);
 CREATE INDEX IF NOT EXISTS idx_azan_sessions_status ON mosque_live_azan_sessions(status);
 

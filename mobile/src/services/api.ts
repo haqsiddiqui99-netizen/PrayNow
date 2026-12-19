@@ -319,13 +319,26 @@ export async function startMosqueAzan(mosqueId: string, prayerName?: BroadcastPr
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/azan/start`, {
     method: 'POST',
     headers: await authHeaders(),
-    body: JSON.stringify({ prayerName }),
+    // heartbeat: this app reports every few seconds, so the server may end the azan when it goes silent.
+    body: JSON.stringify({ prayerName, heartbeat: true }),
   })
   if (!res.ok) await parseError(res, 'Failed to start azan')
   return (await res.json()) as {
     session: { id: string; channel: string; status: string }
     agora: import('@/src/services/agoraClient').AgoraCredentials
   }
+}
+
+/** "Still broadcasting." Returns false when the server says this azan is over, e.g. stopped from another device. */
+export async function beatMosqueAzan(mosqueId: string, sessionId: string): Promise<boolean> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/azan/heartbeat`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ sessionId }),
+  })
+  if (!res.ok) return true
+  const data = (await res.json()) as { live?: boolean }
+  return data.live !== false
 }
 
 export async function stopMosqueAzan(mosqueId: string, recordingUrl?: string) {

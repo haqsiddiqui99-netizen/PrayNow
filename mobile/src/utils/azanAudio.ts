@@ -137,7 +137,9 @@ export async function toggleLiveAzan(mosqueId: string, sessionKey: string) {
       const { agora } = await fetchAzanListenToken(mosqueId)
       if (agora.configured && agora.appId) {
         const next = new AzanListener()
-        await next.start(agora)
+        await next.start(agora, () => {
+          if (listener === next) void stopAzan()
+        })
         listener = next
         currentMosqueId = mosqueId
         currentSessionKey = sessionKey

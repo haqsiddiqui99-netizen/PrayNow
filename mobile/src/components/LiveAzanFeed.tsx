@@ -31,6 +31,7 @@ import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
 import { ScriptText } from '@/src/components/ScriptText'
 import { hasDailyPrayers } from '@/src/utils/venue'
 import { GradientFill } from '@/src/components/GradientFill'
+import { LIVE_PILL_BASE, LivePillFill } from '@/src/components/LivePillFill'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { LocationPill } from '@/src/components/AppHeader'
 import { UserMenu } from '@/src/components/UserMenu'
@@ -273,7 +274,6 @@ const ListenButton = memo(function ListenButton({
     const { width, height } = event.nativeEvent.layout
     setBox((current) => (current.w === width && current.h === height ? current : { w: width, h: height }))
   }
-  const diag = Math.ceil(Math.hypot(box.w, box.h)) + 4
   const knownListeners = listeners > 0
 
   return (
@@ -284,18 +284,7 @@ const ListenButton = memo(function ListenButton({
       accessibilityState={{ selected: playing }}
       style={({ pressed }) => [btn.shadow, pressed && { transform: [{ scale: 0.985 }] }]}>
       <View style={btn.pill} onLayout={onLayout}>
-        {box.w > 0 ? (
-          <>
-            <Animated.View
-              pointerEvents="none"
-              style={[{ position: 'absolute', width: diag, height: diag, left: (box.w - diag) / 2, top: (box.h - diag) / 2 }, spinStyle]}>
-              <GradientFill colors={RAINBOW} />
-            </Animated.View>
-            <Animated.View pointerEvents="none" style={[btn.sheen, sheenStyle]}>
-              <GradientFill colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.28)', 'rgba(255,255,255,0)']} />
-            </Animated.View>
-          </>
-        ) : null}
+        <LivePillFill box={box} spinStyle={spinStyle} sheenStyle={sheenStyle} sheenBox={btn.sheen} />
         <View style={btn.row}>
           <View style={btn.knobSlot}>
             {playing ? <Animated.View style={[btn.knobRing, ringStyle]} /> : null}
@@ -944,7 +933,7 @@ const useButtonStyles = makeStyles(() => ({
     shadowOffset: { width: 0, height: 8 },
     elevation: 8,
   },
-  pill: { minHeight: 60, borderRadius: 999, overflow: 'hidden', justifyContent: 'center', backgroundColor: '#14305A' },
+  pill: { minHeight: 60, borderRadius: 999, overflow: 'hidden', justifyContent: 'center', backgroundColor: LIVE_PILL_BASE },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingLeft: 6, paddingRight: 14 },
   knobSlot: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   knob: {
@@ -989,7 +978,7 @@ const useMiniStyles = makeStyles(() => ({
     borderRadius: 999,
     backgroundColor: '#14232F',
   },
-  mark: { width: 36, height: 36, borderRadius: 18, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  mark: { width: 36, height: 36, borderRadius: 18, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: LIVE_PILL_BASE },
   spin: { position: 'absolute', width: 52, height: 52 },
   text: { flex: 1, minWidth: 0 },
   name: { fontFamily: F.bold, fontSize: 14, color: '#FFFFFF' },
