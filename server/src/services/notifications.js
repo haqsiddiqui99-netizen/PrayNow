@@ -45,11 +45,15 @@ export async function notifyUsers(client, userIds, mosqueDbId, payload) {
   )
 
   if (tokens.length) {
+    // The open app shows the mosque's name and links to its page, so send both with the push.
+    const { rows: about } = mosqueDbId
+      ? await client.query(`SELECT COALESCE(legacy_id::text, id::text) AS id, name FROM mosques WHERE id = $1`, [mosqueDbId])
+      : { rows: [] }
     const dead = await sendExpoPush(
       tokens.map((t) => t.token),
       title,
       body || (voiceNoteId ? 'Voice note from your mosque' : ''),
-      { type, mosqueId: mosqueDbId },
+      { type, mosqueId: about[0]?.id ?? null, mosqueName: about[0]?.name ?? '' },
     )
     if (dead.length) {
       await client

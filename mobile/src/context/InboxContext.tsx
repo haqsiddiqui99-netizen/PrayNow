@@ -19,6 +19,11 @@ import {
   type AppNotification,
 } from '@/src/services/api'
 import { listenForPushOpens, listenForPushArrivals, registerForPushNotificationsAsync } from '@/src/services/pushNotifications'
+import { setNotificationBarReady } from '@/src/services/notificationDisplay'
+import { showToast } from '@/src/components/AppToast'
+import { useLanguage } from '@/src/context/LanguageContext'
+import { getAzanState, toggleLiveAzan } from '@/src/utils/azanAudio'
+import { addToBar, barItemFromInbox, barItemFromPush, type BarItem } from '@/src/utils/notificationBar'
 import { notificationHref } from '@/src/utils/notificationRoute'
 
 /** The web app has no push, so it checks for new notifications this often while the page is in view. */
@@ -37,10 +42,12 @@ const InboxContext = createContext<InboxContextValue | null>(null)
 
 export function InboxProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
+  const { t } = useLanguage()
   const [notifications, setNotifications] = useState<AppNotification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [popup, setPopup] = useState<{ item: AppNotification; more: number } | null>(null)
+  /** Waiting for the bar at the bottom; the first one is on screen. */
+  const [bar, setBar] = useState<BarItem[]>([])
   /** Ids already loaded once, so only notifications that arrive later pop up. Null until the first load. */
   const seen = useRef<Set<string> | null>(null)
 
@@ -49,7 +56,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       setNotifications([])
       setUnreadCount(0)
       seen.current = null
-      setPopup(null)
+      setBar([])
       return
     }
     setLoading(true)
@@ -58,8 +65,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       const known = seen.current
       const fresh = known ? data.notifications.filter((n) => !n.read && !known.has(n.id)) : []
       seen.current = new Set([...(known ?? []), ...data.notifications.map((n) => n.id)])
-      // On a phone the system shows the push itself, even with the app open.
-      if (fresh.length && Platform.OS === 'web') setPopup({ item: fresh[0], more: fresh.length - 1 })
+      // On a phone the push itself brings up the bar.
+      if (fresh.length && Platform.OS === 'web') setBar((queue) => addToBar(queue, fresh.map(barItemFromInbox)))
       setNotifications(data.notifications)
       setUnreadCount(data.unreadCount)
     } catch {
@@ -92,7 +99,16 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   // A push that arrives while the app is open updates the inbox and its count straight away.
   useEffect(() => {
     if (!user) return
-    return listenForPushArrivals(() => void reload())
+    const stop = listenForPushArrivals((arrived) => {
+      const item = AppState.currentState === 'active' ? barItemFromPush(arrived) : null
+      if (item) setBar((queue) => addToBar(queue, [item]))
+      void reload()
+    })
+    setNotificationBarReady(true)
+    return () => {
+      setNotificationBarReady(false)
+      stop()
+    }
   }, [user, reload])
 
   useEffect(() => {
@@ -103,14 +119,27 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(timer)
   }, [user, reload])
 
-  const closePopup = useCallback(() => setPopup(null), [])
-  const openPopup = useCallback(() => {
-    if (!popup) return
-    const href = notificationHref(popup.item, user)
-    setPopup(null)
-    void markReadRef.current(popup.item.id)
-    router.push(popup.more > 0 || !href ? '/notifications' : href)
-  }, [popup, user])
+  const current = bar[0] ?? null
+  const currentHref = current ? notificationHref(current, user) ?? (current.reminder ? null : '/notifications') : null
+  const closeBar = useCallback(() => setBar((queue) => queue.slice(1)), [])
+  const openBar = useCallback(() => {
+    if (!current) return
+    closeBar()
+    const id = current.inboxId ?? notifications.find((n) => !n.read && n.type === current.type && n.title === current.title)?.id
+    if (id) void markReadRef.current(id)
+    if (currentHref) router.push(currentHref)
+  }, [current, currentHref, closeBar, notifications])
+  const listenFromBar = useCallback(() => {
+    const mosqueId = current?.mosqueId
+    openBar()
+    if (!mosqueId) return
+    const state = getAzanState()
+    // The same call also stops, so leave an azan that is already playing alone.
+    if (state.playing && state.id === `${mosqueId}-live`) return
+    void toggleLiveAzan(mosqueId, `${mosqueId}-live`).catch((error) =>
+      showToast(error instanceof Error && error.message ? error.message : t('mosque.liveFail'), 'cloud-offline-outline'),
+    )
+  }, [current, openBar, t])
 
   const markRead = useCallback(async (id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)))
@@ -142,7 +171,9 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   return (
     <InboxContext.Provider value={value}>
       {children}
-      {popup ? <NotificationPopup item={popup.item} more={popup.more} onOpen={openPopup} onClose={closePopup} /> : null}
+      {current ? (
+        <NotificationPopup item={current} canOpen={currentHref !== null} onOpen={openBar} onListen={listenFromBar} onClose={closeBar} />
+      ) : null}
     </InboxContext.Provider>
   )
 }

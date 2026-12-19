@@ -2,6 +2,9 @@ import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import * as Device from 'expo-device'
 import { registerPushToken } from '@/src/services/api'
+import { notificationBehavior } from '@/src/services/notificationDisplay'
+
+export type ArrivedNotification = { id: string; title: string; body: string; data: Record<string, unknown> }
 
 /** Expo Go (SDK 53+) no longer supports remote push on Android — skip the module entirely. */
 function isExpoGo() {
@@ -37,15 +40,18 @@ export function listenForPushOpens(onOpen: () => void): () => void {
   }
 }
 
-/** Calls `onArrive` when a push arrives while the app is open. Returns a cleanup function. */
-export function listenForPushArrivals(onArrive: () => void): () => void {
+/** Calls `onArrive` when a push or a reminder arrives while the app is open. Returns a cleanup function. */
+export function listenForPushArrivals(onArrive: (arrived: ArrivedNotification) => void): () => void {
   if (isExpoGo() || Platform.OS === 'web') return () => {}
   let removed = false
   let remove: (() => void) | null = null
   void import('expo-notifications')
     .then((Notifications) => {
       if (removed) return
-      const sub = Notifications.addNotificationReceivedListener(() => onArrive())
+      const sub = Notifications.addNotificationReceivedListener((notification) => {
+        const { identifier, content } = notification.request
+        onArrive({ id: identifier, title: content.title ?? '', body: content.body ?? '', data: content.data ?? {} })
+      })
       remove = () => sub.remove()
     })
     .catch(() => {})
@@ -69,14 +75,7 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
   try {
     const Notifications = await import('expo-notifications')
 
-    Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: true,
-      }),
-    })
+    Notifications.setNotificationHandler({ handleNotification: notificationBehavior })
 
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Platform } from 'react-native'
+import { notificationBehavior } from '@/src/services/notificationDisplay'
 
 const STORAGE_KEY = 'praynow.prayerReminders.v1'
 /** Android channels are immutable once created, so lock-screen visibility needs a new id. */
@@ -55,14 +56,7 @@ async function notifications() {
   if (Platform.OS === 'web') return null
   try {
     const Notifications = await import('expo-notifications')
-    Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: false,
-      }),
-    })
+    Notifications.setNotificationHandler({ handleNotification: notificationBehavior })
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
         name: 'Prayer reminders',

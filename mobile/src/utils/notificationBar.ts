@@ -1,0 +1,74 @@
+import type { AppNotification } from '@/src/services/api'
+import type { ArrivedNotification } from '@/src/services/pushNotifications'
+
+/** One notification for the bar at the bottom of the open app. */
+export type BarItem = {
+  key: string
+  /** Set when it is already known from the inbox. */
+  inboxId: string | null
+  type: string
+  title: string
+  detail: string
+  /** As sent, to find it in the inbox again. */
+  body: string
+  mosqueId: string | null
+  /** A reminder made by this phone; it isn't in the inbox. */
+  reminder: boolean
+}
+
+const REMINDERS = new Set(['prayer_reminder', 'mosque_reminder', 'event_reminder'])
+/** More than this at once would keep the bar up for too long; the rest wait in the inbox. */
+const MAX_WAITING = 5
+
+const text = (value: unknown) => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
+
+/** "Isha azan starts soon" needs only the mosque's name under it. */
+function detailFor(type: string, body: string, mosqueName: string) {
+  return type === 'azan_alert' && mosqueName ? mosqueName : body
+}
+
+export function barItemFromPush(arrived: ArrivedNotification): BarItem | null {
+  const type = text(arrived.data.type)
+  const title = arrived.title.trim()
+  const body = arrived.body.trim()
+  if (!title && !body) return null
+  return {
+    key: arrived.id || `${title}|${body}`,
+    inboxId: null,
+    type,
+    title: title || body,
+    detail: title ? detailFor(type, body, text(arrived.data.mosqueName)) : '',
+    body,
+    mosqueId: text(arrived.data.mosqueId) || null,
+    reminder: REMINDERS.has(type),
+  }
+}
+
+export function barItemFromInbox(item: AppNotification): BarItem {
+  return {
+    key: item.id,
+    inboxId: item.id,
+    type: item.type,
+    title: item.title,
+    detail: detailFor(item.type, item.body, item.mosqueName),
+    body: item.body,
+    mosqueId: item.mosqueId,
+    reminder: false,
+  }
+}
+
+/** Adds to the waiting line: azan first, then in order of arrival. The one on screen is never pushed aside. */
+export function addToBar(queue: BarItem[], items: BarItem[]): BarItem[] {
+  const next = [...queue]
+  for (const item of items) {
+    if (next.some((q) => q.key === item.key)) continue
+    if (item.type === 'azan_alert') {
+      let at = next.length ? 1 : 0
+      while (at < next.length && next[at].type === 'azan_alert') at++
+      next.splice(at, 0, item)
+    } else {
+      next.push(item)
+    }
+  }
+  return next.slice(0, MAX_WAITING)
+}
