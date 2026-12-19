@@ -3,11 +3,14 @@ import { useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { TimePickerField } from '@/src/components/TimePickerField'
 import { useLanguage } from '@/src/context/LanguageContext'
+import { getCityPrayerConfig } from '@/src/config/cityPrayerConfig'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { refreshJanaza, useJanaza } from '@/src/hooks/useJanaza'
 import { useEventWhen } from '@/src/hooks/useMosqueEvents'
 import { deleteJanaza, postJanaza } from '@/src/services/api'
 import type { Mosque, PrayerName } from '@/src/types'
+import { formatMinutesAsTime } from '@/src/utils/prayerSchedule'
+import { janazaTimeLine } from '@/src/utils/share'
 
 const F = {
   medium: 'Figtree_500Medium',
@@ -19,6 +22,13 @@ const F = {
 const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 /** A janaza "after Asr" counts as this many minutes after the jamaat starts. */
 const AFTER_JAMAAT_MIN = 10
+/** A janaza "before Asr" starts this many minutes before the jamaat. */
+const BEFORE_JAMAAT_MIN = 15
+/** Without a jamaat time at this mosque, guess the jamaat this long after the city's prayer time starts. */
+const JAMAAT_AFTER_START_MIN = 20
+
+type Mode = 'after' | 'before' | 'exact'
+const MODES: Mode[] = ['after', 'before', 'exact']
 
 function minutesOf(clock: string): number | null {
   const match = clock.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
@@ -37,6 +47,19 @@ function atMinutes(minutes: number, dayOffset: number): Date {
   return date
 }
 
+/** A starting time for the form. The admin can always change it, so a mosque without saved times still works. */
+function suggestedMinutes(mosque: Mosque, mode: Mode, prayer: PrayerName): number {
+  if (mode === 'exact') {
+    const now = new Date()
+    // An hour from now, on the next quarter hour.
+    return Math.ceil((now.getHours() * 60 + now.getMinutes() + 60) / 15) * 15
+  }
+  const saved = minutesOf(mosque.timings?.[prayer]?.jamat || '')
+  const start = minutesOf(getCityPrayerConfig().prayerSchedule.find((p) => p.name === prayer)?.start || '')
+  const jamaat = saved ?? (start === null ? 12 * 60 : start + JAMAAT_AFTER_START_MIN)
+  return mode === 'after' ? jamaat + AFTER_JAMAAT_MIN : jamaat - BEFORE_JAMAAT_MIN
+}
+
 /** Lets a mosque admin announce a janaza; followers get a notification straight away. */
 export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
   const styles = useStyles()
@@ -49,24 +72,32 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
   const muted = dark ? '#BDC7E3' : '#5A6676'
 
   const [name, setName] = useState('')
-  const [after, setAfter] = useState<PrayerName | null>('Asr')
-  const [time, setTime] = useState('4:30 PM')
+  const [anchor, setAnchor] = useState<Mode>('after')
+  // Opens on the next prayer still to come today.
+  const [prayer, setPrayer] = useState<PrayerName>(() => {
+    const now = new Date()
+    const nowMin = now.getHours() * 60 + now.getMinutes()
+    return PRAYERS.find((p) => suggestedMinutes(mosque, 'after', p) > nowMin) ?? 'Isha'
+  })
+  /** Set once the admin changes the suggested time. */
+  const [ownTime, setOwnTime] = useState<string | null>(null)
+  const time = ownTime ?? formatMinutesAsTime(suggestedMinutes(mosque, anchor, prayer))
   const [dayOffset, setDayOffset] = useState(0)
+  const [elsewhere, setElsewhere] = useState(false)
+  const [place, setPlace] = useState('')
+  const [failed, setFailed] = useState(false)
   const [burial, setBurial] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
 
   const prayerAt = (): Date | null => {
-    if (after) {
-      const jamat = minutesOf(mosque.timings?.[after]?.jamat || '')
-      return jamat === null ? null : atMinutes(jamat + AFTER_JAMAAT_MIN, dayOffset)
-    }
     const minutes = minutesOf(time)
     return minutes === null ? null : atMinutes(minutes, dayOffset)
   }
 
   const post = async () => {
+    setFailed(true)
     const at = prayerAt()
     if (!at) {
       setMessage(t('janaza.needTime'))
@@ -76,17 +107,29 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
       setMessage(t('janaza.past'))
       return
     }
+    if (elsewhere && !place.trim()) {
+      setMessage(t('janaza.needPlace'))
+      return
+    }
     setBusy(true)
     setMessage('')
     try {
       const { notified } = await postJanaza(mosque.id, {
         deceasedName: name.trim(),
-        afterPrayer: after,
+        afterPrayer: anchor === 'after' ? prayer : null,
+        beforePrayer: anchor === 'before' ? prayer : null,
         prayerAt: at.toISOString(),
+        clock: time,
+        tomorrow: dayOffset === 1,
+        prayerPlace: elsewhere ? place.trim() : '',
         burial: burial.trim(),
         note: note.trim(),
       })
+      setFailed(false)
       setName('')
+      setPlace('')
+      setElsewhere(false)
+      setOwnTime(null)
       setBurial('')
       setNote('')
       setMessage(t('janaza.posted', { count: digits(notified) }))
@@ -99,6 +142,7 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
   }
 
   const remove = async (id: string) => {
+    setFailed(true)
     setMessage('')
     try {
       await deleteJanaza(mosque.id, id)
@@ -123,9 +167,8 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
               {j.deceasedName || t('janaza.title')}
             </Text>
             <Text style={styles.when} numberOfLines={1}>
-              {j.afterPrayer
-                ? t('janaza.afterAt', { prayer: prayerName(j.afterPrayer), when: when(new Date(j.prayerAt)) })
-                : when(new Date(j.prayerAt))}
+              {janazaTimeLine({ t, prayerName }, j, when(new Date(j.prayerAt)))}
+              {j.prayerPlace ? ` · ${j.prayerPlace}` : ''}
             </Text>
           </View>
           <Pressable
@@ -164,38 +207,84 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
       </View>
 
       <Text style={styles.label}>{t('janaza.when')}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        {PRAYERS.map((p) => (
+      <View style={[styles.chips, styles.wrapChips]}>
+        {MODES.map((m) => (
           <Pressable
-            key={p}
-            onPress={() => setAfter(p)}
+            key={m}
+            onPress={() => {
+              setAnchor(m)
+              setOwnTime(null)
+            }}
             accessibilityRole="radio"
-            accessibilityState={{ selected: after === p }}
-            style={[styles.chip, after === p && styles.chipOn]}>
-            <Text style={[styles.chipText, after === p && styles.chipTextOn]}>
-              {t('janaza.afterChip', { prayer: prayerName(p) })}
+            accessibilityState={{ selected: anchor === m }}
+            style={[styles.chip, anchor === m && styles.chipOn]}>
+            <Text style={[styles.chipText, anchor === m && styles.chipTextOn]}>
+              {m === 'after' ? t('janaza.modeAfter') : m === 'before' ? t('janaza.modeBefore') : t('janaza.modeExact')}
             </Text>
           </Pressable>
         ))}
-        <Pressable
-          onPress={() => setAfter(null)}
-          accessibilityRole="radio"
-          accessibilityState={{ selected: after === null }}
-          style={[styles.chip, after === null && styles.chipOn]}>
-          <Text style={[styles.chipText, after === null && styles.chipTextOn]}>{t('janaza.exactTime')}</Text>
-        </Pressable>
-      </ScrollView>
-      {after === null ? (
-        <View style={styles.timeField}>
-          <TimePickerField label={t('mevent.time')} value={time} onChange={setTime} layout="inline" />
-        </View>
+      </View>
+      {anchor !== 'exact' ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.prayerRow}
+          contentContainerStyle={styles.chips}>
+          {PRAYERS.map((p) => (
+            <Pressable
+              key={p}
+              onPress={() => {
+                setPrayer(p)
+                setOwnTime(null)
+              }}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: prayer === p }}
+              style={[styles.chip, prayer === p && styles.chipOn]}>
+              <Text style={[styles.chipText, prayer === p && styles.chipTextOn]}>
+                {t(anchor === 'after' ? 'janaza.afterChip' : 'janaza.beforeChip', { prayer: prayerName(p) })}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+      <View style={styles.timeField}>
+        <TimePickerField label={t('mevent.time')} value={time} onChange={setOwnTime} layout="inline" />
+      </View>
+      {anchor !== 'exact' ? <Text style={styles.hint}>{t('janaza.timeHint')}</Text> : null}
+
+      <Text style={styles.label}>{t('janaza.placeLabel')}</Text>
+      <View style={[styles.chips, styles.wrapChips]}>
+        {[false, true].map((other) => (
+          <Pressable
+            key={String(other)}
+            onPress={() => setElsewhere(other)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: elsewhere === other }}
+            style={[styles.chip, elsewhere === other && styles.chipOn]}>
+            <Text style={[styles.chipText, elsewhere === other && styles.chipTextOn]}>
+              {other ? t('janaza.otherPlace') : t('janaza.thisMosque')}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {elsewhere ? (
+        <TextInput
+          style={styles.input}
+          value={place}
+          onChangeText={setPlace}
+          placeholder={t('janaza.placePh')}
+          placeholderTextColor={muted}
+          maxLength={255}
+        />
       ) : null}
 
+      <Text style={styles.label}>{t('janaza.burialLabel')}</Text>
       <TextInput
-        style={styles.input}
+        style={[styles.input, styles.underLabel]}
         value={burial}
         onChangeText={setBurial}
-        placeholder={t('janaza.burialPh')}
+        placeholder={t('janaza.optional')}
+        accessibilityLabel={t('janaza.burialLabel')}
         placeholderTextColor={muted}
         maxLength={255}
       />
@@ -219,7 +308,7 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
           </>
         )}
       </Pressable>
-      {message ? <Text style={styles.note}>{message}</Text> : null}
+      {message ? <Text style={[styles.note, failed && styles.noteBad]}>{message}</Text> : null}
     </View>
   )
 }
@@ -268,6 +357,11 @@ const useStyles = makeStyles(({ mode }) => {
     },
     addText: { fontFamily: F.bold, fontSize: 15, color: dark ? '#0F1F2E' : '#FFFFFF' },
     dim: { opacity: 0.6 },
+    noteBad: { color: dark ? '#FF8A7A' : '#C2321F' },
+    prayerRow: { marginTop: 8 },
+    wrapChips: { flexWrap: 'wrap' },
+    underLabel: { marginTop: 0 },
+    hint: { fontFamily: F.medium, fontSize: 12, lineHeight: 16, color: muted, marginTop: 6 },
     note: { fontFamily: F.semi, fontSize: 12.5, lineHeight: 17, color: ink, marginTop: 10 },
   }
 })

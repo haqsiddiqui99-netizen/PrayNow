@@ -5,7 +5,7 @@ import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { useJanaza } from '@/src/hooks/useJanaza'
 import { useEventWhen } from '@/src/hooks/useMosqueEvents'
 import type { Mosque } from '@/src/types'
-import { janazaMessage, shareToWhatsApp } from '@/src/utils/share'
+import { janazaMessage, janazaTimeLine, shareToWhatsApp } from '@/src/utils/share'
 
 const F = {
   medium: 'Figtree_500Medium',
@@ -18,7 +18,7 @@ export function JanazaBanner({ mosque, inset = true }: { mosque: Mosque; inset?:
   const styles = useStyles()
   const { mode } = useTheme()
   const lang = useLanguage()
-  const { t, prayerName } = lang
+  const { t } = lang
   const when = useEventWhen()
   const list = useJanaza(mosque.id)
   const ink = mode === 'dark' ? '#EEF1FA' : '#0F1F2E'
@@ -29,9 +29,7 @@ export function JanazaBanner({ mosque, inset = true }: { mosque: Mosque; inset?:
     <View style={[styles.wrap, inset && styles.inset]}>
       {list.map((janaza) => {
         const at = when(new Date(janaza.prayerAt))
-        const timeLine = janaza.afterPrayer
-          ? t('janaza.afterAt', { prayer: prayerName(janaza.afterPrayer), when: at })
-          : at
+        const timeLine = janazaTimeLine(lang, janaza, at)
         return (
           <View key={janaza.id} style={styles.row}>
             <View style={styles.icon}>
@@ -47,6 +45,11 @@ export function JanazaBanner({ mosque, inset = true }: { mosque: Mosque; inset?:
               <Text style={styles.when} numberOfLines={1}>
                 {timeLine}
               </Text>
+              {janaza.prayerPlace ? (
+                <Text style={[styles.detail, styles.place]} numberOfLines={2}>
+                  {t('janaza.placeAt', { place: janaza.prayerPlace })}
+                </Text>
+              ) : null}
               {janaza.burial ? (
                 <Text style={styles.detail} numberOfLines={1}>
                   {t('janaza.burialAt', { place: janaza.burial })}
@@ -90,6 +93,7 @@ const useStyles = makeStyles(({ mode }) => {
     kicker: { fontFamily: F.bold, fontSize: 10.5, letterSpacing: 0.7, textTransform: 'uppercase', color: muted },
     name: { fontFamily: F.bold, fontSize: 14.5, color: ink },
     when: { fontFamily: F.semi, fontSize: 13, color: ink },
+    place: { fontFamily: F.semi, color: ink },
     detail: { fontFamily: F.medium, fontSize: 12, lineHeight: 16, color: muted },
     share: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: chip },
   }

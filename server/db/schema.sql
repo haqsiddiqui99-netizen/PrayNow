@@ -438,6 +438,11 @@ CREATE TABLE IF NOT EXISTS mosque_janaza (
   created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- "Before Asr" is kept apart from after_prayer, so older apps show only the time and never a wrong "After Asr".
+ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS before_prayer VARCHAR(16);
+-- Where the janaza namaz is held; '' means at the mosque itself.
+ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS prayer_place VARCHAR(255) NOT NULL DEFAULT '';
+
 CREATE INDEX IF NOT EXISTS idx_mosque_janaza_time ON mosque_janaza(prayer_at);
 
 -- What a mosque is asking the community for: volunteers, funds (external link only) or items.

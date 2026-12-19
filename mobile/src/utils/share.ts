@@ -69,6 +69,17 @@ export function mosqueMessage(lang: ShareLang, mosque: Mosque): string {
   return lines.join('\n')
 }
 
+/** "After Asr · Today 5:10 PM", "Before Asr · …", or just the time. */
+export function janazaTimeLine(
+  lang: Pick<ShareLang, 't' | 'prayerName'>,
+  janaza: Pick<MosqueJanaza, 'afterPrayer' | 'beforePrayer'>,
+  when: string,
+): string {
+  if (janaza.afterPrayer) return lang.t('janaza.afterAt', { prayer: lang.prayerName(janaza.afterPrayer), when })
+  if (janaza.beforePrayer) return lang.t('janaza.beforeAt', { prayer: lang.prayerName(janaza.beforePrayer), when })
+  return when
+}
+
 export function janazaMessage(
   lang: ShareLang,
   janaza: MosqueJanaza,
@@ -79,12 +90,16 @@ export function janazaMessage(
   if (janaza.deceasedName) lines.push(janaza.deceasedName)
   lines.push(
     '',
-    janaza.afterPrayer ? lang.t('janaza.afterAt', { prayer: lang.prayerName(janaza.afterPrayer), when }) : when,
-    lang.t('share.at', { mosque: lang.placeName(janaza.mosqueName) }),
+    janazaTimeLine(lang, janaza, when),
+    janaza.prayerPlace
+      ? lang.t('janaza.placeAt', { place: janaza.prayerPlace })
+      : lang.t('share.at', { mosque: lang.placeName(janaza.mosqueName) }),
   )
+  if (janaza.prayerPlace) lines.push(lang.t('janaza.announcedBy', { mosque: lang.placeName(janaza.mosqueName) }))
   if (janaza.burial) lines.push(lang.t('janaza.burialAt', { place: janaza.burial }))
   if (janaza.note) lines.push('', janaza.note)
-  if (mosque && (mosque.lat || mosque.lng)) lines.push('', `${lang.t('share.map')}: ${mapLink(mosque.lat, mosque.lng)}`)
+  // The map shows the mosque, so leave it out when the namaz is somewhere else.
+  if (!janaza.prayerPlace && mosque && (mosque.lat || mosque.lng)) lines.push('', `${lang.t('share.map')}: ${mapLink(mosque.lat, mosque.lng)}`)
   lines.push('', lang.t('janaza.shareDua'), lang.t('share.footer'))
   return lines.join('\n')
 }

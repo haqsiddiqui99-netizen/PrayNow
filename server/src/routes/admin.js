@@ -29,7 +29,7 @@ import {
 } from '../services/mosqueCorrections.js'
 import { eventFieldsFromBody, fetchEventById } from '../services/mosqueEvents.js'
 import { LOCKED_FIELDS, lockedEdits, queueDetailChange } from '../services/mosqueDetailChanges.js'
-import { fetchJanazaById, janazaFieldsFromBody } from '../services/mosqueJanaza.js'
+import { fetchJanazaById, janazaFieldsFromBody, janazaNotice } from '../services/mosqueJanaza.js'
 import { fetchNeedById, listNeeds, needFieldsFromBody } from '../services/mosqueNeeds.js'
 import {
   listCityDays,
@@ -941,18 +941,17 @@ router.post('/manager/mosques/:id/janaza', authMiddleware, requireRole('admin', 
   return withManagedMosque(req, res, 'Janaza post', async (client, dbId) => {
     const id = randomUUID()
     await client.query(
-      `INSERT INTO mosque_janaza (id, mosque_id, deceased_name, after_prayer, prayer_at, burial, note, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [id, dbId, fields.deceasedName, fields.afterPrayer, fields.prayerAt, fields.burial, fields.note, req.user.sub],
+      `INSERT INTO mosque_janaza (id, mosque_id, deceased_name, after_prayer, prayer_at, burial, note, created_by, before_prayer, prayer_place)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [id, dbId, fields.deceasedName, fields.afterPrayer, fields.prayerAt, fields.burial, fields.note, req.user.sub, fields.beforePrayer, fields.prayerPlace],
     )
     const janaza = await fetchJanazaById(client, id)
     let notified = 0
     try {
-      const who = fields.deceasedName ? `${fields.deceasedName} · ` : ''
       const result = await notifyMosqueSubscribers(client, dbId, {
         type: 'janaza',
-        title: `Janaza at ${janaza.mosqueName}`.slice(0, 255),
-        body: `${who}${fields.afterPrayer ? `After ${fields.afterPrayer}` : 'Janaza prayer'}${fields.note ? ` · ${fields.note}` : ''}`.slice(0, 500),
+        title: `Janaza · ${janaza.mosqueName}`.slice(0, 255),
+        body: janazaNotice(fields),
       })
       notified = result.notified
     } catch (err) {

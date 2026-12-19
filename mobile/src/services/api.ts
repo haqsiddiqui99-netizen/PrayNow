@@ -1256,6 +1256,9 @@ export type MosqueJanaza = {
   mosqueName: string
   deceasedName: string
   afterPrayer: PrayerName | null
+  beforePrayer?: PrayerName | null
+  /** Where the janaza namaz is held; empty means at the mosque. */
+  prayerPlace?: string
   /** ISO time of the prayer. */
   prayerAt: string
   burial: string
@@ -1271,7 +1274,18 @@ export async function fetchActiveJanaza(): Promise<MosqueJanaza[]> {
 
 export async function postJanaza(
   mosqueId: string,
-  body: { deceasedName: string; afterPrayer: PrayerName | null; prayerAt: string; burial: string; note: string },
+  body: {
+    deceasedName: string
+    afterPrayer: PrayerName | null
+    beforePrayer: PrayerName | null
+    prayerAt: string
+    /** "4:45 PM", used in the notification. */
+    clock: string
+    tomorrow: boolean
+    prayerPlace: string
+    burial: string
+    note: string
+  },
 ): Promise<{ janaza: MosqueJanaza; notified: number }> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/janaza`, {
     method: 'POST',
