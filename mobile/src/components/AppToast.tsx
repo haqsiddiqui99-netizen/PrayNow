@@ -21,6 +21,7 @@ type ToastIcon =
   | 'alarm-outline'
   | 'phone-portrait-outline'
   | 'cloud-offline-outline'
+  | 'location-outline'
 type Toast = { id: number; text: string; icon: ToastIcon }
 
 const VISIBLE_MS = 2000

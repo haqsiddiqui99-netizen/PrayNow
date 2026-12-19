@@ -24,6 +24,7 @@ import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { MosqueCard } from '@/src/components/MosqueCard'
 import { MosqueFilterChip } from '@/src/components/MosqueFilterSheet'
+import { showToast } from '@/src/components/AppToast'
 import { MosqueMadhabChip } from '@/src/components/MosqueMadhabChip'
 import { MosqueRadiusChips } from '@/src/components/MosqueRadiusChips'
 import { MosqueSortBar } from '@/src/components/MosqueSortBar'
@@ -217,8 +218,22 @@ export default function HomeScreen() {
 
   const nearbyCountText = loading ? t('common.updating') : digits(`${nearbyTotal} ${radiusScope}`)
 
+  // A new range shows "10 mosques within 5 km" rising from the tab bar for 2 seconds, once the list is ready.
+  const rangeToast = useRef(false)
+  const pickRadius = (next: MosqueRadiusKm) => {
+    if (next === radiusKm) return
+    rangeToast.current = true
+    setRadiusKm(next)
+  }
+  useEffect(() => {
+    if (!rangeToast.current || loading) return
+    rangeToast.current = false
+    const key = nearbyTotal === 0 ? 'home.rangeNone' : nearbyTotal === 1 ? 'home.rangeOne' : 'home.rangeMany'
+    showToast(digits(t(key, { count: nearbyTotal, scope: radiusScope })), 'location-outline')
+  }, [radiusKm, nearbyTotal, loading, radiusScope, digits, t])
+
   const nearbyRadius = (
-    <MosqueRadiusChips variant="bar" value={radiusKm} onChange={setRadiusKm} fullWidth={!wideHeading} />
+    <MosqueRadiusChips variant="bar" value={radiusKm} onChange={pickRadius} fullWidth={!wideHeading} />
   )
 
   const venueChips = useMemo(() => {
