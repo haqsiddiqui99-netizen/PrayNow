@@ -87,6 +87,28 @@ function prayerTimings(body) {
   return timings
 }
 
+/** Most mosques hold one or two Juma prayers; a few hold more. */
+export const MAX_JUMA = 4
+
+/** Juma times from the form: one entry per Juma, empty ones dropped. */
+function jumaSessions(value) {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) throw new RequestValidationError('Juma times must be a list')
+  const sessions = value
+    .map((s, i) => {
+      const item = s && typeof s === 'object' ? s : {}
+      const label = value.length > 1 ? `Juma ${i + 1}` : 'Juma'
+      return {
+        azan: cleanClock(item.azan, `${label} azan`),
+        khutba: cleanClock(item.khutba, `${label} khutbah`),
+        namaz: cleanClock(item.namaz, `${label} namaz`),
+      }
+    })
+    .filter((s) => s.azan || s.khutba || s.namaz)
+  if (sessions.length > MAX_JUMA) throw new RequestValidationError(`Add at most ${MAX_JUMA} Juma times`)
+  return sessions
+}
+
 function maghribOffset(value) {
   if (value === null || value === undefined || value === '') return null
   const n = Number(value)
@@ -267,6 +289,7 @@ export function normalizeRequestInput(body) {
     timings: prayerTimings(body),
     nightTimings: nightTimes(body),
     maghribOffsetMinutes: maghribOffset(body?.maghribOffsetMinutes),
+    jumaSessions: jumaSessions(body?.jumaSessions),
     pinCode: pinCode(body?.pinCode),
     imams: staffList(body?.imams, 'Imam'),
     moazzins: staffList(body?.moazzins, "Mo'azzin"),
@@ -297,8 +320,8 @@ export async function insertMosqueRequest(client, userId, input) {
        (id, submitted_by, name, address, area, city, lat, lng,
         owner_name, owner_mobile, owner_email, notes, facilities,
         timings, night_timings, maghrib_offset_minutes, imams, moazzins, pin_code,
-        committee, contact_role)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+        committee, contact_role, juma_sessions)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
     [
       id, userId, input.name, input.address, input.area, input.city, input.lat, input.lng,
       input.ownerName, input.ownerMobile, input.ownerEmail, input.notes, input.facilities,
@@ -310,6 +333,7 @@ export async function insertMosqueRequest(client, userId, input) {
       input.pinCode,
       JSON.stringify(input.committee),
       input.contactRole,
+      JSON.stringify(input.jumaSessions),
     ],
   )
   for (const [index, photo] of input.photos.entries()) {
@@ -351,6 +375,7 @@ function mapRequestRow(row, photoIds = []) {
     imams: parseJsonList(row.imams),
     moazzins: parseJsonList(row.moazzins),
     committee: parseJsonList(row.committee),
+    jumaSessions: parseJsonList(row.juma_sessions),
     contactRole: row.contact_role || '',
     status: row.status,
     infoRequest: infoRequestOf(row.info_request),
@@ -473,7 +498,7 @@ export async function resendMosqueRequest(client, request, input) {
      SET name = $2, address = $3, area = $4, city = $5, lat = $6, lng = $7,
          owner_name = $8, owner_mobile = $9, owner_email = $10, notes = $11, facilities = $12,
          timings = $13, night_timings = $14, maghrib_offset_minutes = $15, imams = $16, moazzins = $17,
-         pin_code = $18, committee = $19, contact_role = $20, info_request = $21::jsonb,
+         pin_code = $18, committee = $19, contact_role = $20, info_request = $21::jsonb, juma_sessions = $22::jsonb,
          status = 'pending', updated_at = NOW()
      WHERE id = $1`,
     [
@@ -483,6 +508,7 @@ export async function resendMosqueRequest(client, request, input) {
       JSON.stringify(input.imams), JSON.stringify(input.moazzins), input.pinCode,
       JSON.stringify(input.committee), input.contactRole,
       JSON.stringify({ ...info, answeredAt: new Date().toISOString() }),
+      JSON.stringify(input.jumaSessions),
     ],
   )
   let order = rows[0]?.last ?? -1

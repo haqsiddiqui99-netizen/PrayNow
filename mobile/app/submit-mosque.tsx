@@ -65,6 +65,12 @@ function blankSlots(): Record<SlotName, PrayerSlot> {
   }
 }
 
+type JumaDraft = { azan: string; khutba: string; namaz: string }
+const blankJuma = (): JumaDraft => ({ azan: '', khutba: '', namaz: '' })
+/** Matches the server's limit. */
+const MAX_JUMA = 4
+const JUMA_PARTS = ['azan', 'khutba', 'namaz'] as const
+
 function previewClock(raw: string) {
   const digits = raw.replace(/\D/g, '').slice(0, 4)
   if (digits.length <= 2) return digits
@@ -318,6 +324,7 @@ export default function SubmitMosqueScreen() {
   const [facilities, setFacilities] = useState<string[]>([])
   const [slots, setSlots] = useState(blankSlots)
   const [maghribOffset, setMaghribOffset] = useState('')
+  const [jumas, setJumas] = useState<JumaDraft[]>([blankJuma()])
   const [photos, setPhotos] = useState<PickedPhoto[]>([])
   const live = useRef<Record<string, { shown: string; period: 'AM' | 'PM' }>>({})
 
@@ -449,6 +456,7 @@ export default function SubmitMosqueScreen() {
         timings: { ...slots, Maghrib: { ...slots.Maghrib, jamat: maghribJamat } },
         nightTimings: { sehriEnd: '', iftar: '' },
         maghribOffsetMinutes: offset,
+        jumaSessions: jumas.filter((j) => j.azan || j.khutba || j.namaz),
         imams: withRole((role) => role === 'imam'),
         moazzins: withRole((role) => role === 'moazzin'),
         committee: withRole((role) => role !== 'imam' && role !== 'moazzin'),
@@ -482,6 +490,7 @@ export default function SubmitMosqueScreen() {
     setFacilities([])
     setSlots(blankSlots())
     setMaghribOffset('')
+    setJumas([blankJuma()])
     live.current = {}
     setPhotos([])
     setSubmitted(false)
@@ -524,6 +533,8 @@ export default function SubmitMosqueScreen() {
     setFacilities(request.facilities ?? [])
     setSlots(nextSlots)
     setMaghribOffset(request.maghribOffsetMinutes == null ? '' : String(request.maghribOffsetMinutes))
+    const sentJuma = (request.jumaSessions ?? []).map((j) => ({ azan: j.azan || '', khutba: j.khutba || '', namaz: j.namaz || '' }))
+    setJumas(sentJuma.length ? sentJuma : [blankJuma()])
     live.current = {}
     setPhotos([])
     setOpen({
@@ -566,10 +577,14 @@ export default function SubmitMosqueScreen() {
     open: open[key],
     onToggle: () => setOpen((prev) => ({ ...prev, [key]: !prev[key] })),
   })
-  const timesText = (Object.keys(slots) as SlotName[])
-    .filter((prayer) => slots[prayer].jamat || slots[prayer].azan)
-    .map((prayer) => `${prayerName(prayer)} ${slots[prayer].jamat || slots[prayer].azan}`)
-    .join(' · ')
+  const timesText = [
+    ...(Object.keys(slots) as SlotName[])
+      .filter((prayer) => slots[prayer].jamat || slots[prayer].azan)
+      .map((prayer) => `${prayerName(prayer)} ${slots[prayer].jamat || slots[prayer].azan}`),
+    ...jumas
+      .filter((j) => j.namaz || j.khutba || j.azan)
+      .map((j) => `${prayerName('Juma')} ${j.namaz || j.khutba || j.azan}`),
+  ].join(' · ')
   const extrasText = [
     photos.length + sentPhotos
       ? `${t('addMosque.sectionPhotos')} ${t('addMosque.photoCount', { count: photos.length + sentPhotos, max: MAX_REQUEST_PHOTOS })}`
@@ -738,6 +753,55 @@ export default function SubmitMosqueScreen() {
                 />
               </View>
               <Text style={styles.hint}>{t('addMosque.maghribHint')}</Text>
+
+              <View style={styles.jumaWrap}>
+                {jumas.map((juma, index) => {
+                  const label = jumas.length > 1 ? `${prayerName('Juma')} ${index + 1}` : prayerName('Juma')
+                  return (
+                    <View key={index} style={[styles.jumaBlock, index > 0 && styles.jumaBlockBorder]}>
+                      <View style={styles.jumaHead}>
+                        <Text style={styles.timeName}>{label}</Text>
+                        {jumas.length > 1 ? (
+                          <Pressable
+                            onPress={() => setJumas((prev) => prev.filter((_, i) => i !== index))}
+                            hitSlop={8}
+                            accessibilityRole="button"
+                            accessibilityLabel={t('addMosque.removeJuma', { name: label })}
+                            style={styles.jumaRemove}>
+                            <Ionicons name="close" size={16} color={ink} />
+                          </Pressable>
+                        ) : null}
+                      </View>
+                      <View style={styles.jumaCells}>
+                        {JUMA_PARTS.map((part) => (
+                          <View key={part} style={styles.jumaCell}>
+                            <Text style={styles.jumaCellHead}>
+                              {part === 'azan' ? t('mosque.azan') : part === 'khutba' ? t('mosque.khutbah') : t('mosque.namaz')}
+                            </Text>
+                            <CompactTime
+                              value={juma[part]}
+                              periodHint="PM"
+                              onChange={(next) =>
+                                setJumas((prev) => prev.map((j, i) => (i === index ? { ...j, [part]: next } : j)))
+                              }
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  )
+                })}
+                {jumas.length < MAX_JUMA ? (
+                  <Pressable
+                    onPress={() => setJumas((prev) => [...prev, blankJuma()])}
+                    accessibilityRole="button"
+                    style={styles.jumaAdd}>
+                    <Ionicons name="add" size={16} color={ink} />
+                    <Text style={styles.jumaAddText}>{t('addMosque.addJuma')}</Text>
+                  </Pressable>
+                ) : null}
+                <Text style={styles.hint}>{t('addMosque.jumaHint')}</Text>
+              </View>
             </Section>
 
             <Section
@@ -1105,6 +1169,29 @@ const useStyles = makeStyles(({ mode }) => {
     timeRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 6 },
     maghribName: { width: 72, fontFamily: 'Figtree_700Bold', fontSize: 13, color: ink },
     timeName: { fontFamily: 'Figtree_700Bold', fontSize: 14, color: ink },
+    jumaWrap: { marginTop: 14, paddingTop: 6, borderTopWidth: 1, borderTopColor: line },
+    jumaBlock: { paddingVertical: 8 },
+    jumaBlockBorder: { borderTopWidth: 1, borderTopColor: line },
+    jumaHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 },
+    jumaRemove: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: dark ? '#1E2745' : '#EFECE6' },
+    // Three times in a row; on a narrow phone the last one moves to the next line.
+    jumaCells: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 8, marginTop: 6 },
+    jumaCell: { gap: 4 },
+    jumaCellHead: { fontFamily: 'Figtree_700Bold', fontSize: 10.5, letterSpacing: 0.6, textTransform: 'uppercase', color: muted },
+    jumaAdd: {
+      alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginTop: 6,
+      marginBottom: 8,
+      paddingVertical: 8,
+      paddingHorizontal: 14,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: line,
+    },
+    jumaAddText: { fontFamily: 'Figtree_700Bold', fontSize: 13, color: ink },
     timeChip: {
       flex: 1,
       flexDirection: 'row',

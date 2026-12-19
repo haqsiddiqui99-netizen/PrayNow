@@ -925,6 +925,8 @@ export type MosqueRequestInput = {
   nightTimings: { sehriEnd: string; iftar: string }
   /** Minutes after sunset for Maghrib azan. Null when the mosque has not set one. */
   maghribOffsetMinutes: number | null
+  /** One entry per Juma prayer. */
+  jumaSessions?: { azan: string; khutba: string; namaz: string }[]
   pinCode?: string
   imams?: Array<{ name: string; mobile: string }>
   moazzins?: Array<{ name: string; mobile: string }>
@@ -957,6 +959,7 @@ export type MosqueRequest = {
   timings?: Record<string, { azan?: string; jamat?: string }> | null
   nightTimings?: { sehriEnd?: string; iftar?: string } | null
   maghribOffsetMinutes?: number | null
+  jumaSessions?: { azan?: string; khutba?: string; namaz?: string }[]
   status: MosqueRequestStatus
   /** Set once the app admin asks for more details. */
   infoRequest?: { topics: InfoTopic[]; note: string; askedAt: string | null; answeredAt: string | null } | null

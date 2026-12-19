@@ -45,6 +45,7 @@ export type MosqueRequestRow = {
   timings?: Record<string, { azan?: string; jamat?: string }> | null
   nightTimings?: { sehriEnd?: string; iftar?: string } | null
   maghribOffsetMinutes?: number | null
+  jumaSessions?: { azan?: string; khutba?: string; namaz?: string }[]
   status: string
   reviewNote: string
   submittedByName: string

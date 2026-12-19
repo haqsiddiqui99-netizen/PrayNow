@@ -1408,6 +1408,8 @@ router.post('/admin/mosque-requests/:id/approve', authMiddleware, requireRole('a
       facilities: toTextArray(request.facilities),
       imams: parseJsonList(request.imams),
       moazzins: parseJsonList(request.moazzins),
+      // Nothing given keeps the mosque's Juma empty, as before.
+      jumaTimings: parseJsonList(request.juma_sessions).length ? { sessions: parseJsonList(request.juma_sessions) } : undefined,
       capacity: 0,
     })
     const mosqueId = randomUUID()

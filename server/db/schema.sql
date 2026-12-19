@@ -469,6 +469,8 @@ ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS committee JSONB NOT NULL DE
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS contact_role VARCHAR(40) NOT NULL DEFAULT '';
 -- The app admin can send a request back to the sender for more details: what was asked, the message and when.
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS info_request JSONB NOT NULL DEFAULT '{}';
+-- Juma times the sender gave, one entry per Juma: [{ azan, khutba, namaz }].
+ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS juma_sessions JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE mosque_requests DROP CONSTRAINT IF EXISTS mosque_requests_status_check;
 ALTER TABLE mosque_requests ADD CONSTRAINT mosque_requests_status_check
   CHECK (status IN ('pending','needs_info','approved','rejected'));

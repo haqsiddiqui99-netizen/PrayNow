@@ -38,6 +38,10 @@ function timingLine(item: MosqueRequestRow) {
     if (slot?.jamat) bits.push(slot.jamat)
     if (bits.length) parts.push(`${name} ${bits.join(" / ")}`)
   }
+  ;(item.jumaSessions ?? []).forEach((j, i, all) => {
+    const bits = [j.azan && `azan ${j.azan}`, j.khutba && `khutbah ${j.khutba}`, j.namaz && `namaz ${j.namaz}`].filter(Boolean)
+    if (bits.length) parts.push(`Juma${all.length > 1 ? ` ${i + 1}` : ''} ${bits.join(' / ')}`)
+  })
   if (item.nightTimings?.sehriEnd) parts.push(`Sehri ${item.nightTimings.sehriEnd}`)
   if (item.nightTimings?.iftar) parts.push(`Iftar ${item.nightTimings.iftar}`)
   return parts.join(' | ')
