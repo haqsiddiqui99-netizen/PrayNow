@@ -13,6 +13,8 @@ import {
   isValidationError,
   listRequestsForUser,
   normalizeRequestInput,
+  fetchRequestById,
+  resendMosqueRequest,
 } from '../services/mosqueRequests.js'
 import {
   correctionFieldsFromBody,
@@ -300,6 +302,54 @@ router.get('/me/mosque-requests', authMiddleware, async (req, res) => {
   }
 })
 
+/** Every app admin hears about a request at once: a pop-up in the open app, a phone notification otherwise. */
+async function alertAppAdmins(client, senderId, input, updated) {
+  try {
+    const { rows } = await client.query(
+      `SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE AND id <> $1`,
+      [senderId],
+    )
+    const place = [input.area, input.city].filter(Boolean).join(', ')
+    await notifyUsers(client, rows.map((r) => r.id), null, {
+      type: 'request',
+      title: `${updated ? 'Details added' : 'New mosque request'}: ${input.name}`.slice(0, 255),
+      body: (updated
+        ? `${input.ownerName} sent the details you asked for. Open Mosque requests to review it.`
+        : `${place ? `${place} · ` : ''}Sent by ${input.ownerName}. Open Mosque requests to review it.`
+      ).slice(0, 500),
+    })
+  } catch (err) {
+    console.warn('[notify] mosque request alert failed', err instanceof Error ? err.message : err)
+  }
+}
+
+// The sender answers "Ask for details": the updated request goes back to the app admins.
+router.put('/me/mosque-requests/:id', authMiddleware, async (req, res) => {
+  let input
+  try {
+    input = normalizeRequestInput(req.body || {})
+  } catch (err) {
+    if (isValidationError(err)) return res.status(400).json({ error: err.message })
+    throw err
+  }
+  try {
+    const result = await withClient(async (client) => {
+      const request = await fetchRequestById(client, req.params.id)
+      if (!request || String(request.submitted_by) !== String(req.user.sub)) return { status: 404, error: 'Request not found' }
+      if (request.status !== 'needs_info') return { status: 409, error: 'This request is not waiting for details' }
+      await resendMosqueRequest(client, request, input)
+      await alertAppAdmins(client, req.user.sub, input, true)
+      return { ok: true, id: request.id, status: 'pending' }
+    })
+    if (result.error) return res.status(result.status).json({ error: result.error })
+    res.json(result)
+  } catch (err) {
+    if (isValidationError(err)) return res.status(400).json({ error: err.message })
+    console.error('mosque request resend failed', err)
+    res.status(500).json({ error: err.message || 'Failed to send the update' })
+  }
+})
+
 router.post('/me/mosque-requests', authMiddleware, async (req, res) => {
   let input
   try {
@@ -311,21 +361,7 @@ router.post('/me/mosque-requests', authMiddleware, async (req, res) => {
   try {
     const id = await withClient(async (client) => {
       const requestId = await insertMosqueRequest(client, req.user.sub, input)
-      // Every app admin hears about it at once: a pop-up in the open app, a phone notification otherwise.
-      try {
-        const { rows } = await client.query(
-          `SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE AND id <> $1`,
-          [req.user.sub],
-        )
-        const place = [input.area, input.city].filter(Boolean).join(', ')
-        await notifyUsers(client, rows.map((r) => r.id), null, {
-          type: 'request',
-          title: `New mosque request: ${input.name}`.slice(0, 255),
-          body: `${place ? `${place} · ` : ''}Sent by ${input.ownerName}. Open Mosque requests to review it.`.slice(0, 500),
-        })
-      } catch (err) {
-        console.warn('[notify] mosque request alert failed', err instanceof Error ? err.message : err)
-      }
+      await alertAppAdmins(client, req.user.sub, input, false)
       return requestId
     })
     res.status(201).json({ ok: true, id, status: 'pending' })

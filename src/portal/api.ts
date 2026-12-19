@@ -25,6 +25,8 @@ export type RequestMember = { role?: string; name: string; mobile: string }
 
 export type MosqueRequestRow = {
   id: string
+  /** Set when the app admin sent it back for more details (asked in the app). */
+  infoRequest?: { topics: string[]; note: string; askedAt: string | null; answeredAt: string | null } | null
   name: string
   address: string
   area: string

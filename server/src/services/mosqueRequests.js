@@ -4,6 +4,12 @@ import { COMMITTEE_ROLES } from './mosques.js'
 
 /** Keeps a single submission comfortably inside the 10mb express.json limit. */
 export const MAX_PHOTOS = 5
+
+/** What the app admin can ask a sender to add before a mosque is approved. */
+export const INFO_TOPICS = ['timings', 'photos', 'location', 'people', 'other']
+
+/** Requests the app admin can still approve, reject or send back. */
+export const OPEN_STATUSES = ['pending', 'needs_info']
 export const MAX_PHOTO_BYTES = 1_200_000
 export const MAX_TOTAL_PHOTO_BYTES = 5_000_000
 
@@ -347,6 +353,7 @@ function mapRequestRow(row, photoIds = []) {
     committee: parseJsonList(row.committee),
     contactRole: row.contact_role || '',
     status: row.status,
+    infoRequest: infoRequestOf(row.info_request),
     reviewNote: row.review_note || '',
     reviewedAt: row.reviewed_at,
     createdMosqueId: row.created_mosque_id || null,
@@ -416,6 +423,77 @@ export async function fetchPhotoWithStatus(client, photoId) {
   const row = rows[0]
   if (!row) return null
   return { ...row, data: photoBytes(row.data) }
+}
+
+function infoRequestOf(value) {
+  const info = parseJsonObject(value)
+  if (!info || !Array.isArray(info.topics)) return null
+  return {
+    topics: info.topics.filter((t) => INFO_TOPICS.includes(t)),
+    note: String(info.note || ''),
+    askedAt: info.askedAt || null,
+    answeredAt: info.answeredAt || null,
+  }
+}
+
+/** Checks what the app admin asks for. Returns { topics, note } or { error }. */
+export function infoRequestFromBody(body) {
+  const topics = [...new Set(Array.isArray(body?.topics) ? body.topics.map(String) : [])].filter((t) => INFO_TOPICS.includes(t))
+  const note = String(body?.note ?? '').trim().slice(0, 1000)
+  if (!topics.length && !note) return { error: 'Pick what is missing or write a message' }
+  return { topics, note }
+}
+
+/** Sends an open request back to its sender, asking for the listed details. */
+export async function askForDetails(client, id, { topics, note }, reviewerId) {
+  await client.query(
+    `UPDATE mosque_requests
+     SET status = 'needs_info', info_request = $2::jsonb, reviewed_by = $3, updated_at = NOW()
+     WHERE id = $1`,
+    [id, JSON.stringify({ topics, note, askedAt: new Date().toISOString() }), reviewerId],
+  )
+}
+
+/**
+ * The sender's updated request replaces the details they sent before and goes back to the queue.
+ * New photos are added to the ones already sent.
+ */
+export async function resendMosqueRequest(client, request, input) {
+  const { rows } = await client.query(
+    `SELECT COUNT(*)::int AS n, COALESCE(MAX(sort_order), -1)::int AS last FROM mosque_request_photos WHERE request_id = $1`,
+    [request.id],
+  )
+  const have = rows[0]?.n ?? 0
+  if (have + input.photos.length > MAX_PHOTOS) {
+    throw new RequestValidationError(`Attach at most ${MAX_PHOTOS} photos`)
+  }
+  const info = parseJsonObject(request.info_request) || {}
+  await client.query(
+    `UPDATE mosque_requests
+     SET name = $2, address = $3, area = $4, city = $5, lat = $6, lng = $7,
+         owner_name = $8, owner_mobile = $9, owner_email = $10, notes = $11, facilities = $12,
+         timings = $13, night_timings = $14, maghrib_offset_minutes = $15, imams = $16, moazzins = $17,
+         pin_code = $18, committee = $19, contact_role = $20, info_request = $21::jsonb,
+         status = 'pending', updated_at = NOW()
+     WHERE id = $1`,
+    [
+      request.id, input.name, input.address, input.area, input.city, input.lat, input.lng,
+      input.ownerName, input.ownerMobile, input.ownerEmail, input.notes, input.facilities,
+      JSON.stringify(input.timings), JSON.stringify(input.nightTimings), input.maghribOffsetMinutes,
+      JSON.stringify(input.imams), JSON.stringify(input.moazzins), input.pinCode,
+      JSON.stringify(input.committee), input.contactRole,
+      JSON.stringify({ ...info, answeredAt: new Date().toISOString() }),
+    ],
+  )
+  let order = rows[0]?.last ?? -1
+  for (const photo of input.photos) {
+    order += 1
+    await client.query(
+      `INSERT INTO mosque_request_photos (id, request_id, content_type, byte_size, sort_order, data)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [randomUUID(), request.id, photo.contentType, photo.data.length, order, storedPhotoData(photo.data)],
+    )
+  }
 }
 
 export async function markRequestReviewed(client, id, { status, reviewNote, reviewerId, mosqueId = null }) {

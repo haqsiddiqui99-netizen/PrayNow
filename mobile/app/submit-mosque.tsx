@@ -26,7 +26,10 @@ import {
   submitMosqueRequest,
   type MosqueRequest,
   type MosqueRequestStatus,
+  resendMosqueRequest,
+  type InfoTopic,
 } from '@/src/services/api'
+import { TOPIC_LABEL } from '@/src/utils/requestTopics'
 import {
   MAX_REQUEST_PHOTOS,
   captureMosquePhoto,
@@ -323,6 +326,10 @@ export default function SubmitMosqueScreen() {
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [mine, setMine] = useState<MosqueRequest[]>([])
+  /** The request being updated after the app admin asked for more details; null for a new request. */
+  const [editing, setEditing] = useState<MosqueRequest | null>(null)
+  const [sentUpdate, setSentUpdate] = useState(false)
+  const scrollRef = useRef<ScrollView>(null)
 
   const loadMine = useCallback(async () => {
     if (!user) return
@@ -337,7 +344,9 @@ export default function SubmitMosqueScreen() {
     void loadMine()
   }, [loadMine])
 
-  const remaining = MAX_REQUEST_PHOTOS - photos.length
+  const sentPhotos = editing?.photoUrls.length ?? 0
+  const remaining = MAX_REQUEST_PHOTOS - sentPhotos - photos.length
+  const asked = new Set<InfoTopic>(editing?.infoRequest?.topics ?? [])
   const senderName = myName ?? user?.name ?? ''
   const senderMobile = myMobile ?? user?.mobile ?? ''
   const listed = people.filter((p) => p.name.trim())
@@ -423,7 +432,7 @@ export default function SubmitMosqueScreen() {
     setSubmitting(true)
     setError('')
     try {
-      await submitMosqueRequest({
+      const body = {
         name: name.trim(),
         address: address.trim(),
         area: area.trim(),
@@ -444,8 +453,13 @@ export default function SubmitMosqueScreen() {
         moazzins: withRole((role) => role === 'moazzin'),
         committee: withRole((role) => role !== 'imam' && role !== 'moazzin'),
         photos: photos.map((photo) => photo.dataUrl),
-      })
+      }
+      if (editing) await resendMosqueRequest(editing.id, body)
+      else await submitMosqueRequest(body)
+      setSentUpdate(Boolean(editing))
+      setEditing(null)
       setSubmitted(true)
+      scrollRef.current?.scrollTo({ y: 0, animated: true })
       await loadMine()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to submit request')
@@ -471,7 +485,58 @@ export default function SubmitMosqueScreen() {
     live.current = {}
     setPhotos([])
     setSubmitted(false)
+    setSentUpdate(false)
+    setEditing(null)
     setError('')
+  }
+
+  /** Fills the form with a request the app admin sent back, and opens the parts that were asked for. */
+  const startUpdate = (request: MosqueRequest) => {
+    const topics = new Set(request.infoRequest?.topics ?? [])
+    const listedPeople: RequestPerson[] = [
+      ...(request.imams ?? []).map((p) => ({ ...p, role: 'imam' })),
+      ...(request.moazzins ?? []).map((p) => ({ ...p, role: 'moazzin' })),
+      ...(request.committee ?? []).map((p) => ({ ...p, role: p.role || 'member' })),
+    ].map((p, index) => ({ id: `sent-${index}`, role: p.role, name: p.name || '', mobile: p.mobile || '' }))
+    const contactMatch =
+      request.contactRole && request.contactRole !== CONTACT_SELF
+        ? listedPeople.find((p) => p.role === request.contactRole && p.name.trim() === request.ownerName.trim())
+        : undefined
+    const nextSlots = blankSlots()
+    for (const prayer of Object.keys(nextSlots) as SlotName[]) {
+      const slot = request.timings?.[prayer]
+      nextSlots[prayer] = { azan: slot?.azan || '', jamat: slot?.jamat || '' }
+    }
+    setName(request.name)
+    setAddress(request.address)
+    setArea(request.area)
+    setCity(request.city)
+    setPinCode(request.pinCode ?? '')
+    setLatText(request.lat == null ? '' : String(request.lat))
+    setLngText(request.lng == null ? '' : String(request.lng))
+    setPeople(listedPeople)
+    setContact(contactMatch?.id ?? CONTACT_SELF)
+    if (!contactMatch) {
+      setMyName(request.ownerName)
+      setMyMobile(request.ownerMobile)
+    }
+    setNotes(request.notes)
+    setFacilities(request.facilities ?? [])
+    setSlots(nextSlots)
+    setMaghribOffset(request.maghribOffsetMinutes == null ? '' : String(request.maghribOffsetMinutes))
+    live.current = {}
+    setPhotos([])
+    setOpen({
+      mosque: topics.has('location') || topics.has('other'),
+      people: topics.has('people'),
+      times: topics.has('timings'),
+      extras: topics.has('photos') || topics.has('other'),
+    })
+    setEditing(request)
+    setSubmitted(false)
+    setSentUpdate(false)
+    setError('')
+    scrollRef.current?.scrollTo({ y: 0, animated: true })
   }
 
   if (!user) {
@@ -490,7 +555,14 @@ export default function SubmitMosqueScreen() {
     )
   }
 
+  const SECTION_TOPICS: Record<SectionKey, InfoTopic[]> = {
+    mosque: ['location'],
+    people: ['people'],
+    times: ['timings'],
+    extras: ['photos'],
+  }
   const section = (key: SectionKey) => ({
+    asked: SECTION_TOPICS[key].some((topic) => asked.has(topic)),
     open: open[key],
     onToggle: () => setOpen((prev) => ({ ...prev, [key]: !prev[key] })),
   })
@@ -499,7 +571,9 @@ export default function SubmitMosqueScreen() {
     .map((prayer) => `${prayerName(prayer)} ${slots[prayer].jamat || slots[prayer].azan}`)
     .join(' · ')
   const extrasText = [
-    photos.length ? `${t('addMosque.sectionPhotos')} ${t('addMosque.photoCount', { count: photos.length, max: MAX_REQUEST_PHOTOS })}` : '',
+    photos.length + sentPhotos
+      ? `${t('addMosque.sectionPhotos')} ${t('addMosque.photoCount', { count: photos.length + sentPhotos, max: MAX_REQUEST_PHOTOS })}`
+      : '',
     ...facilities.map((item) => facilityName(item)),
   ]
     .filter(Boolean)
@@ -507,6 +581,7 @@ export default function SubmitMosqueScreen() {
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={styles.page}
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
       keyboardShouldPersistTaps="handled">
@@ -517,15 +592,29 @@ export default function SubmitMosqueScreen() {
         {submitted ? (
           <View style={styles.successCard}>
             <Ionicons name="checkmark-circle" size={30} color={ink} />
-            <Text style={styles.successTitle}>{t('addMosque.successTitle')}</Text>
-            <Text style={styles.successBody}>{t('addMosque.successBody')}</Text>
+            <Text style={styles.successTitle}>{sentUpdate ? t('addMosque.updateTitle') : t('addMosque.successTitle')}</Text>
+            <Text style={styles.successBody}>{sentUpdate ? t('addMosque.updateBody') : t('addMosque.successBody')}</Text>
             <Pressable style={styles.primaryBtn} onPress={reset}>
               <Text style={styles.primaryBtnText}>{t('addMosque.addAnother')}</Text>
             </Pressable>
           </View>
         ) : (
           <>
-            <Text style={styles.lead}>{t('addMosque.subtitle')}</Text>
+            {editing ? (
+              <View style={styles.askCard}>
+                <View style={styles.askHead}>
+                  <Text style={styles.askTitle} numberOfLines={2}>
+                    {`${t('addMosque.updating')}: ${editing.name}`}
+                  </Text>
+                  <Pressable onPress={reset} hitSlop={8} accessibilityRole="button">
+                    <Text style={styles.askCancel}>{t('addMosque.cancelUpdate')}</Text>
+                  </Pressable>
+                </View>
+                <AskedText request={editing} />
+              </View>
+            ) : (
+              <Text style={styles.lead}>{t('addMosque.subtitle')}</Text>
+            )}
 
             <Section
               icon="business-outline"
@@ -657,6 +746,7 @@ export default function SubmitMosqueScreen() {
               summary={extrasText || t('addMosque.optional')}
               {...section('extras')}>
               <Text style={styles.hint}>{t('addMosque.photosHint', { max: MAX_REQUEST_PHOTOS })}</Text>
+              {sentPhotos ? <Text style={styles.hint}>{t('addMosque.photosAlready', { count: sentPhotos })}</Text> : null}
               <View style={styles.photoActions}>
                 <Pressable
                   style={[styles.photoBtn, remaining <= 0 && styles.photoBtnDisabled]}
@@ -727,7 +817,7 @@ export default function SubmitMosqueScreen() {
               disabled={submitting}
               onPress={() => void submit()}>
               <Text style={styles.primaryBtnText}>
-                {submitting ? t('addMosque.submitting') : t('addMosque.submit')}
+                {submitting ? t('addMosque.submitting') : editing ? t('addMosque.sendUpdate') : t('addMosque.submit')}
               </Text>
             </Pressable>
           </>
@@ -745,7 +835,20 @@ export default function SubmitMosqueScreen() {
             <Text style={styles.requestMeta} numberOfLines={2}>
               {request.address}
             </Text>
-            {request.reviewNote ? <Text style={styles.requestNote}>{request.reviewNote}</Text> : null}
+            {request.status === 'needs_info' ? (
+              <>
+                <View style={styles.askMessage}>
+                  <AskedText request={request} />
+                </View>
+                {editing?.id === request.id ? null : (
+                  <Pressable style={styles.primaryBtn} onPress={() => startUpdate(request)} accessibilityRole="button">
+                    <Text style={styles.primaryBtnText}>{t('addMosque.updateRequest')}</Text>
+                  </Pressable>
+                )}
+              </>
+            ) : request.reviewNote ? (
+              <Text style={styles.requestNote}>{request.reviewNote}</Text>
+            ) : null}
           </View>
         ))}
       </View>
@@ -759,6 +862,7 @@ function Section({
   title,
   summary,
   done = false,
+  asked = false,
   open,
   onToggle,
   children,
@@ -768,6 +872,8 @@ function Section({
   /** Shown under the title while the card is closed. */
   summary: string
   done?: boolean
+  /** The app admin asked for this part: outlined, with a label. */
+  asked?: boolean
   open: boolean
   onToggle: () => void
   children: ReactNode
@@ -775,8 +881,9 @@ function Section({
   const styles = useStyles()
   const { mode } = useTheme()
   const ink = inkColor(mode)
+  const { t } = useLanguage()
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, asked && styles.cardAsked]}>
       <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.cardHead}>
         <View style={styles.cardIcon}>
           <Ionicons name={icon} size={18} color={ink} />
@@ -785,11 +892,32 @@ function Section({
           <Text style={styles.cardTitle}>{title}</Text>
           {!open && summary ? <Text style={styles.cardSummary} numberOfLines={1}>{summary}</Text> : null}
         </View>
+        {asked ? <Text style={styles.askedTag}>{t('addMosque.askedTag')}</Text> : null}
         {done && !open ? <Ionicons name="checkmark-circle" size={20} color={mode === 'dark' ? '#7FD6B4' : '#1F6B57'} /> : null}
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={ink} />
       </Pressable>
       <View style={open ? styles.cardBody : styles.hidden}>{children}</View>
     </View>
+  )
+}
+
+/** What the app admin asked for, and their message. */
+function AskedText({ request }: { request: MosqueRequest }) {
+  const styles = useStyles()
+  const { t } = useLanguage()
+  const info = request.infoRequest
+  if (!info) return null
+  const list = info.topics.map((topic) => t(TOPIC_LABEL[topic])).join(', ')
+  return (
+    <>
+      {list ? (
+        <Text style={styles.askText}>
+          <Text style={styles.askStrong}>{t('addMosque.teamAsks')} </Text>
+          {list}
+        </Text>
+      ) : null}
+      {info.note ? <Text style={styles.askNote}>“{info.note}”</Text> : null}
+    </>
   )
 }
 
@@ -801,13 +929,16 @@ function StatusPill({ status }: { status: MosqueRequestStatus }) {
       ? t('addMosque.statusApproved')
       : status === 'rejected'
         ? t('addMosque.statusRejected')
-        : t('addMosque.statusPending')
+        : status === 'needs_info'
+          ? t('addMosque.statusNeedsInfo')
+          : t('addMosque.statusPending')
   return (
     <Text
       style={[
         styles.statusPill,
         status === 'approved' && styles.statusApproved,
         status === 'rejected' && styles.statusRejected,
+        status === 'needs_info' && styles.statusNeedsInfo,
       ]}>
       {label}
     </Text>
@@ -1075,5 +1206,30 @@ const useStyles = makeStyles(({ mode }) => {
     },
     statusApproved: { color: dark ? '#0F1F2E' : '#FFFFFF', backgroundColor: ink },
     statusRejected: { color: alert, backgroundColor: dark ? '#3A1F1D' : '#FBE9E7' },
+    statusNeedsInfo: { color: dark ? '#F2C97A' : '#70470A', backgroundColor: dark ? '#40310F' : '#FBEDD3' },
+    cardAsked: { borderWidth: 2, borderColor: dark ? '#C98D2E' : '#E1A43B', backgroundColor: dark ? '#221C10' : '#FFF8EC' },
+    askedTag: { fontFamily: 'Figtree_700Bold', fontSize: 11.5, color: dark ? '#F2C97A' : '#8A5A12' },
+    askCard: {
+      marginTop: 10,
+      padding: 14,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: dark ? '#5A4416' : '#F1D9A6',
+      backgroundColor: dark ? '#221C10' : '#FFF8EC',
+    },
+    askHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 6 },
+    askTitle: { flex: 1, minWidth: 0, fontFamily: 'Figtree_700Bold', fontSize: 15, color: ink },
+    askCancel: { fontFamily: 'Figtree_700Bold', fontSize: 13, color: dark ? '#F2C97A' : '#8A5A12' },
+    askMessage: {
+      marginTop: 10,
+      padding: 10,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: dark ? '#5A4416' : '#F1D9A6',
+      backgroundColor: dark ? '#221C10' : '#FFF8EC',
+    },
+    askText: { fontFamily: 'Figtree_500Medium', fontSize: 13, lineHeight: 19, color: ink },
+    askStrong: { fontFamily: 'Figtree_700Bold' },
+    askNote: { fontFamily: 'Figtree_500Medium', fontSize: 13, lineHeight: 19, color: ink, marginTop: 4, fontStyle: 'italic' },
   }
 })

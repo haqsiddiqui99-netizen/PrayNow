@@ -322,7 +322,7 @@ CREATE TABLE IF NOT EXISTS mosque_requests (
   night_timings     TEXT NOT NULL DEFAULT '',
   maghrib_offset_minutes INTEGER,
   status            VARCHAR(16) NOT NULL DEFAULT 'pending'
-                      CHECK (status IN ('pending','approved','rejected')),
+                      CHECK (status IN ('pending','needs_info','approved','rejected')),
   review_note       TEXT NOT NULL DEFAULT '',
   reviewed_by       UUID REFERENCES users(id) ON DELETE SET NULL,
   reviewed_at       TIMESTAMPTZ,
@@ -467,6 +467,11 @@ ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS moazzins JSONB NOT NULL DEF
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS committee JSONB NOT NULL DEFAULT '[]';
 -- Who owner_name and owner_mobile belong to: a role at the mosque, 'self' for the sender, '' in older requests.
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS contact_role VARCHAR(40) NOT NULL DEFAULT '';
+-- The app admin can send a request back to the sender for more details: what was asked, the message and when.
+ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS info_request JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE mosque_requests DROP CONSTRAINT IF EXISTS mosque_requests_status_check;
+ALTER TABLE mosque_requests ADD CONSTRAINT mosque_requests_status_check
+  CHECK (status IN ('pending','needs_info','approved','rejected'));
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS maghrib_offset_minutes INTEGER;
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS name_hi VARCHAR(255) NOT NULL DEFAULT '';
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS name_ur VARCHAR(255) NOT NULL DEFAULT '';

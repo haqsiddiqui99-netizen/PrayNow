@@ -901,7 +901,11 @@ export async function deleteMosqueEvent(mosqueId: string, eventId: string): Prom
 
 // --- "Add this mosque" requests from users ---
 
-export type MosqueRequestStatus = 'pending' | 'approved' | 'rejected'
+export type MosqueRequestStatus = 'pending' | 'needs_info' | 'approved' | 'rejected'
+
+/** What the app admin can ask a sender to add. */
+export type InfoTopic = 'timings' | 'photos' | 'location' | 'people' | 'other'
+export const INFO_TOPICS: InfoTopic[] = ['timings', 'photos', 'location', 'people', 'other']
 
 export type RequestMember = { role?: string; name: string; mobile: string }
 
@@ -943,6 +947,7 @@ export type MosqueRequest = {
   ownerMobile: string
   ownerEmail: string
   /** A role at the mosque, 'self' for the sender, '' in older requests. */
+  pinCode?: string
   contactRole?: string
   imams?: RequestMember[]
   moazzins?: RequestMember[]
@@ -953,6 +958,8 @@ export type MosqueRequest = {
   nightTimings?: { sehriEnd?: string; iftar?: string } | null
   maghribOffsetMinutes?: number | null
   status: MosqueRequestStatus
+  /** Set once the app admin asks for more details. */
+  infoRequest?: { topics: InfoTopic[]; note: string; askedAt: string | null; answeredAt: string | null } | null
   reviewNote: string
   reviewedAt: string | null
   createdMosqueId: string | null
@@ -1011,6 +1018,25 @@ export async function approveMosqueRequest(id: string, reviewNote = ''): Promise
   if (!res.ok) await parseError(res, 'Failed to approve request')
   const data = (await res.json()) as { mosque: Mosque }
   return data.mosque
+}
+
+export async function askMosqueRequestDetails(id: string, topics: InfoTopic[], note: string): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/mosque-requests/${id}/ask`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ topics, note }),
+  })
+  if (!res.ok) await parseError(res, 'Failed to send the question')
+}
+
+/** The sender sends their request again with the details the app admin asked for. */
+export async function resendMosqueRequest(id: string, body: MosqueRequestInput): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/mosque-requests/${id}`, {
+    method: 'PUT',
+    headers: await authHeaders(),
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) await parseError(res, 'Failed to send the update')
 }
 
 export async function rejectMosqueRequest(id: string, reviewNote = ''): Promise<void> {

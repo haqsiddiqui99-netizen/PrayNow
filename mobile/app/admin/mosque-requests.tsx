@@ -19,10 +19,14 @@ import { useTheme } from '@/src/context/ThemeContext'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { adminRoleLabel } from '@/src/utils/adminRoles'
 import { isAppAdmin } from '@/src/utils/roles'
+import { TOPIC_LABEL } from '@/src/utils/requestTopics'
 import { RemoteImage } from '@/src/components/RemoteImage'
 import {
   approveMosqueRequest,
+  askMosqueRequestDetails,
   fetchAdminMosqueRequests,
+  INFO_TOPICS,
+  type InfoTopic,
   rejectMosqueRequest,
   resolveApiUrl,
   type MosqueRequest,
@@ -55,6 +59,7 @@ function membersOf(request: MosqueRequest) {
 
 const FILTERS: { key: MosqueRequestStatus | 'all'; label: TranslationKey }[] = [
   { key: 'pending', label: 'owner.fPending' },
+  { key: 'needs_info', label: 'owner.fNeedsInfo' },
   { key: 'approved', label: 'owner.fApproved' },
   { key: 'rejected', label: 'owner.fRejected' },
   { key: 'all', label: 'owner.fAll' },
@@ -62,6 +67,7 @@ const FILTERS: { key: MosqueRequestStatus | 'all'; label: TranslationKey }[] = [
 
 const STATUS_LABEL: Record<MosqueRequestStatus, TranslationKey> = {
   pending: 'addMosque.statusPending',
+  needs_info: 'addMosque.statusNeedsInfo',
   approved: 'addMosque.statusApproved',
   rejected: 'addMosque.statusRejected',
 }
@@ -79,6 +85,8 @@ export default function MosqueRequestsScreen() {
   const [error, setError] = useState('')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [actingOn, setActingOn] = useState('')
+  /** The request whose "Ask for details" panel is open, with what is ticked so far. */
+  const [asking, setAsking] = useState<{ id: string; topics: InfoTopic[] } | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -111,6 +119,28 @@ export default function MosqueRequestsScreen() {
       } else {
         await rejectMosqueRequest(request.id, note)
       }
+      setNotes((prev) => ({ ...prev, [request.id]: '' }))
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('owner.reviewFail'))
+    } finally {
+      setActingOn('')
+    }
+  }
+
+  const sendAsk = async (request: MosqueRequest) => {
+    if (!asking) return
+    const note = notes[request.id]?.trim() ?? ''
+    if (!asking.topics.length && !note) {
+      setError(t('owner.askPick'))
+      return
+    }
+    setActingOn(request.id)
+    setError('')
+    try {
+      await askMosqueRequestDetails(request.id, asking.topics, note)
+      showToast(t('owner.askSent', { name: request.ownerName }))
+      setAsking(null)
       setNotes((prev) => ({ ...prev, [request.id]: '' }))
       await load()
     } catch (e) {
@@ -159,6 +189,7 @@ export default function MosqueRequestsScreen() {
                   styles.statusPill,
                   request.status === 'approved' && styles.statusApproved,
                   request.status === 'rejected' && styles.statusRejected,
+                  request.status === 'needs_info' && styles.statusNeedsInfo,
                 ]}>
                 {STATUS_LABEL[request.status] ? t(STATUS_LABEL[request.status]) : request.status}
               </Text>
@@ -237,15 +268,73 @@ export default function MosqueRequestsScreen() {
               {request.submittedByMobile ? ` (${request.submittedByMobile})` : ''}
             </Text>
 
-            {request.status === 'pending' ? (
+            {request.infoRequest && (request.status === 'needs_info' || request.status === 'pending') ? (
+              <View style={styles.askedBox}>
+                <Text style={styles.askedText}>
+                  {t('owner.askedFor', {
+                    list: request.infoRequest.topics.map((topic) => t(TOPIC_LABEL[topic])).join(', ') || t('ask.other'),
+                  })}
+                </Text>
+                {request.infoRequest.note ? <Text style={styles.askedNote}>“{request.infoRequest.note}”</Text> : null}
+                {request.status === 'pending' && request.infoRequest.answeredAt ? (
+                  <Text style={styles.askedDone}>{t('owner.detailsAdded')}</Text>
+                ) : null}
+              </View>
+            ) : null}
+
+            {request.status === 'pending' || request.status === 'needs_info' ? (
               <>
+                {asking?.id === request.id ? (
+                  <View style={styles.askPanel}>
+                    <Text style={styles.contactLabel}>{t('owner.askWhat')}</Text>
+                    {INFO_TOPICS.map((topic) => {
+                      const on = asking.topics.includes(topic)
+                      return (
+                        <Pressable
+                          key={topic}
+                          style={styles.askRow}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: on }}
+                          onPress={() =>
+                            setAsking((prev) =>
+                              prev && {
+                                ...prev,
+                                topics: on ? prev.topics.filter((x) => x !== topic) : [...prev.topics, topic],
+                              },
+                            )
+                          }>
+                          <View style={[styles.askBox, on && styles.askBoxOn]}>
+                            {on ? <Ionicons name="checkmark" size={13} color={colors.surface2} /> : null}
+                          </View>
+                          <Text style={styles.askLabel}>{t(TOPIC_LABEL[topic])}</Text>
+                        </Pressable>
+                      )
+                    })}
+                  </View>
+                ) : null}
                 <TextInput
                   style={styles.noteInput}
                   value={notes[request.id] ?? ''}
                   onChangeText={(text) => setNotes((prev) => ({ ...prev, [request.id]: text }))}
-                  placeholder={t('owner.notePh')}
+                  placeholder={asking?.id === request.id ? t('owner.askNotePh') : t('owner.notePh')}
+                  multiline={asking?.id === request.id}
                   placeholderTextColor={colors.textMuted}
                 />
+                {asking?.id === request.id ? (
+                  <View style={styles.actions}>
+                    <Pressable
+                      style={[styles.approveBtn, actingOn === request.id && styles.btnBusy]}
+                      disabled={actingOn === request.id}
+                      onPress={() => void sendAsk(request)}>
+                      <Text style={styles.approveText}>
+                        {actingOn === request.id ? t('owner.working') : t('owner.askSend', { name: request.ownerName })}
+                      </Text>
+                    </Pressable>
+                    <Pressable style={styles.rejectBtn} onPress={() => setAsking(null)}>
+                      <Text style={styles.cancelText}>{t('addMosque.cancelUpdate')}</Text>
+                    </Pressable>
+                  </View>
+                ) : (
                 <View style={styles.actions}>
                   <Pressable
                     style={[styles.approveBtn, actingOn === request.id && styles.btnBusy]}
@@ -262,6 +351,16 @@ export default function MosqueRequestsScreen() {
                     <Text style={styles.rejectText}>{t('owner.reject')}</Text>
                   </Pressable>
                 </View>
+                )}
+                {asking?.id === request.id ? null : (
+                  <Pressable
+                    style={styles.askBtn}
+                    disabled={actingOn === request.id}
+                    onPress={() => setAsking({ id: request.id, topics: request.infoRequest?.topics ?? [] })}>
+                    <Ionicons name="chatbubble-ellipses-outline" size={15} color={colors.textPrimary} />
+                    <Text style={styles.askBtnText}>{t('owner.askDetails')}</Text>
+                  </Pressable>
+                )}
               </>
             ) : request.reviewNote ? (
               <Text style={styles.reviewNote}>{t('owner.reviewNote', { note: request.reviewNote })}</Text>
@@ -314,6 +413,45 @@ const useStyles = makeAdminStyles(({ colors }) => ({
   },
   statusApproved: { color: colors.primary, backgroundColor: colors.primarySoft },
   statusRejected: { color: colors.accent, backgroundColor: colors.warningBg },
+  statusNeedsInfo: { color: '#70470A', backgroundColor: '#FBEDD3' },
+  askedBox: {
+    marginTop: 12,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: colors.surface1,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  askedText: { fontSize: 12.5, fontWeight: '700', color: colors.textPrimary },
+  askedNote: { fontSize: 12, color: colors.textSecondary, marginTop: 4, fontStyle: 'italic' },
+  askedDone: { fontSize: 12, fontWeight: '700', color: colors.primary, marginTop: 6 },
+  askPanel: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border },
+  askRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  askBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: colors.textMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  askBoxOn: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
+  askLabel: { fontSize: 13.5, fontWeight: '600', color: colors.textPrimary },
+  askBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 8,
+    paddingVertical: 11,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface1,
+  },
+  askBtnText: { fontSize: 13, fontWeight: '800', color: colors.textPrimary },
+  cancelText: { color: colors.textSecondary, fontWeight: '800', fontSize: 13 },
   address: {fontSize: 12.5, color: colors.textSecondary, marginTop: 6, lineHeight: 18 },
   meta: {fontSize: 11, color: colors.textMuted, marginTop: 4 },
   photoRow: { marginTop: 10 },

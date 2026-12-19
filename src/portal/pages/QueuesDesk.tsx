@@ -11,6 +11,14 @@ const ROLE_AT_MOSQUE: Record<AdminRequestRow['roleAtMosque'], string> = {
   other: 'Other',
 }
 
+const TOPIC_WORDS: Record<string, string> = {
+  timings: 'prayer times',
+  photos: 'photos',
+  location: 'exact location',
+  people: 'imam and committee',
+  other: 'other details',
+}
+
 function membersLine(item: MosqueRequestRow) {
   const people = [
     ...(item.imams ?? []).map((p) => ({ ...p, role: 'imam' })),
@@ -135,9 +143,9 @@ export function QueuesDesk() {
       {queue === 'requests' ? (
         <>
           <div className="seg slim">
-            {['pending', 'approved', 'rejected', 'all'].map((status) => (
+            {['pending', 'needs_info', 'approved', 'rejected', 'all'].map((status) => (
               <button key={status} type="button" className={requestStatus === status ? 'on' : ''} onClick={() => setRequestStatus(status)}>
-                {status}
+                {status === 'needs_info' ? 'needs details' : status}
               </button>
             ))}
           </div>
@@ -147,7 +155,7 @@ export function QueuesDesk() {
               <article key={item.id} className="panel">
                 <div className="row-head">
                   <h3>{item.name}</h3>
-                  <span className="pill">{item.status}</span>
+                  <span className="pill">{item.status === 'needs_info' ? 'needs details' : item.status}</span>
                 </div>
                 <p>{item.address}</p>
                 <p className="muted">
@@ -162,7 +170,14 @@ export function QueuesDesk() {
                 {timingLine(item) ? <p className="muted">{timingLine(item)}</p> : null}
                 {item.notes ? <p>{item.notes}</p> : null}
                 <p className="muted">Sent by {item.submittedByName || 'someone'} {item.submittedByMobile ? `· ${item.submittedByMobile}` : ''}</p>
-                {item.status === 'pending' ? (
+                {item.infoRequest && (item.status === 'pending' || item.status === 'needs_info') ? (
+                  <p className="muted">
+                    Asked for: {item.infoRequest.topics.map((topic) => TOPIC_WORDS[topic] || topic).join(', ') || 'other details'}
+                    {item.infoRequest.note ? ` · “${item.infoRequest.note}”` : ''}
+                    {item.status === 'pending' && item.infoRequest.answeredAt ? ' · The sender added the details.' : ''}
+                  </p>
+                ) : null}
+                {item.status === 'pending' || item.status === 'needs_info' ? (
                   <div className="actions">
                     <input
                       value={notes[item.id] || ''}

@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { randomUUID } from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { getPool } from '../db/pool.js'
+import { getPool, withClient } from '../db/pool.js'
 import { signToken, authMiddleware, requireRole } from '../middleware/auth.js'
 import {
   fetchMosqueRows,
@@ -53,6 +53,9 @@ import {
   photoUrl,
   requestPhotoIds,
   scheduleFromRequest,
+  OPEN_STATUSES,
+  infoRequestFromBody,
+  askForDetails,
 } from '../services/mosqueRequests.js'
 
 const router = Router()
@@ -1347,13 +1350,44 @@ async function tellSender(client, request, approved, reviewNote) {
   }
 }
 
+// Sends a request back to its sender with a list of what is missing.
+router.post('/admin/mosque-requests/:id/ask', authMiddleware, requireRole('admin'), async (req, res) => {
+  const ask = infoRequestFromBody(req.body)
+  if (ask.error) return res.status(400).json({ error: ask.error })
+  try {
+    const result = await withClient(async (client) => {
+      const request = await fetchRequestById(client, req.params.id)
+      if (!request) return { status: 404, error: 'Request not found' }
+      if (!OPEN_STATUSES.includes(request.status)) return { status: 409, error: `Request was already ${request.status}` }
+      await askForDetails(client, request.id, ask, req.user.sub)
+      try {
+        const words = { timings: 'prayer times', photos: 'photos', location: 'exact location', people: 'imam and committee', other: 'other details' }
+        const list = ask.topics.map((t) => words[t]).join(', ')
+        await notifyUsers(client, [request.submitted_by], null, {
+          type: 'request',
+          title: `More details needed: ${request.name}`.slice(0, 255),
+          body: [list ? `Please add: ${list}.` : '', ask.note].filter(Boolean).join(' ').slice(0, 500),
+        })
+      } catch (err) {
+        console.warn('[notify] ask for details alert failed', err instanceof Error ? err.message : err)
+      }
+      return { ok: true, status: 'needs_info' }
+    })
+    if (result.error) return res.status(result.status).json({ error: result.error })
+    res.json(result)
+  } catch (err) {
+    console.error('mosque request ask failed', err)
+    res.status(500).json({ error: err.message || 'Failed to send the question' })
+  }
+})
+
 router.post('/admin/mosque-requests/:id/approve', authMiddleware, requireRole('admin'), async (req, res) => {
   const client = await pool.connect()
   try {
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
     const request = await fetchRequestById(client, req.params.id)
     if (!request) return res.status(404).json({ error: 'Request not found' })
-    if (request.status !== 'pending') {
+    if (!OPEN_STATUSES.includes(request.status)) {
       return res.status(409).json({ error: `Request was already ${request.status}` })
     }
 
@@ -1421,7 +1455,7 @@ router.post('/admin/mosque-requests/:id/reject', authMiddleware, requireRole('ad
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
     const request = await fetchRequestById(client, req.params.id)
     if (!request) return res.status(404).json({ error: 'Request not found' })
-    if (request.status !== 'pending') {
+    if (!OPEN_STATUSES.includes(request.status)) {
       return res.status(409).json({ error: `Request was already ${request.status}` })
     }
     await markRequestReviewed(client, request.id, {
