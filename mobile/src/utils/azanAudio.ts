@@ -1,7 +1,7 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio'
 import { fetchAzanListenToken, joinLiveAzan, leaveLiveAzan } from '@/src/services/api'
 import { AzanListener, isAgoraNativeAvailable } from '@/src/services/agoraClient'
-import { isMosqueLive } from '@/src/store/liveAzanSessions'
+import { isMosqueLive, refreshLiveSessions } from '@/src/store/liveAzanSessions'
 
 // CC0 adhan (Wikimedia Commons, "Beautiful adhan"). Used when no live broadcast is on air.
 const ADHAN_RECORDING = require('../../assets/audio/adhan.mp3')
@@ -16,6 +16,14 @@ let currentMosqueId: string | null = null
 let currentSessionKey: string | null = null
 let playing = false
 const stateListeners = new Set<() => void>()
+
+let queue: Promise<unknown> = Promise.resolve()
+/** One start or stop at a time: an old stop that is still finishing must never close a newer azan. */
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const run = queue.then(work, work)
+  queue = run.catch(() => {})
+  return run
+}
 
 function notify() {
   stateListeners.forEach((cb) => cb())
@@ -64,26 +72,42 @@ async function leaveCounted() {
   }
 }
 
+let countRun = 0
+
+/** Runs beside the sound, so a slow network never delays stopping or starting. */
 async function countIfLive(mosqueId: string) {
   if (!isMosqueLive(mosqueId)) return
+  const run = ++countRun
   try {
-    countedListenId = await joinLiveAzan(mosqueId)
+    const listenId = await joinLiveAzan(mosqueId)
+    if (run !== countRun) {
+      // Stopped before the count came back.
+      await leaveLiveAzan(mosqueId, listenId)
+      return
+    }
+    countedListenId = listenId
     countedMosqueId = mosqueId
   } catch {
-    countedMosqueId = null
+    /* only the count is lost */
   }
 }
 
 /** Stop any live azan listener or recording. */
-export async function stopAzan() {
-  await leaveCounted()
-  if (listener) {
+export function stopAzan(): Promise<void> {
+  return inTurn(stopNow)
+}
+
+async function stopNow() {
+  countRun += 1
+  void leaveCounted()
+  const active = listener
+  listener = null
+  if (active) {
     try {
-      await listener.stop()
+      await active.stop()
     } catch {
       /* noop */
     }
-    listener = null
   }
   if (recording) {
     try {
@@ -123,45 +147,55 @@ async function playRecording(mosqueId: string, sessionKey: string) {
  *  - same session → stop
  *  - different session → switch streams (one azan at a time)
  */
-export async function toggleLiveAzan(mosqueId: string, sessionKey: string) {
+export function toggleLiveAzan(mosqueId: string, sessionKey: string): Promise<void> {
+  return inTurn(() => toggleLiveNow(mosqueId, sessionKey))
+}
+
+async function connectLive(mosqueId: string): Promise<boolean> {
+  const { agora } = await fetchAzanListenToken(mosqueId)
+  if (!agora.configured || !agora.appId) return false
+  const next = new AzanListener()
+  await next.start(agora, () => {
+    void inTurn(async () => {
+      if (listener === next) await stopNow()
+    })
+  })
+  listener = next
+  return true
+}
+
+async function toggleLiveNow(mosqueId: string, sessionKey: string) {
   if (currentMosqueId === mosqueId && currentSessionKey === sessionKey && playing) {
-    await stopAzan()
+    await stopNow()
     return
   }
 
-  await stopAzan()
+  await stopNow()
+  // The list is up to 10 seconds old, so a mosque that just restarted may not be in it yet.
+  if (!isMosqueLive(mosqueId)) await refreshLiveSessions()
 
   if (isAgoraNativeAvailable() && isMosqueLive(mosqueId)) {
+    await setAudioModeAsync({ playsInSilentMode: true }).catch(() => {})
+    let connected = false
     try {
-      await setAudioModeAsync({ playsInSilentMode: true }).catch(() => {})
-      const { agora } = await fetchAzanListenToken(mosqueId)
-      if (agora.configured && agora.appId) {
-        const next = new AzanListener()
-        await next.start(agora, () => {
-          if (listener === next) void stopAzan()
-        })
-        listener = next
-        currentMosqueId = mosqueId
-        currentSessionKey = sessionKey
-        playing = true
-        notify()
-        await countIfLive(mosqueId)
-        return
-      }
+      connected = await connectLive(mosqueId)
     } catch {
-      if (listener) {
-        try {
-          await listener.stop()
-        } catch {
-          /* noop */
-        }
-        listener = null
-      }
+      // Once more with a fresh connection. If that fails too, say so: playing a recording would pass for live.
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      connected = await connectLive(mosqueId)
+    }
+    if (connected) {
+      currentMosqueId = mosqueId
+      currentSessionKey = sessionKey
+      playing = true
+      notify()
+      void countIfLive(mosqueId)
+      return
     }
   }
 
   await playRecording(mosqueId, sessionKey)
-  await countIfLive(mosqueId)
+  void countIfLive(mosqueId)
 }
 
 function lastAzanPlayer(url: string): AudioPlayer {
@@ -184,13 +218,17 @@ function lastAzanPlayer(url: string): AudioPlayer {
 }
 
 /** Play or pause the mosque's saved azan. Live broadcast uses toggleLiveAzan. */
-export async function toggleLastAzan(mosqueId: string, url: string) {
+export function toggleLastAzan(mosqueId: string, url: string): Promise<void> {
+  return inTurn(() => toggleLastNow(mosqueId, url))
+}
+
+async function toggleLastNow(mosqueId: string, url: string) {
   const sessionKey = `${mosqueId}-last`
   if (currentMosqueId === mosqueId && currentSessionKey === sessionKey && playing) {
-    await stopAzan()
+    await stopNow()
     return
   }
-  await stopAzan()
+  await stopNow()
   await setAudioModeAsync({ playsInSilentMode: true }).catch(() => {})
   const player = lastAzanPlayer(url)
   await player.seekTo(0).catch(() => {})

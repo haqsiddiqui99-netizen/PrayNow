@@ -58,9 +58,9 @@ export async function beatSession(client, { mosqueDbId, sessionId }) {
   if (Date.now() - new Date(latest.started_at).getTime() >= MAX_SESSION_MS) return false
   // The same condition again, so a stop arriving at this moment wins.
   const { rows: alive } = await client.query(
-    `UPDATE mosque_live_azan_sessions SET status = 'live', ended_at = NULL, end_reason = NULL, last_seen_at = NOW()
+    `UPDATE mosque_live_azan_sessions SET status = 'live', ended_at = NULL, end_reason = NULL, last_seen_at = $2
      WHERE id = $1 AND (status = 'live' OR end_reason = 'lost') RETURNING id`,
-    [sessionId],
+    [sessionId, new Date()],
   )
   return Boolean(alive[0])
 }
@@ -92,11 +92,13 @@ export async function startSession(client, { mosqueDbId, prayerName = null, user
 
   const id = randomUUID()
   const channel = channelForMosque(mosqueDbId)
+  // The server's clock, not the database's: the 15-second and 10-minute rules compare against it.
+  const now = new Date()
   const { rows } = await client.query(
-    `INSERT INTO mosque_live_azan_sessions (id, mosque_id, prayer_name, channel, started_by, status, last_seen_at)
-     VALUES ($1, $2, $3, $4, $5, 'live', $6)
+    `INSERT INTO mosque_live_azan_sessions (id, mosque_id, prayer_name, channel, started_by, status, last_seen_at, started_at)
+     VALUES ($1, $2, $3, $4, $5, 'live', $6, $7)
      RETURNING *`,
-    [id, mosqueDbId, prayerName, channel, userId, heartbeat ? new Date() : null],
+    [id, mosqueDbId, prayerName, channel, userId, heartbeat ? now : null, now],
   )
   return rows[0]
 }

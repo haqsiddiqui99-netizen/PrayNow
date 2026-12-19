@@ -40,6 +40,7 @@ import { SchoolLabel } from '@/src/components/SchoolLabel'
 import { scriptFontSize } from '@/src/utils/scriptText'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { useLiveSession, useMosqueLive } from '@/src/hooks/useLiveAzanSession'
+import { isMosqueLive, refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { Mosque, PrayerName, TravelMode } from '@/src/types'
 import { fetchLastAzan, type LastAzanRecording } from '@/src/services/api'
 import { getAzanState, subscribeAzan, toggleLastAzan, toggleLiveAzan } from '@/src/utils/azanAudio'
@@ -227,20 +228,7 @@ function AzanCountdown({ azanTime }: { azanTime: string }) {
   )
 }
 
-export const TabLiveButton = memo(function TabLiveButton({
-  isLive,
-  isPlaying,
-  onPress,
-  listeners = 0,
-  azanTime = '',
-  idleHeadline,
-  idleNote,
-  replayLabel,
-  title: titleOverride,
-  icon,
-  actionLabel,
-  countdown = false,
-}: {
+type TabLiveButtonProps = {
   isLive: boolean
   isPlaying: boolean
   onPress: () => void
@@ -257,7 +245,30 @@ export const TabLiveButton = memo(function TabLiveButton({
   actionLabel?: string
   /** Shows a countdown to `azanTime` in place of the wave while not live. */
   countdown?: boolean
-}) {
+}
+
+/**
+ * The quiet and the live look use separate views. Phones can keep old border and background drawing
+ * when one view switches between them, which left the button dark the second time a mosque went live.
+ */
+export const TabLiveButton = memo(function TabLiveButton(props: TabLiveButtonProps) {
+  return <LiveButtonBody key={props.isLive || props.title ? 'live' : 'quiet'} {...props} />
+})
+
+const LiveButtonBody = memo(function LiveButtonBody({
+  isLive,
+  isPlaying,
+  onPress,
+  listeners = 0,
+  azanTime = '',
+  idleHeadline,
+  idleNote,
+  replayLabel,
+  title: titleOverride,
+  icon,
+  actionLabel,
+  countdown = false,
+}: TabLiveButtonProps) {
   const btn = useButtonStyles()
   const { t, digits, language } = useLanguage()
   const { mode } = useTheme()
@@ -675,8 +686,10 @@ export function MosqueTabCard({
       : t('live.playLast')
     : undefined
 
-  const onLive = () => {
-    if (isLive || playing) {
+  const onLive = async () => {
+    // The list is up to 10 seconds old; the mosque may have just gone live.
+    if (!isLive && !playing) await refreshLiveSessions()
+    if (isLive || playing || isMosqueLive(mosque.id)) {
       void toggleLiveAzan(mosque.id, `${mosque.id}-live`).catch((error) => {
         Alert.alert(t('mosque.liveTitle'), error instanceof Error ? error.message : t('mosque.liveFail'))
       })
@@ -938,7 +951,7 @@ export function MosqueTabCard({
           <TabLiveButton
             isLive={isLive}
             isPlaying={playing || playingLast}
-            onPress={onLive}
+            onPress={() => void onLive()}
             listeners={listeners}
             azanTime={azanLabel}
             idleHeadline={idleHeadline}

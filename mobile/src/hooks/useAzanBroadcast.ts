@@ -106,7 +106,12 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
     setBusy(true)
     setError('')
     setHint('')
+    setStopsIn(null)
     try {
+      // Nothing from an earlier azan may stay open.
+      detectorRef.current = null
+      await broadcasterRef.current?.stop().catch(() => {})
+      broadcasterRef.current = null
       if (isAgoraNativeAvailable()) {
         const micOk = await ensureMicPermission()
         if (!micOk) throw new Error(t('cast.micNeeded'))

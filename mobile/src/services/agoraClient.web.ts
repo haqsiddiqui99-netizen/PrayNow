@@ -115,8 +115,10 @@ export class AzanListener {
       }
     })
     // A short network drop at the mosque also lands here, so wait for it to come back.
-    client.on('user-left', () => {
-      if (this.client === client) this.waitForMosque(end)
+    // After a quick restart the new broadcaster can already be here when the old one is reported gone.
+    client.on('user-left', (left) => {
+      if (this.client !== client) return
+      if (!client.remoteUsers.some((user) => user.uid !== left.uid && user.hasAudio)) this.waitForMosque(end)
     })
     client.on('token-privilege-did-expire', end)
     this.waitForMosque(end)

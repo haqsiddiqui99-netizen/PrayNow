@@ -20,13 +20,13 @@ function isExpoGo(): boolean {
 
 /** Minimal engine surface used by this module (avoids importing react-native-agora at load time). */
 type AzanRtcEngine = {
-  initialize(opts: { appId: string }): void
+  initialize(opts: { appId: string }): number
   setChannelProfile(profile: number): number
   enableAudio(): number
   setClientRole(role: number): number
   joinChannel(token: string, channelId: string, uid: number, options: object): number
   leaveChannel(): number
-  release(): void
+  release(sync?: boolean): void
   startAudioRecording(config: {
     filePath?: string
     encode?: boolean
@@ -82,7 +82,11 @@ function createEngine(appId: string): AzanRtcEngine {
   const agora = loadAgora()
   if (!agora) throw new Error('Agora native module is not available')
   const engine = agora.createAgoraRtcEngine()
-  engine.initialize({ appId })
+  const code = engine.initialize({ appId })
+  if (code < 0) {
+    engine.release(true)
+    throw new Error(`Could not start live sound (${code})`)
+  }
   engine.setChannelProfile(agora.ChannelProfileType.ChannelProfileLiveBroadcasting)
   engine.enableAudio()
   return engine
@@ -112,7 +116,7 @@ export function isAgoraNativeAvailable(): boolean {
   }
   try {
     const engine = agora.createAgoraRtcEngine()
-    engine.release()
+    engine.release(true)
     cachedAvailable = true
   } catch {
     cachedAvailable = false
@@ -123,6 +127,8 @@ export function isAgoraNativeAvailable(): boolean {
 /** Mosque admin: publish microphone to the mosque Agora channel. */
 export class AzanBroadcaster {
   private engine: AzanRtcEngine | null = null
+  /** Agora gives every caller the same engine object, so each start gets its own number. */
+  private run = 0
   private recordTimer: ReturnType<typeof setTimeout> | null = null
   private recordUri: string | null = null
 
@@ -137,22 +143,27 @@ export class AzanBroadcaster {
     }
     const agora = loadAgora()!
     await this.stop()
+    const run = this.run
     const engine = createEngine(creds.appId)
+    // Set at once, so a failure below still closes it.
+    this.engine = engine
     engine.setClientRole(agora.ClientRoleType.ClientRoleBroadcaster)
     engine.registerEventHandler({
       onAudioVolumeIndication: (_connection, speakers) => {
-        if (this.engine !== engine) return
+        if (this.run !== run) return
         // uid 0 is this phone's own microphone.
         const own = speakers.find((speaker) => !speaker.uid)
         if (own) events.onLevel?.(own.volume ?? 0)
       },
+      // Later, not inside the callback: stopping releases the engine, which must not happen from its own callback.
       onRequestToken: () => {
-        if (this.engine === engine) events.onExpired?.()
+        setTimeout(() => {
+          if (this.run === run) events.onExpired?.()
+        }, 0)
       },
     })
     if (events.onLevel) engine.enableAudioVolumeIndication(events.levelEveryMs ?? 500, 3, false)
     joinLiveChannel(engine, creds, agora.ClientRoleType.ClientRoleBroadcaster)
-    this.engine = engine
     this.scheduleRecording()
   }
 
@@ -192,6 +203,7 @@ export class AzanBroadcaster {
 
   /** Leaves the channel and returns the local recording URI when one was written. */
   async stop(): Promise<string | null> {
+    this.run += 1
     this.clearRecordTimer()
     const uri = this.recordUri
     this.recordUri = null
@@ -201,10 +213,11 @@ export class AzanBroadcaster {
     try {
       if (uri) engine.stopAudioRecording()
       engine.leaveChannel()
-      engine.release()
+      // Wait until it is really closed: a quick restart would otherwise clash with the old engine.
+      engine.release(true)
     } catch {
       try {
-        engine.release()
+        engine.release(true)
       } catch {
         /* already released */
       }
@@ -220,7 +233,11 @@ export class AzanBroadcaster {
 /** App user: listen to a mosque's live azan broadcast. */
 export class AzanListener {
   private engine: AzanRtcEngine | null = null
+  /** Agora gives every caller the same engine object, so each start gets its own number. */
+  private run = 0
   private goneTimer: ReturnType<typeof setTimeout> | null = null
+  /** Who is broadcasting. After a quick restart the new one can join before the old one is reported gone. */
+  private hosts = new Set<number>()
 
   /** onEnded runs once when the mosque has stopped, so nobody stays connected to an empty channel. */
   async start(creds: AgoraCredentials, onEnded?: () => void): Promise<void> {
@@ -232,20 +249,30 @@ export class AzanListener {
     }
     const agora = loadAgora()!
     await this.stop()
+    const run = this.run
     const engine = createEngine(creds.appId)
+    // Set at once, so a failure below still closes it.
+    this.engine = engine
     engine.setClientRole(agora.ClientRoleType.ClientRoleAudience)
     const end = () => {
-      if (this.engine === engine) onEnded?.()
+      if (this.run === run) onEnded?.()
     }
     engine.registerEventHandler({
-      onUserJoined: () => this.clearGoneTimer(),
-      // A short network drop at the mosque also lands here, so wait for it to come back.
-      onUserOffline: () => {
-        if (this.engine === engine) this.waitForMosque(end)
+      onUserJoined: (_connection, uid) => {
+        if (this.run !== run) return
+        this.hosts.add(uid)
+        this.clearGoneTimer()
       },
-      onRequestToken: end,
+      // A short network drop at the mosque also lands here, so wait for it to come back.
+      onUserOffline: (_connection, uid) => {
+        if (this.run !== run) return
+        this.hosts.delete(uid)
+        if (!this.hosts.size) this.waitForMosque(end)
+      },
+      onRequestToken: () => {
+        setTimeout(end, 0)
+      },
     })
-    this.engine = engine
     // Covers joining just after the mosque stopped.
     this.waitForMosque(end)
     try {
@@ -267,13 +294,16 @@ export class AzanListener {
   }
 
   async stop(): Promise<void> {
+    this.run += 1
     this.clearGoneTimer()
-    if (!this.engine) return
+    this.hosts.clear()
+    const engine = this.engine
+    this.engine = null
+    if (!engine) return
     try {
-      this.engine.leaveChannel()
-      this.engine.release()
+      engine.leaveChannel()
     } finally {
-      this.engine = null
+      engine.release(true)
     }
   }
 
