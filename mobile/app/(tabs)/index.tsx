@@ -86,7 +86,10 @@ export default function HomeScreen() {
   const scrollY = useRef(new Animated.Value(0)).current
   const lang = useLanguage()
   const { t, language, formatRadius, placeName, digits } = lang
-  const wideHeading = useWindowDimensions().width >= WIDE_HEADING_WIDTH
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions()
+  const wideHeading = windowWidth >= WIDE_HEADING_WIDTH
+  /** Where the search box sits inside the scroll content: list + card + row offsets. */
+  const searchY = useRef({ list: 0, card: 0, row: 0 })
   const { config: cityPrayer, reload: reloadCityPrayer } = useCityPrayer()
   const {
     location,
@@ -119,6 +122,15 @@ export default function HomeScreen() {
   const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState<number | null>(null)
 
   const headerHeight = measuredHeaderHeight ?? APP_HEADER_CONTENT_HEIGHT + insets.top
+
+  // Typing in the search box: scroll it to the top of the screen, so the keyboard never covers it.
+  const showSearchAboveKeyboard = () => {
+    setSearchFocused(true)
+    const { list, card, row } = searchY.current
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, list + card + row - insets.top - 12), animated: true })
+    }, 60)
+  }
 
   const headerTranslateY = scrollY.interpolate({
     inputRange: [0, Math.max(headerHeight, 1)],
@@ -327,8 +339,8 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.mosqueList}>
-          <View style={styles.nearbyCard}>
+        <View style={styles.mosqueList} onLayout={(e) => (searchY.current.list = e.nativeEvent.layout.y)}>
+          <View style={styles.nearbyCard} onLayout={(e) => (searchY.current.card = e.nativeEvent.layout.y)}>
           {!citySupported && !locLoading && (
             <CityUnavailableBanner detectedCity={detectedCity} />
           )}
@@ -347,7 +359,7 @@ export default function HomeScreen() {
             {wideHeading ? nearbyRadius : null}
           </View>
           {wideHeading ? null : nearbyRadius}
-          <View style={styles.searchRow}>
+          <View style={styles.searchRow} onLayout={(e) => (searchY.current.row = e.nativeEvent.layout.y)}>
             <View style={[styles.searchWrap, searchFocused && styles.searchWrapFocused]}>
               <Ionicons name="search" size={15} color={searchFocused ? paper.ink : paper.muted} style={styles.searchIcon} />
               <TextInput
@@ -360,7 +372,7 @@ export default function HomeScreen() {
                 placeholderTextColor={paper.faint}
                 value={mosqueSearch}
                 onChangeText={setMosqueSearch}
-                onFocus={() => setSearchFocused(true)}
+                onFocus={showSearchAboveKeyboard}
                 onBlur={() => setSearchFocused(false)}
                 returnKeyType="search"
                 autoCorrect={false}
@@ -429,6 +441,8 @@ export default function HomeScreen() {
             ))
           )}
         </View>
+        {/* Room below a short result list, so the search box can still scroll up above the keyboard. */}
+        {searchFocused ? <View style={{ height: windowHeight }} /> : null}
       </AnimatedScrollView>
 
 
