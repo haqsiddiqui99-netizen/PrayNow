@@ -2,7 +2,7 @@ import { useSharedNow } from '@/src/hooks/useSharedNow'
 import { Ionicons } from '@expo/vector-icons'
 import { showToast } from '@/src/components/AppToast'
 import { GradientFill } from '@/src/components/GradientFill'
-import { LIVE_PILL_BASE, LivePillFill } from '@/src/components/LivePillFill'
+import { LIVE_PILL_BASE, LIVE_PILL_MOVES, LIVE_PILL_OVERFLOW, LivePillFill, livePillElevation } from '@/src/components/LivePillFill'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
@@ -143,17 +143,21 @@ function prayerIcon(name: PrayerName) {
   return 'moon' as const
 }
 
-const WaveBar = memo(function WaveBar({
+type WaveBarProps = { base: number; index: number; active: boolean; color?: string }
+
+/** Moving bars change their height on every frame, which phones handle badly, so there they stay still. */
+const WaveBar = memo(function WaveBar(props: WaveBarProps) {
+  const btn = useButtonStyles()
+  if (LIVE_PILL_MOVES) return <MovingWaveBar {...props} />
+  return <View style={[btn.bar, props.color ? { backgroundColor: props.color } : null, { height: props.base }]} />
+})
+
+const MovingWaveBar = memo(function MovingWaveBar({
   base,
   index,
   active,
   color,
-}: {
-  base: number
-  index: number
-  active: boolean
-  color?: string
-}) {
+}: WaveBarProps) {
   const btn = useButtonStyles()
   const h = useSharedValue(base)
   useEffect(() => {
@@ -273,7 +277,7 @@ const LiveButtonBody = memo(function LiveButtonBody({
   const { t, digits, language } = useLanguage()
   const { mode } = useTheme()
   const dark = mode === 'dark'
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotion() || !LIVE_PILL_MOVES
   const playing = isPlaying
   const idle = !isLive && !playing && !titleOverride
   const replaying = playing && !isLive && !titleOverride
@@ -395,12 +399,12 @@ const LiveButtonBody = memo(function LiveButtonBody({
         ) : null}
         <View style={btn.row}>
           <View style={btn.knobSlot}>
-            {playing && <Animated.View style={[btn.knobRing, ringStyle]} />}
+            {playing && LIVE_PILL_MOVES ? <Animated.View style={[btn.knobRing, ringStyle]} /> : null}
             <Animated.View
               style={[
                 btn.knob,
                 (idle || replaying) && { backgroundColor: dark ? '#2A3454' : '#E7E2D6', shadowOpacity: 0, elevation: 0 },
-                vivid && knobStyle,
+                vivid && LIVE_PILL_MOVES && knobStyle,
               ]}>
               <Ionicons
                 name={knobIcon}
@@ -468,7 +472,7 @@ const useButtonStyles = makeStyles(() => ({
     shadowOpacity: 0.45,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 10 },
-    elevation: 10,
+    elevation: livePillElevation(10),
   },
   shadowIdle: {
     shadowOpacity: 0,
@@ -482,7 +486,7 @@ const useButtonStyles = makeStyles(() => ({
   pill: {
     minHeight: 68,
     borderRadius: 999,
-    overflow: 'hidden',
+    overflow: LIVE_PILL_OVERFLOW,
     justifyContent: 'center',
     backgroundColor: LIVE_PILL_BASE,
   },
@@ -506,7 +510,7 @@ const useButtonStyles = makeStyles(() => ({
     shadowOpacity: 0.35,
     shadowRadius: 7,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    elevation: livePillElevation(6),
   },
   sheen: { position: 'absolute', top: 0, bottom: 0, width: 60 },
   knobRing: {
@@ -571,6 +575,7 @@ function PulseDot({ color, active }: { color: string; active: boolean }) {
       cancelAnimation(o)
       o.value = 1
     }
+    return () => cancelAnimation(o)
   }, [active, reduce, o])
   const style = useAnimatedStyle(() => ({ opacity: o.value }))
   return <Animated.View style={[dotStyle, { backgroundColor: color }, style]} />
@@ -687,7 +692,7 @@ export function MosqueTabCard({
     : undefined
 
   const onLive = async () => {
-    // The list is up to 10 seconds old; the mosque may have just gone live.
+    // The list can be a little old; the mosque may have just gone live.
     if (!isLive && !playing) await refreshLiveSessions()
     if (isLive || playing || isMosqueLive(mosque.id)) {
       void toggleLiveAzan(mosque.id, `${mosque.id}-live`).catch((error) => {

@@ -31,7 +31,7 @@ import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
 import { ScriptText } from '@/src/components/ScriptText'
 import { hasDailyPrayers } from '@/src/utils/venue'
 import { GradientFill } from '@/src/components/GradientFill'
-import { LIVE_PILL_BASE, LivePillFill } from '@/src/components/LivePillFill'
+import { LIVE_PILL_BASE, LIVE_PILL_MOVES, LIVE_PILL_OVERFLOW, LivePillFill, livePillElevation } from '@/src/components/LivePillFill'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { LocationPill } from '@/src/components/AppHeader'
 import { UserMenu } from '@/src/components/UserMenu'
@@ -178,7 +178,16 @@ const OnAir = memo(function OnAir({ active }: { active: boolean }) {
   )
 })
 
-const WaveBar = memo(function WaveBar({ base, index, active }: { base: number; index: number; active: boolean }) {
+type WaveBarProps = { base: number; index: number; active: boolean }
+
+/** Moving bars change their height on every frame, which phones handle badly, so there they stay still. */
+const WaveBar = memo(function WaveBar(props: WaveBarProps) {
+  const btn = useButtonStyles()
+  if (LIVE_PILL_MOVES) return <MovingWaveBar {...props} />
+  return <View style={[btn.bar, { height: props.base }]} />
+})
+
+const MovingWaveBar = memo(function MovingWaveBar({ base, index, active }: WaveBarProps) {
   const btn = useButtonStyles()
   const height = useSharedValue(base)
   useEffect(() => {
@@ -222,7 +231,7 @@ const ListenButton = memo(function ListenButton({
 }) {
   const btn = useButtonStyles()
   const { t, digits, formatClock } = useLanguage()
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotion() || !LIVE_PILL_MOVES
   const [box, setBox] = useState({ w: 0, h: 0 })
   const spin = useSharedValue(0)
   const sheen = useSharedValue(-120)
@@ -287,8 +296,8 @@ const ListenButton = memo(function ListenButton({
         <LivePillFill box={box} spinStyle={spinStyle} sheenStyle={sheenStyle} sheenBox={btn.sheen} />
         <View style={btn.row}>
           <View style={btn.knobSlot}>
-            {playing ? <Animated.View style={[btn.knobRing, ringStyle]} /> : null}
-            <Animated.View style={[btn.knob, knobStyle]}>
+            {playing && LIVE_PILL_MOVES ? <Animated.View style={[btn.knobRing, ringStyle]} /> : null}
+            <Animated.View style={[btn.knob, LIVE_PILL_MOVES && knobStyle]}>
               <Ionicons name={playing ? 'pause' : 'play'} size={22} color="#0C1D3B" style={playing ? undefined : { marginLeft: 2 }} />
             </Animated.View>
           </View>
@@ -871,7 +880,7 @@ function MiniPlayer({
 }) {
   const mini = useMiniStyles()
   const { t, mosqueName } = useLanguage()
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotion() || !LIVE_PILL_MOVES
   const spin = useSharedValue(0)
   useEffect(() => {
     if (reduce) return
@@ -880,11 +889,13 @@ function MiniPlayer({
   }, [reduce, spin])
   const spinStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value}deg` }] }))
   return (
-    <Animated.View entering={FadeInDown.duration(220)} style={[mini.bar, { bottom }]}>
+    <Animated.View entering={LIVE_PILL_MOVES ? FadeInDown.duration(220) : undefined} style={[mini.bar, { bottom }]}>
       <View style={mini.mark}>
-        <Animated.View style={[mini.spin, spinStyle]}>
-          <GradientFill colors={RAINBOW} />
-        </Animated.View>
+        {LIVE_PILL_MOVES ? (
+          <Animated.View style={[mini.spin, spinStyle]}>
+            <GradientFill colors={RAINBOW} />
+          </Animated.View>
+        ) : null}
         <Ionicons name="radio" size={16} color="#FFFFFF" />
       </View>
       <View style={mini.text}>
@@ -931,9 +942,9 @@ const useButtonStyles = makeStyles(() => ({
     shadowOpacity: 0.4,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
+    elevation: livePillElevation(8),
   },
-  pill: { minHeight: 60, borderRadius: 999, overflow: 'hidden', justifyContent: 'center', backgroundColor: LIVE_PILL_BASE },
+  pill: { minHeight: 60, borderRadius: 999, overflow: LIVE_PILL_OVERFLOW, justifyContent: 'center', backgroundColor: LIVE_PILL_BASE },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, paddingLeft: 6, paddingRight: 14 },
   knobSlot: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   knob: {

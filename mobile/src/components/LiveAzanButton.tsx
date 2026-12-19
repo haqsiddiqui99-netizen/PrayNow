@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useLanguage } from '@/src/context/LanguageContext'
-import { LIVE_PILL_BASE, LivePillFill } from '@/src/components/LivePillFill'
+import { LIVE_PILL_BASE, LIVE_PILL_MOVES, LIVE_PILL_OVERFLOW, LivePillFill, livePillElevation } from '@/src/components/LivePillFill'
 import { memo, useCallback, useEffect, useState } from 'react'
 import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, {
@@ -64,17 +64,20 @@ const formatIN = (n: number): string => {
 const formatElapsed = (sec: number): string =>
   `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
 
-const WaveBar = memo(function WaveBar({
+type WaveBarProps = { base: number; index: number; active: boolean; reduce: boolean }
+
+/** Moving bars change their height on every frame, which phones handle badly, so there they stay still. */
+const WaveBar = memo(function WaveBar(props: WaveBarProps) {
+  if (LIVE_PILL_MOVES) return <MovingWaveBar {...props} />
+  return <View style={[styles.bar, { height: props.base }]} />
+})
+
+const MovingWaveBar = memo(function MovingWaveBar({
   base,
   index,
   active,
   reduce,
-}: {
-  base: number
-  index: number
-  active: boolean
-  reduce: boolean
-}) {
+}: WaveBarProps) {
   const h = useSharedValue(base)
 
   useEffect(() => {
@@ -113,7 +116,7 @@ export const LiveAzanButton = memo(function LiveAzanButton({
   actionDetail,
   actionIcon,
 }: LiveAzanButtonProps) {
-  const reduce = useReducedMotion() === true
+  const reduce = useReducedMotion() === true || !LIVE_PILL_MOVES
   const isLive = state === 'live'
   const [box, setBox] = useState({ w: 0, h: 0 })
   const [elapsed, setElapsed] = useState(0)
@@ -229,7 +232,9 @@ export const LiveAzanButton = memo(function LiveAzanButton({
   const progress = Math.min(1, Math.max(0, 1 - minutesToAzan / 60))
 
   return (
+    // Live and not live are separate views, so nothing of the old look is kept when it changes.
     <Pressable
+      key={isLive ? 'live' : 'quiet'}
       onPress={handlePress}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -246,12 +251,12 @@ export const LiveAzanButton = memo(function LiveAzanButton({
 
         <View style={styles.row}>
           <View style={styles.knobSlot}>
-            {isLive && isPlaying && <Animated.View style={[styles.knobRing, ringStyle]} />}
+            {isLive && isPlaying && LIVE_PILL_MOVES ? <Animated.View style={[styles.knobRing, ringStyle]} /> : null}
             <Animated.View
               style={[
                 styles.knob,
                 isLive ? styles.knobLive : state === 'after' ? styles.knobAfter : styles.knobBefore,
-                isLive && knobStyle,
+                isLive && LIVE_PILL_MOVES && knobStyle,
               ]}>
               <Ionicons
                 name={knobIcon}
@@ -310,14 +315,14 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    elevation: livePillElevation(3),
   },
   liveGlow: {
     shadowColor: C.live,
     shadowOpacity: 0.45,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 10 },
-    elevation: 10,
+    elevation: livePillElevation(10),
   },
   pill: {
     minHeight: 68,
@@ -325,7 +330,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     justifyContent: 'center',
   },
-  pillLive: { backgroundColor: LIVE_PILL_BASE },
+  pillLive: { backgroundColor: LIVE_PILL_BASE, overflow: LIVE_PILL_OVERFLOW },
   pillSoft: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: C.line },
 
   row: {
@@ -348,7 +353,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 7,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    elevation: livePillElevation(6),
   },
   knobBefore: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(31,122,104,0.12)' },
   knobAfter: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(154,91,0,0.12)' },
