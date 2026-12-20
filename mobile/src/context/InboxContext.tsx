@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { AppState, Platform } from 'react-native'
-import { router } from 'expo-router'
+import { router, usePathname } from 'expo-router'
 import { KeepAnnouncementBar } from '@/src/components/KeepAnnouncementBar'
 import { NotificationPopup } from '@/src/components/NotificationPopup'
 import { NotificationWindow } from '@/src/components/NotificationWindow'
@@ -19,6 +19,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   type AppNotification,
+  type MosqueJanaza,
 } from '@/src/services/api'
 import { listenForPushOpens, listenForPushArrivals, registerForPushNotificationsAsync } from '@/src/services/pushNotifications'
 import { setNotificationBarReady } from '@/src/services/notificationDisplay'
@@ -26,7 +27,7 @@ import { showToast } from '@/src/components/AppToast'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { getAllLiveSessions, observeLiveSessions } from '@/src/store/liveAzanSessions'
 import { getAzanState, listenForHeardAnnouncements, toggleLiveAzan, type HeardAnnouncement } from '@/src/utils/azanAudio'
-import { addToBar, barItemFromInbox, barItemFromPush, findInInbox, type BarItem } from '@/src/utils/notificationBar'
+import { addToBar, barItemFromInbox, barItemFromJanaza, barItemFromPush, findInInbox, type BarItem } from '@/src/utils/notificationBar'
 import { notificationHref } from '@/src/utils/notificationRoute'
 
 /** The web app has no push, so it checks for new notifications this often while the page is in view. */
@@ -49,6 +50,8 @@ interface InboxContextValue {
   markAllRead: () => Promise<void>
   /** Shows its details in a window and marks it as read. */
   openNotification: (item: AppNotification) => void
+  /** The same window for a janaza on a mosque's card, also for someone with no notification about it. */
+  openJanaza: (janaza: MosqueJanaza) => void
 }
 
 const InboxContext = createContext<InboxContextValue | null>(null)
@@ -56,6 +59,7 @@ const InboxContext = createContext<InboxContextValue | null>(null)
 export function InboxProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const { t } = useLanguage()
+  const pathname = usePathname()
   const [notifications, setNotifications] = useState<AppNotification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -118,6 +122,11 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     })
   }, [reload])
   const openNotification = useCallback((item: AppNotification) => openWindow(barItemFromInbox(item)), [openWindow])
+  const openJanaza = useCallback((janaza: MosqueJanaza) => {
+    const sent = latest.current.find((n) => n.type === 'janaza' && n.refId === janaza.id)
+    if (sent) openWindow({ ...barItemFromInbox(sent), janaza })
+    else setViewing(barItemFromJanaza(janaza))
+  }, [openWindow])
 
   useEffect(() => {
     if (!user) return
@@ -239,8 +248,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   }, [reload])
 
   const value = useMemo(
-    () => ({ notifications, unreadCount, loading, reload, markRead, markAllRead, openNotification }),
-    [notifications, unreadCount, loading, reload, markRead, markAllRead, openNotification],
+    () => ({ notifications, unreadCount, loading, reload, markRead, markAllRead, openNotification, openJanaza }),
+    [notifications, unreadCount, loading, reload, markRead, markAllRead, openNotification, openJanaza],
   )
 
   const entry = viewing?.inboxId ? notifications.find((n) => n.id === viewing.inboxId) ?? null : null
@@ -256,7 +265,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
           key={shown.key}
           item={shown}
           entry={entry}
-          hasPage={shownHref !== null}
+          hasPage={shownHref !== null && shownHref !== pathname}
           onOpenPage={() => {
             setViewing(null)
             if (shownHref) router.push(shownHref)

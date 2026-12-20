@@ -1,14 +1,16 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { showToast } from '@/src/components/AppToast'
 import { TimePickerField } from '@/src/components/TimePickerField'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { getCityPrayerConfig } from '@/src/config/cityPrayerConfig'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { refreshJanaza, useJanaza } from '@/src/hooks/useJanaza'
 import { useEventWhen } from '@/src/hooks/useMosqueEvents'
-import { deleteJanaza, postJanaza } from '@/src/services/api'
+import { deleteJanaza, postJanaza, remindJanaza, type MosqueJanaza } from '@/src/services/api'
 import type { Mosque, PrayerName } from '@/src/types'
+import { confirmAction } from '@/src/utils/confirm'
 import { formatMinutesAsTime } from '@/src/utils/prayerSchedule'
 import { janazaTimeLine } from '@/src/utils/share'
 
@@ -26,6 +28,9 @@ const AFTER_JAMAAT_MIN = 10
 const BEFORE_JAMAAT_MIN = 15
 /** Without a jamaat time at this mosque, guess the jamaat this long after the city's prayer time starts. */
 const JAMAAT_AFTER_START_MIN = 20
+
+/** The server allows one reminder per janaza in this time. */
+const REMIND_EVERY_MS = 60 * 60 * 1000
 
 type Mode = 'after' | 'before' | 'exact'
 const MODES: Mode[] = ['after', 'before', 'exact']
@@ -91,6 +96,8 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  /** The janaza a reminder is being sent for. */
+  const [reminding, setReminding] = useState<string | null>(null)
 
   const prayerAt = (): Date | null => {
     const minutes = minutesOf(time)
@@ -144,15 +151,55 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
     }
   }
 
-  const remove = async (id: string) => {
+  const timeLine = (j: MosqueJanaza) => janazaTimeLine({ t, prayerName }, j, when(new Date(j.prayerAt)))
+
+  const remove = async (j: MosqueJanaza) => {
+    const which = [j.deceasedName, timeLine(j)].filter(Boolean).join('\n')
+    if (!(await confirmAction(t('janaza.removeAsk'), `${which}\n\n${t('janaza.removeBody')}`, t('common.delete'), t('mosque.cancel')))) return
     setFailed(true)
     setMessage('')
     try {
-      await deleteJanaza(mosque.id, id)
+      await deleteJanaza(mosque.id, j.id)
       await refreshJanaza(true)
     } catch (e) {
       setMessage(e instanceof Error ? e.message : t('janaza.postFail'))
     }
+  }
+
+  const remind = async (j: MosqueJanaza) => {
+    if (reminding) return
+    setReminding(j.id)
+    const at = new Date(j.prayerAt)
+    try {
+      const { notified } = await remindJanaza(mosque.id, j.id, {
+        clock: formatMinutesAsTime(at.getHours() * 60 + at.getMinutes()),
+        tomorrow: at.toDateString() === atMinutes(0, 1).toDateString(),
+      })
+      showToast(t('janaza.remindSent', { count: digits(notified) }), 'alarm-outline')
+      await refreshJanaza(true)
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : t('janaza.postFail'), 'cloud-offline-outline')
+    } finally {
+      setReminding(null)
+    }
+  }
+
+  const remindButton = (j: MosqueJanaza) => {
+    // The prayer has started; a reminder would come too late.
+    if (new Date(j.prayerAt).getTime() <= Date.now()) return null
+    const done = Boolean(j.remindedAt && Date.now() - new Date(j.remindedAt).getTime() < REMIND_EVERY_MS)
+    const sending = reminding === j.id
+    return (
+      <Pressable
+        onPress={() => void remind(j)}
+        disabled={done || sending}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: done || sending }}
+        style={({ pressed }) => [styles.remind, (done || sending || pressed) && styles.dim]}>
+        <Ionicons name={done ? 'checkmark' : 'notifications-outline'} size={14} color={ink} />
+        <Text style={styles.remindText}>{t(done ? 'janaza.reminded' : 'janaza.remind')}</Text>
+      </Pressable>
+    )
   }
 
   return (
@@ -165,18 +212,21 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
           <View style={styles.icon}>
             <Ionicons name="flower-outline" size={15} color={ink} />
           </View>
-          <View style={styles.copy}>
-            <Text style={styles.name} numberOfLines={1}>
-              {j.deceasedName || t('janaza.title')}
-            </Text>
-            <Text style={styles.when} numberOfLines={1}>
-              {janazaTimeLine({ t, prayerName }, j, when(new Date(j.prayerAt)))}
-              {j.prayerPlace ? ` · ${j.prayerPlace}` : ''}
-            </Text>
+          <View style={styles.main}>
+            <View style={styles.copy}>
+              <Text style={styles.name} numberOfLines={1}>
+                {j.deceasedName || t('janaza.title')}
+              </Text>
+              <Text style={styles.when} numberOfLines={1}>
+                {timeLine(j)}
+                {j.prayerPlace ? ` · ${j.prayerPlace}` : ''}
+              </Text>
+            </View>
+            {remindButton(j)}
           </View>
           <Pressable
             hitSlop={8}
-            onPress={() => void remove(j.id)}
+            onPress={() => void remove(j)}
             accessibilityRole="button"
             accessibilityLabel={t('janaza.remove')}>
             <Ionicons name="trash-outline" size={17} color="#C2321F" />
@@ -335,7 +385,11 @@ const useStyles = makeStyles(({ mode }) => {
     sub: { fontFamily: F.medium, fontSize: 12, lineHeight: 16, color: muted, marginTop: 2, marginBottom: 6 },
     item: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: line },
     icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: chip },
-    copy: { flex: 1, minWidth: 0 },
+    // The button goes under the text when both don't fit on one line.
+    main: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+    copy: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0 },
+    remind: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: chip },
+    remindText: { fontFamily: F.bold, fontSize: 12.5, color: ink },
     name: { fontFamily: F.bold, fontSize: 14, color: ink },
     when: { fontFamily: F.semi, fontSize: 12, color: muted, marginTop: 1 },
     input: {

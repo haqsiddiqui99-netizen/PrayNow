@@ -1307,6 +1307,8 @@ export type MosqueJanaza = {
   burial: string
   note: string
   createdAt: string
+  /** When followers were last reminded. */
+  remindedAt?: string | null
 }
 
 export async function fetchActiveJanaza(): Promise<MosqueJanaza[]> {
@@ -1338,6 +1340,17 @@ export async function postJanaza(
   })
   if (!res.ok) await parseError(res, 'Failed to post janaza')
   return (await res.json()) as { janaza: MosqueJanaza; notified: number }
+}
+
+/** Notifies the followers again. The server allows it once an hour per janaza. */
+export async function remindJanaza(mosqueId: string, janazaId: string, body: { clock: string; tomorrow: boolean }): Promise<{ notified: number }> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/janaza/${janazaId}/remind`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) await parseError(res, 'Failed to send the reminder')
+  return (await res.json()) as { notified: number }
 }
 
 export async function deleteJanaza(mosqueId: string, janazaId: string): Promise<void> {

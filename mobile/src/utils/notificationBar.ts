@@ -1,4 +1,4 @@
-import type { AppNotification } from '@/src/services/api'
+import type { AppNotification, MosqueJanaza } from '@/src/services/api'
 import type { ArrivedNotification } from '@/src/services/pushNotifications'
 
 /** One notification for the bar at the bottom of the open app. */
@@ -17,6 +17,8 @@ export type BarItem = {
   refId: string | null
   /** A reminder made by this phone; it isn't in the inbox. */
   reminder: boolean
+  /** Set when it was opened from a mosque's card, where there may be no notification for it. */
+  janaza?: MosqueJanaza
 }
 
 const REMINDERS = new Set(['prayer_reminder', 'mosque_reminder', 'event_reminder'])
@@ -63,6 +65,22 @@ export function barItemFromInbox(item: AppNotification): BarItem {
     mosqueName: item.mosqueName,
     refId: item.refId ?? null,
     reminder: false,
+  }
+}
+
+export function barItemFromJanaza(janaza: MosqueJanaza): BarItem {
+  return {
+    key: `janaza-${janaza.id}`,
+    inboxId: null,
+    type: 'janaza',
+    title: janaza.deceasedName,
+    detail: '',
+    body: '',
+    mosqueId: janaza.mosqueId,
+    mosqueName: janaza.mosqueName,
+    refId: janaza.id,
+    reminder: false,
+    janaza,
   }
 }
 

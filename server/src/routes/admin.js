@@ -30,7 +30,7 @@ import {
 } from '../services/mosqueCorrections.js'
 import { eventFieldsFromBody, fetchEventById } from '../services/mosqueEvents.js'
 import { LOCKED_FIELDS, lockedEdits, queueDetailChange } from '../services/mosqueDetailChanges.js'
-import { fetchJanazaById, janazaEndsAt, janazaFieldsFromBody, janazaNotice } from '../services/mosqueJanaza.js'
+import { claimJanazaReminder, fetchJanazaById, janazaEndsAt, janazaFieldsFromBody, janazaNotice, noticeTimeFromBody } from '../services/mosqueJanaza.js'
 import { fetchNeedById, listNeeds, needFieldsFromBody, needNotice } from '../services/mosqueNeeds.js'
 import {
   listCityDays,
@@ -962,6 +962,33 @@ router.post('/manager/mosques/:id/janaza', authMiddleware, requireRole('admin', 
       console.warn('[notify] janaza fan-out failed', err instanceof Error ? err.message : err)
     }
     res.status(201).json({ janaza, notified })
+  })
+})
+
+// "Remind followers": the same notification again, in place of the one they have.
+router.post('/manager/mosques/:id/janaza/:janazaId/remind', authMiddleware, requireRole('admin', 'mosque_manager'), (req, res) => {
+  if (!isUuid(req.params.janazaId)) return res.status(404).json({ error: 'Janaza not found' })
+  return withManagedMosque(req, res, 'Janaza reminder', async (client, dbId) => {
+    const { janaza, undo, error, status } = await claimJanazaReminder(client, req.params.janazaId, dbId)
+    if (error) return res.status(status).json({ error })
+    try {
+      await client.query(
+        `DELETE FROM notifications WHERE type = 'janaza' AND ref_id = $1
+           AND user_id IN (SELECT user_id FROM mosque_subscriptions WHERE mosque_id = $2)`,
+        [janaza.id, dbId],
+      )
+      const { notified } = await notifyMosqueSubscribers(client, dbId, {
+        type: 'janaza',
+        title: `Janaza reminder · ${janaza.mosqueName}`.slice(0, 255),
+        body: janazaNotice({ ...janaza, ...noticeTimeFromBody(req.body) }),
+        refId: janaza.id,
+        expiresAt: janazaEndsAt(janaza.prayerAt),
+      })
+      res.json({ janaza, notified })
+    } catch (err) {
+      await undo().catch(() => {})
+      throw err
+    }
   })
 })
 

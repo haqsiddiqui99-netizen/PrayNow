@@ -457,6 +457,8 @@ ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS before_prayer VARCHAR(16);
 ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS prayer_place VARCHAR(255) NOT NULL DEFAULT '';
 -- The family or community of the deceased, so people know who it is.
 ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS community VARCHAR(160) NOT NULL DEFAULT '';
+-- When the mosque admin last sent followers a reminder.
+ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS idx_mosque_janaza_time ON mosque_janaza(prayer_at);
 

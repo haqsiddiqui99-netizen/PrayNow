@@ -3,10 +3,13 @@ const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 /** A janaza and its notifications stay until the namaz is over: this long after its time, as it can start late. */
 const SHOW_AFTER_MS = 30 * 60 * 1000
 
+/** Followers get at most one reminder per janaza in this time. */
+const REMIND_EVERY_MS = 60 * 60 * 1000
+
 export const janazaEndsAt = (prayerAt) => new Date(new Date(prayerAt).getTime() + SHOW_AFTER_MS)
 
 const SELECT_JANAZA = `
-  SELECT j.id, j.deceased_name, j.after_prayer, j.before_prayer, j.prayer_place, j.prayer_at, j.burial, j.note, j.community, j.created_at,
+  SELECT j.id, j.deceased_name, j.after_prayer, j.before_prayer, j.prayer_place, j.prayer_at, j.burial, j.note, j.community, j.created_at, j.reminded_at,
          COALESCE(m.legacy_id::text, m.id::text) AS public_id, m.name AS mosque_name
   FROM mosque_janaza j
   INNER JOIN mosques m ON m.id = j.mosque_id`
@@ -25,6 +28,7 @@ export function janazaFromRow(row) {
     burial: row.burial || '',
     note: row.note || '',
     createdAt: new Date(row.created_at).toISOString(),
+    remindedAt: row.reminded_at ? new Date(row.reminded_at).toISOString() : null,
   }
 }
 
@@ -70,10 +74,38 @@ export function janazaFieldsFromBody(body) {
   const note = String(body?.note || '').trim().slice(0, 1000)
   const community = String(body?.community || '').trim().slice(0, 160)
   const prayerPlace = String(body?.prayerPlace || '').trim().slice(0, 255)
-  // The clock as the mosque admin sees it; the server doesn't know the mosque's time zone.
+  return { deceasedName, afterPrayer, beforePrayer, prayerAt, prayerPlace, burial, note, community, ...noticeTimeFromBody(body) }
+}
+
+/** The clock as the mosque admin sees it; the server doesn't know the mosque's time zone. */
+export function noticeTimeFromBody(body) {
   const clock = /^\d{1,2}:\d{2} (AM|PM)$/.test(String(body?.clock || '')) ? String(body.clock) : ''
-  const tomorrow = body?.tomorrow === true
-  return { deceasedName, afterPrayer, beforePrayer, prayerAt, prayerPlace, burial, note, community, clock, tomorrow }
+  return { clock, tomorrow: body?.tomorrow === true }
+}
+
+/**
+ * Books a reminder for now, so two taps can't send two. Returns the janaza, or `{ error, status }`.
+ * `undo` gives the turn back when sending fails.
+ */
+export async function claimJanazaReminder(client, id, mosqueDbId) {
+  const now = new Date()
+  const { rows } = await client.query('SELECT reminded_at FROM mosque_janaza WHERE id = $1 AND mosque_id = $2', [id, mosqueDbId])
+  if (!rows[0]) return { error: 'Janaza not found', status: 404 }
+  const { rows: claimed } = await client.query(
+    `UPDATE mosque_janaza SET reminded_at = $1
+     WHERE id = $2 AND prayer_at > $1 AND (reminded_at IS NULL OR reminded_at <= $3)
+     RETURNING id`,
+    [now, id, new Date(now.getTime() - REMIND_EVERY_MS)],
+  )
+  const janaza = await fetchJanazaById(client, id)
+  if (!janaza) return { error: 'Janaza not found', status: 404 }
+  if (!claimed.length) {
+    return new Date(janaza.prayerAt) <= now
+      ? { error: 'The janaza time has passed', status: 409 }
+      : { error: 'Followers were reminded less than an hour ago', status: 429 }
+  }
+  const undo = () => client.query('UPDATE mosque_janaza SET reminded_at = $1 WHERE id = $2', [rows[0].reminded_at, id])
+  return { janaza, undo }
 }
 
 /** "Tomorrow, before Asr, 4:45 PM · Eidgah · note" for the followers' notification. */

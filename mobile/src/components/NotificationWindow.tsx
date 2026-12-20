@@ -56,7 +56,7 @@ export function NotificationWindow({ item, entry, hasPage, onOpenPage, onListen,
 
   const look = LOOKS[item.type] ?? OTHER
   const mosque = placeName(entry?.mosqueName || item.mosqueName)
-  const janaza = entry?.janaza ?? null
+  const janaza = item.janaza ?? entry?.janaza ?? null
   const live = onAir && (item.type === 'azan_alert' || (item.type === 'live_announcement' && !entry?.announcement))
   const label = t((TYPE_LABEL as Record<string, TranslationKey | undefined>)[item.type] ?? 'more.notifications')
   const big = (text: string) => <Text style={[styles.title, scriptTextStyle(21, language)]}>{text}</Text>

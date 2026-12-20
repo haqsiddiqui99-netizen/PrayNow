@@ -1,25 +1,16 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { showToast } from '@/src/components/AppToast'
 import { paperColors } from '@/src/constants/theme'
 import { useAuth } from '@/src/context/AuthContext'
 import { useTheme } from '@/src/context/ThemeContext'
 import { fetchAppUser, updateAppUser, type AppUserDetail, type UserPlan } from '@/src/services/api'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
+import { confirmAction } from '@/src/utils/confirm'
 import { shortDate, timeAgo } from '@/src/utils/timeAgo'
 
 const ROLE_LABEL: Record<string, string> = { app_user: 'App user', mosque_manager: 'Mosque admin', admin: 'Owner' }
-
-function confirmAction(title: string, message: string, ok: string): Promise<boolean> {
-  if (Platform.OS === 'web') return Promise.resolve(window.confirm(`${title}\n\n${message}`))
-  return new Promise((resolve) =>
-    Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-      { text: ok, style: 'destructive', onPress: () => resolve(true) },
-    ]),
-  )
-}
 
 function inMonths(n: number) {
   const d = new Date()
