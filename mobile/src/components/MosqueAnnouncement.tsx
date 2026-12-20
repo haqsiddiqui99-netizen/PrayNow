@@ -54,33 +54,30 @@ export function MosqueAnnouncement({
   }
 
   const busy = phase !== 'idle'
-  if (!open && !busy && !last && !note && !error) return null
+  /** Always on screen, so admins know it exists; grey until an azan has ended. */
+  const closed = !open && !busy
 
   return (
     <View style={styles.wrap}>
-      {open || busy ? (
-        <>
-          <Pressable
-            onPress={() => void control.start()}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy, busy }}
-            style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-            <View style={styles.knob}>
-              {busy ? (
-                <ActivityIndicator size="small" color={paper.accent} />
-              ) : (
-                <Ionicons name="megaphone-outline" size={18} color={paper.accent} />
-              )}
-            </View>
-            <View style={styles.copy}>
-              <Text style={styles.title}>{phase === 'starting' ? t('ann.starting') : phase === 'saving' ? t('ann.sending') : t('ann.make')}</Text>
-              {busy ? null : <Text style={styles.titleSub}>{t('ann.makeSub')}</Text>}
-            </View>
-          </Pressable>
-          {busy ? null : <Text style={styles.hint}>{t('ann.window')}</Text>}
-        </>
-      ) : null}
+      <Pressable
+        onPress={() => void control.start()}
+        disabled={busy || closed}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: busy || closed, busy }}
+        style={({ pressed }) => [styles.button, closed && styles.buttonClosed, pressed && styles.pressed]}>
+        <View style={[styles.knob, closed && styles.knobClosed]}>
+          {busy ? (
+            <ActivityIndicator size="small" color={paper.accent} />
+          ) : (
+            <Ionicons name="megaphone-outline" size={18} color={closed ? paper.muted : paper.accent} />
+          )}
+        </View>
+        <View style={styles.copy}>
+          <Text style={[styles.title, closed && styles.textClosed]}>{phase === 'starting' ? t('ann.starting') : phase === 'saving' ? t('ann.sending') : t('ann.make')}</Text>
+          {busy ? null : <Text style={[styles.titleSub, closed && styles.textClosed]}>{t(closed ? 'ann.closed' : 'ann.makeSub')}</Text>}
+        </View>
+      </Pressable>
+      {open && !busy ? <Text style={styles.hint}>{t('ann.window')}</Text> : null}
       {note ? <Text style={styles.hint}>{note}</Text> : null}
       {error ? <Text style={styles.warn}>{error}</Text> : null}
 
@@ -136,6 +133,9 @@ const useStyles = makeStyles(({ mode }) => {
       borderRadius: 999,
       backgroundColor: paper.accent,
     },
+    buttonClosed: { backgroundColor: paper.chip },
+    knobClosed: { backgroundColor: paper.card },
+    textClosed: { color: paper.muted },
     pressed: { opacity: 0.8 },
     knob: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: paper.onAccent },
     copy: { flex: 1, minWidth: 0 },
