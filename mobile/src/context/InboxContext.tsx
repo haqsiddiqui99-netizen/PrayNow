@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { AppState, Platform } from 'react-native'
 import { router } from 'expo-router'
+import { KeepAnnouncementBar } from '@/src/components/KeepAnnouncementBar'
 import { NotificationPopup } from '@/src/components/NotificationPopup'
 import { useAuth } from '@/src/context/AuthContext'
 import {
@@ -22,12 +23,21 @@ import { listenForPushOpens, listenForPushArrivals, registerForPushNotifications
 import { setNotificationBarReady } from '@/src/services/notificationDisplay'
 import { showToast } from '@/src/components/AppToast'
 import { useLanguage } from '@/src/context/LanguageContext'
-import { getAzanState, toggleLiveAzan } from '@/src/utils/azanAudio'
+import { getAllLiveSessions, observeLiveSessions } from '@/src/store/liveAzanSessions'
+import { getAzanState, listenForHeardAnnouncements, toggleLiveAzan, type HeardAnnouncement } from '@/src/utils/azanAudio'
 import { addToBar, barItemFromInbox, barItemFromPush, type BarItem } from '@/src/utils/notificationBar'
 import { notificationHref } from '@/src/utils/notificationRoute'
 
 /** The web app has no push, so it checks for new notifications this often while the page is in view. */
 const WEB_CHECK_MS = 30_000
+/** The server tells the followers just after an announcement starts. */
+const WEB_ANNOUNCEMENT_MS = 1500
+
+/** Someone already listening doesn't need to be told. */
+function alreadyHearing(item: BarItem) {
+  const state = getAzanState()
+  return item.type === 'live_announcement' && state.playing && state.mosqueId === item.mosqueId
+}
 
 interface InboxContextValue {
   notifications: AppNotification[]
@@ -48,6 +58,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false)
   /** Waiting for the bar at the bottom; the first one is on screen. */
   const [bar, setBar] = useState<BarItem[]>([])
+  const [heard, setHeard] = useState<HeardAnnouncement | null>(null)
   /** Ids already loaded once, so only notifications that arrive later pop up. Null until the first load. */
   const seen = useRef<Set<string> | null>(null)
 
@@ -57,6 +68,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       setUnreadCount(0)
       seen.current = null
       setBar([])
+      setHeard(null)
       return
     }
     setLoading(true)
@@ -66,7 +78,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       const fresh = known ? data.notifications.filter((n) => !n.read && !known.has(n.id)) : []
       seen.current = new Set([...(known ?? []), ...data.notifications.map((n) => n.id)])
       // On a phone the push itself brings up the bar.
-      if (fresh.length && Platform.OS === 'web') setBar((queue) => addToBar(queue, fresh.map(barItemFromInbox)))
+      if (fresh.length && Platform.OS === 'web') setBar((queue) => addToBar(queue, fresh.map(barItemFromInbox).filter((item) => !alreadyHearing(item))))
       setNotifications(data.notifications)
       setUnreadCount(data.unreadCount)
     } catch {
@@ -101,7 +113,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     if (!user) return
     const stop = listenForPushArrivals((arrived) => {
       const item = AppState.currentState === 'active' ? barItemFromPush(arrived) : null
-      if (item) setBar((queue) => addToBar(queue, [item]))
+      if (item && !alreadyHearing(item)) setBar((queue) => addToBar(queue, [item]))
       void reload()
     })
     setNotificationBarReady(true)
@@ -118,6 +130,35 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     }, WEB_CHECK_MS)
     return () => clearInterval(timer)
   }, [user, reload])
+
+  // An announcement lasts a minute, so the web app can't wait for its next check.
+  useEffect(() => {
+    if (!user || Platform.OS !== 'web') return
+    let known = new Set<string>()
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const stop = observeLiveSessions(() => {
+      const ids = getAllLiveSessions().filter((s) => s.kind === 'announcement').map((s) => s.sessionId)
+      const started = ids.some((id) => !known.has(id))
+      known = new Set(ids)
+      if (!started) return
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => void reload(), WEB_ANNOUNCEMENT_MS)
+    })
+    return () => {
+      stop()
+      if (timer) clearTimeout(timer)
+    }
+  }, [user, reload])
+
+  // Only someone signed in has an inbox to save it in.
+  useEffect(() => {
+    if (!user) return
+    return listenForHeardAnnouncements(setHeard)
+  }, [user])
+  const closeHeard = useCallback(() => {
+    setHeard(null)
+    void reload()
+  }, [reload])
 
   const current = bar[0] ?? null
   const currentHref = current ? notificationHref(current, user) ?? (current.reminder ? null : '/notifications') : null
@@ -171,7 +212,9 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   return (
     <InboxContext.Provider value={value}>
       {children}
-      {current ? (
+      {heard ? (
+        <KeepAnnouncementBar key={heard.sessionId} heard={heard} onDone={closeHeard} />
+      ) : current ? (
         <NotificationPopup item={current} canOpen={currentHref !== null} onOpen={openBar} onListen={listenFromBar} onClose={closeBar} />
       ) : null}
     </InboxContext.Provider>

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio'
+import { useEffect, useRef } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { getApiBaseUrl } from '@/src/config/api'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
@@ -17,7 +18,11 @@ export function VoiceNotePlayer({ source, tone = 'light' }: { source: string; to
   const player = useAudioPlayer({ uri })
   const status = useAudioPlayerStatus(player)
   const playing = status.playing
-  const duration = status.duration || 0
+  const duration = Number.isFinite(status.duration) ? status.duration : 0
+  const finished = useRef(false)
+  useEffect(() => {
+    if (status.didJustFinish) finished.current = true
+  }, [status.didJustFinish])
   const progress = duration > 0 ? Math.min(1, status.currentTime / duration) : 0
 
   const toggle = async () => {
@@ -26,7 +31,8 @@ export function VoiceNotePlayer({ source, tone = 'light' }: { source: string; to
       return
     }
     await setAudioModeAsync({ playsInSilentMode: true }).catch(() => {})
-    if (duration > 0 && status.currentTime >= duration - 0.2) await player.seekTo(0).catch(() => {})
+    if (finished.current || (duration > 0 && status.currentTime >= duration - 0.2)) await player.seekTo(0).catch(() => {})
+    finished.current = false
     player.play()
   }
 

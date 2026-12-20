@@ -432,6 +432,10 @@ router.get('/mosques/:id/azan/listen', async (req, res) => {
     }
     res.json({
       sessionId: session.id,
+      kind: session.kind,
+      startedAt: session.started_at,
+      // Not worked out on the phone, whose clock can be wrong.
+      startedSecondsAgo: Math.max(0, Math.round((Date.now() - new Date(session.started_at).getTime()) / 1000)),
       channel: session.channel,
       agora: buildAgoraCredentials(session.channel, 'subscriber', 0, sessionSecondsLeft(session)),
     })

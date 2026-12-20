@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Linking, Pressable, Switch, Text, TextInput, View } from 'react-native'
 import { showToast } from '@/src/components/AppToast'
 import { DonateSheet } from '@/src/components/DonateSheet'
 import type { DonationSetup } from '@/src/components/MosqueDonationDetails'
@@ -103,7 +103,7 @@ export function MosqueNeedsSection({ mosqueId, mosqueName }: { mosqueId: string;
 export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: string; donationSetup: DonationSetup }) {
   const styles = useStyles()
   const { mode } = useTheme()
-  const { t } = useLanguage()
+  const { t, digits } = useLanguage()
   const dark = mode === 'dark'
   const ink = dark ? '#EEF1FA' : '#0F1F2E'
   const muted = dark ? '#BDC7E3' : '#5A6676'
@@ -113,6 +113,7 @@ export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: stri
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState('')
   const [target, setTarget] = useState('')
+  const [notify, setNotify] = useState(true)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
 
@@ -134,11 +135,12 @@ export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: stri
     setBusy(true)
     setMessage('')
     try {
-      await createNeed(mosqueId, { kind, title: title.trim(), details: details.trim(), targetAmount: kind === 'fundraising' ? Number(target) || null : null })
+      const { notified } = await createNeed(mosqueId, { notify, kind, title: title.trim(), details: details.trim(), targetAmount: kind === 'fundraising' ? Number(target) || null : null })
       setTitle('')
       setDetails('')
       setTarget('')
-      showToast(t('needs.added'), 'checkmark-circle')
+      setNotify(true)
+      showToast(notified ? digits(t('needs.addedTold', { count: notified })) : t('needs.added'), 'checkmark-circle')
       await refresh()
       void refreshOpenNeeds(true)
     } catch (e) {
@@ -249,6 +251,19 @@ export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: stri
           </View>
         </>
       ) : null}
+      <View style={styles.notify}>
+        <View style={styles.copy}>
+          <Text style={styles.name}>{t('needs.notify')}</Text>
+          <Text style={styles.details}>{t('needs.notifyHint')}</Text>
+        </View>
+        <Switch
+          value={notify}
+          onValueChange={setNotify}
+          accessibilityLabel={t('needs.notify')}
+          trackColor={{ false: dark ? '#33406A' : '#D5DBE3', true: ink }}
+          thumbColor={dark && notify ? '#141B31' : '#FFFFFF'}
+        />
+      </View>
       <Pressable style={[styles.addBtn, busy && styles.dim]} disabled={busy} onPress={() => void add()}>
         {busy ? (
           <ActivityIndicator color={dark ? '#0F1F2E' : '#FFFFFF'} />
@@ -294,6 +309,7 @@ const useStyles = makeStyles(({ mode, colors }) => {
     giveBtn: { backgroundColor: ink },
     giveText: { color: dark ? '#0F1F2E' : '#FFFFFF' },
     payNote: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: dark ? '#3D3420' : '#FBF2DF' },
+    notify: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, paddingHorizontal: 4 },
     payNoteText: { flex: 1, fontFamily: F.semi, fontSize: 12.5, lineHeight: 17, color: ink },
     footnote: { fontFamily: F.medium, fontSize: 11, lineHeight: 15, color: muted },
     title: { fontFamily: F.display, fontSize: 21, lineHeight: 25, color: ink, letterSpacing: -0.3 },

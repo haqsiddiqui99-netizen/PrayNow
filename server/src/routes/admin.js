@@ -31,7 +31,7 @@ import {
 import { eventFieldsFromBody, fetchEventById } from '../services/mosqueEvents.js'
 import { LOCKED_FIELDS, lockedEdits, queueDetailChange } from '../services/mosqueDetailChanges.js'
 import { fetchJanazaById, janazaFieldsFromBody, janazaNotice } from '../services/mosqueJanaza.js'
-import { fetchNeedById, listNeeds, needFieldsFromBody } from '../services/mosqueNeeds.js'
+import { fetchNeedById, listNeeds, needFieldsFromBody, needNotice } from '../services/mosqueNeeds.js'
 import {
   listCityDays,
   dayRowToScheduleAndExtras,
@@ -991,7 +991,17 @@ router.post('/manager/mosques/:id/needs', authMiddleware, requireRole('admin', '
         fields.kind === 'fundraising' ? (fields.target_amount ?? null) : null,
       ],
     )
-    res.status(201).json({ need: await fetchNeedById(client, id) })
+    const need = await fetchNeedById(client, id)
+    let notified = 0
+    if (req.body?.notify !== false) {
+      try {
+        const { rows } = await client.query(`SELECT name FROM mosques WHERE id = $1`, [dbId])
+        notified = (await notifyMosqueSubscribers(client, dbId, needNotice(need, rows[0].name))).notified
+      } catch (err) {
+        console.warn('[notify] need fan-out failed', err instanceof Error ? err.message : err)
+      }
+    }
+    res.status(201).json({ need, notified })
   })
 })
 

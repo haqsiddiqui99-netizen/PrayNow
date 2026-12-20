@@ -6,18 +6,18 @@ import { showToast } from '@/src/components/AppToast'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { AzanBroadcaster, isAgoraNativeAvailable } from '@/src/services/agoraClient'
 import { beatMosqueAzan, startMosqueAzan, stopMosqueAzan, uploadMosqueAzanRecording } from '@/src/services/api'
-import { isMosqueLive, refreshLiveSessions } from '@/src/store/liveAzanSessions'
+import { isAzanOnAir, refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { BroadcastPrayer } from '@/src/types'
 import { AzanEndDetector, SAMPLE_MS } from '@/src/utils/azanEndDetector'
 
 /** The server ends the azan after 15 seconds without one of these. */
-const BEAT_MS = 4000
+export const BEAT_MS = 4000
 
 const KEEP_AWAKE_TAG = 'praynow-azan-broadcast'
 
 let keepAwakeOn = false
 
-async function holdScreenAwake() {
+export async function holdScreenAwake() {
   try {
     await activateKeepAwakeAsync(KEEP_AWAKE_TAG)
     keepAwakeOn = true
@@ -27,7 +27,7 @@ async function holdScreenAwake() {
 }
 
 /** Releasing a lock that never activated throws, so only release our own. */
-function releaseScreenAwake() {
+export function releaseScreenAwake() {
   if (!keepAwakeOn) return
   keepAwakeOn = false
   try {
@@ -37,7 +37,7 @@ function releaseScreenAwake() {
   }
 }
 
-async function ensureMicPermission(): Promise<boolean> {
+export async function ensureMicPermission(): Promise<boolean> {
   if (Platform.OS === 'web') {
     // Asked before going live, so listeners never wait on a permission box. Only opens on https or localhost.
     try {
@@ -96,7 +96,7 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
   const syncLive = useCallback(async () => {
     await refreshLiveSessions()
     // While this phone is sending, keep the stop button even if the server list can't be read.
-    if (mosqueId) setLive(isMosqueLive(mosqueId) || broadcasterRef.current !== null)
+    if (mosqueId) setLive(isAzanOnAir(mosqueId) || broadcasterRef.current !== null)
   }, [mosqueId])
 
   const onStart = useCallback(async (nextPrayer?: BroadcastPrayer) => {
@@ -141,7 +141,7 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
       }
 
       await refreshLiveSessions()
-      setLive(isMosqueLive(mosqueId) || broadcasterRef.current !== null)
+      setLive(isAzanOnAir(mosqueId) || broadcasterRef.current !== null)
     } catch (e) {
       detectorRef.current = null
       await broadcasterRef.current?.stop().catch(() => {})
@@ -219,7 +219,7 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
       const detector = detectorRef.current
       if (!detector) return
       if (detector.ended(Date.now())) void autoStopRef.current()
-      else setStopsIn(detector.stopsIn())
+      else setStopsIn(detector.stopsIn(Date.now()))
     }, 1000)
     return () => clearInterval(timer)
   }, [live])

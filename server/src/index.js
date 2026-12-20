@@ -11,6 +11,8 @@ import adminAccessRoutes from './routes/adminAccess.js'
 import adminUsersRoutes from './routes/adminUsers.js'
 import feedbackRoutes from './routes/feedback.js'
 import donationRoutes from './routes/donations.js'
+import announcementRoutes from './routes/announcements.js'
+import { pruneAnnouncements } from './services/mosqueAnnouncements.js'
 import { pruneScreenshots } from './services/mosqueDonations.js'
 import mosqueSheetRoutes from './routes/mosqueSheet.js'
 import { ensureDatabaseReady } from './db/ensureReady.js'
@@ -136,6 +138,7 @@ app.use('/api', adminAccessRoutes)
 app.use('/api', adminUsersRoutes)
 app.use('/api', feedbackRoutes)
 app.use('/api', donationRoutes)
+app.use('/api', announcementRoutes)
 app.use('/api', mosqueSheetRoutes)
 
 app.use((err, _req, res, _next) => {
@@ -157,6 +160,10 @@ const server = app.listen(port, host, () => {
     withClient(pruneScreenshots).catch((err) => console.warn('Screenshot clean-up failed:', err instanceof Error ? err.message : err))
   void clearScreenshots()
   setInterval(clearScreenshots, 24 * 60 * 60 * 1000).unref()
+  const clearAnnouncements = () =>
+    withClient(pruneAnnouncements).catch((err) => console.warn('Announcement clean-up failed:', err instanceof Error ? err.message : err))
+  void clearAnnouncements()
+  setInterval(clearAnnouncements, 60 * 60 * 1000).unref()
   // Warm Tier-1 city calendars in the background so the first phone open is already correct.
   if (!isMemoryDatabase()) {
     import('./services/ensureCityPrayer.js')

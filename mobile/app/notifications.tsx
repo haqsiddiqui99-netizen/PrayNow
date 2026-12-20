@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { AnnouncementNote } from '@/src/components/AnnouncementNote'
 import { PageHeader, pageBackground } from '@/src/components/PageHeader'
 import { VoiceNotePlayer } from '@/src/components/VoiceNotePlayer'
 import { useAuth } from '@/src/context/AuthContext'
@@ -21,12 +22,14 @@ import { notificationHref } from '@/src/utils/notificationRoute'
 
 const TYPE_LABEL: Record<AppNotification['type'], TranslationKey> = {
   announcement: 'inbox.typeAnnouncement',
+  live_announcement: 'inbox.typeAnnouncement',
   azan_alert: 'inbox.typeAzan',
   facilities: 'inbox.typeFacilities',
   timings: 'inbox.typeTimings',
   correction: 'inbox.typeCorrection',
   janaza: 'inbox.typeJanaza',
   request: 'inbox.typeRequest',
+  need: 'inbox.typeNeed',
   donation: 'inbox.typeDonation',
   receipt: 'inbox.typeDonation',
   pay_details: 'inbox.typeDonation',
@@ -121,14 +124,18 @@ export default function NotificationsScreen() {
                 <Text style={styles.time}>{digits(formatWhen(item.createdAt, locale))}</Text>
               </View>
               <Text style={styles.title} numberOfLines={2}>
-                {item.title}
+                {item.announcement ? t(item.read || !item.voiceNotePath ? 'ann.title' : 'ann.missed') : item.title}
               </Text>
-              {item.body && !(item.voiceNotePath && item.body === 'Voice note') ? (
+              {item.body && !item.announcement && !(item.voiceNotePath && item.body === 'Voice note') ? (
                 <Text style={styles.body} numberOfLines={3}>
                   {item.body}
                 </Text>
               ) : null}
-              {item.voiceNotePath ? <VoiceNotePlayer source={item.voiceNotePath} /> : null}
+              {item.announcement ? (
+                <AnnouncementNote item={item} onChanged={reload} />
+              ) : item.voiceNotePath ? (
+                <VoiceNotePlayer source={item.voiceNotePath} />
+              ) : null}
               <Text style={styles.type}>{t(TYPE_LABEL[item.type] ?? 'inbox.typeTimings')}</Text>
             </Pressable>
           )}

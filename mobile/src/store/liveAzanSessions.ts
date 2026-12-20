@@ -23,9 +23,12 @@ let watching = false
 let appStateSub: { remove: () => void } | null = null
 let inFlight: Promise<void> | null = null
 const listeners = new Set<() => void>()
+/** Told about changes, without keeping the list up to date by themselves. */
+const onlookers = new Set<() => void>()
 
 function notify() {
   listeners.forEach((cb) => cb())
+  onlookers.forEach((cb) => cb())
 }
 
 function apply(next: { sessions: LiveAzanSession[]; key: string }) {
@@ -106,6 +109,14 @@ export function subscribeLiveSessions(cb: () => void): () => void {
   }
 }
 
+/** Hears about changes only while a screen keeps the list up to date. Returns an unsubscribe fn. */
+export function observeLiveSessions(cb: () => void): () => void {
+  onlookers.add(cb)
+  return () => {
+    onlookers.delete(cb)
+  }
+}
+
 /** Force an immediate refresh (e.g. on pull-to-refresh). */
 export function refreshLiveSessions() {
   return poll()
@@ -117,6 +128,12 @@ export function getLiveSession(mosqueId: string): LiveAzanSession | null {
 
 export function isMosqueLive(mosqueId: string): boolean {
   return byMosqueId.has(String(mosqueId))
+}
+
+/** Live with the azan itself, not with an announcement after it. */
+export function isAzanOnAir(mosqueId: string): boolean {
+  const session = getLiveSession(mosqueId)
+  return session !== null && session.kind !== 'announcement'
 }
 
 export function getAllLiveSessions(): LiveAzanSession[] {

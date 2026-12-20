@@ -6,7 +6,9 @@
  * azan is not cut.
  */
 
-/** Unbroken quiet that ends the broadcast, before or after the azan. Longer than any pause inside it. */
+/** Every azan gets at least this long. Nothing but the admin stops it earlier, however quiet it is. */
+export const MIN_AZAN_MS = 3 * 60_000
+/** After that, unbroken quiet that ends the broadcast. Longer than any pause inside the azan. */
 export const QUIET_STOP_MS = 30_000
 /** Quiet after which the admin sees the countdown. */
 export const QUIET_WARN_MS = 15_000
@@ -70,6 +72,7 @@ export class AzanEndDetector {
 
   /** Why the broadcast should end now, or null to carry on. */
   ended(now: number): AzanEnd | null {
+    if (now - this.startedAt < MIN_AZAN_MS) return null
     if (this.quietMs >= QUIET_STOP_MS) return 'quiet'
     if (this.noiseMs >= NOISE_STOP_MS) return 'noise'
     if (this.begunAt != null && now - this.begunAt >= MAX_AZAN_MS) return 'limit'
@@ -79,8 +82,10 @@ export class AzanEndDetector {
   }
 
   /** Seconds left before the broadcast stops, or null while the azan is being heard. */
-  stopsIn(): number | null {
-    const left = Math.min(QUIET_STOP_MS - this.quietMs, NOISE_STOP_MS - this.noiseMs)
+  stopsIn(now: number): number | null {
+    const silence = Math.min(QUIET_STOP_MS - this.quietMs, NOISE_STOP_MS - this.noiseMs)
+    if (silence > QUIET_STOP_MS - QUIET_WARN_MS) return null
+    const left = Math.max(silence, this.startedAt + MIN_AZAN_MS - now)
     if (left > QUIET_STOP_MS - QUIET_WARN_MS) return null
     return Math.max(0, Math.ceil(left / 1000))
   }

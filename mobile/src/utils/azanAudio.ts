@@ -1,7 +1,7 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio'
 import { fetchAzanListenToken, joinLiveAzan, leaveLiveAzan } from '@/src/services/api'
 import { AzanListener, isAgoraNativeAvailable } from '@/src/services/agoraClient'
-import { isMosqueLive, refreshLiveSessions } from '@/src/store/liveAzanSessions'
+import { getLiveSession, isMosqueLive, refreshLiveSessions, subscribeLiveSessions } from '@/src/store/liveAzanSessions'
 
 // CC0 adhan (Wikimedia Commons, "Beautiful adhan"). Used when no live broadcast is on air.
 const ADHAN_RECORDING = require('../../assets/audio/adhan.mp3')
@@ -16,6 +16,122 @@ let currentMosqueId: string | null = null
 let currentSessionKey: string | null = null
 let playing = false
 const stateListeners = new Set<() => void>()
+
+/** After an azan ends, its listeners hear an announcement from the same mosque without tapping again. */
+const FOLLOW_MS = 30 * 60_000
+/** Joining this late still counts as having heard an announcement. */
+const HEARD_FROM_S = 15
+/** The live list can drop a mosque for a moment, so check again before ending. */
+const ENDED_CHECK_MS = 1500
+
+export type HeardAnnouncement = { sessionId: string; mosqueId: string; mosqueName: string }
+
+/** The broadcast being heard now. */
+let onAir: (HeardAnnouncement & { announcement: boolean; startedAt: number; heard: boolean }) | null = null
+let follow: { mosqueId: string; until: number; triedSession: string | null } | null = null
+let stopWatching: (() => void) | null = null
+let endedTimer: ReturnType<typeof setTimeout> | null = null
+const heardListeners = new Set<(heard: HeardAnnouncement) => void>()
+
+/** Calls back when an announcement that was heard live ends. Returns an unsubscribe fn. */
+export function listenForHeardAnnouncements(cb: (heard: HeardAnnouncement) => void): () => void {
+  heardListeners.add(cb)
+  return () => {
+    heardListeners.delete(cb)
+  }
+}
+
+function finishOnAir() {
+  const ended = onAir
+  onAir = null
+  if (!ended?.announcement || !ended.heard) return
+  const { sessionId, mosqueId, mosqueName } = ended
+  heardListeners.forEach((cb) => cb({ sessionId, mosqueId, mosqueName }))
+}
+
+/** The live list is kept up to date only while something is heard or followed. */
+function watchIfNeeded() {
+  const needed = listener !== null || follow !== null
+  if (needed && !stopWatching) stopWatching = subscribeLiveSessions(onLiveList)
+  else if (!needed && stopWatching) {
+    stopWatching()
+    stopWatching = null
+  }
+}
+
+/** The mosque stopped by itself, not the listener. */
+async function endedByMosque(mosqueId: string) {
+  // The list may still show the one that just ended.
+  const ended = onAir?.sessionId ?? null
+  finishOnAir()
+  await stopNow()
+  follow = { mosqueId, until: Date.now() + FOLLOW_MS, triedSession: ended }
+  watchIfNeeded()
+  onLiveList()
+}
+
+function clearEndedTimer() {
+  if (endedTimer) clearTimeout(endedTimer)
+  endedTimer = null
+}
+
+function onLiveList() {
+  if (listener && onAir) {
+    const { mosqueId, sessionId } = onAir
+    const session = getLiveSession(mosqueId)
+    if (session?.sessionId === sessionId) clearEndedTimer()
+    else if (session) {
+      // The list can be older than what is being heard.
+      if (new Date(session.startedAt).getTime() <= onAir.startedAt) return
+      clearEndedTimer()
+      finishOnAir()
+      // The announcement began while still connected from the azan, so all of it is heard.
+      onAir = {
+        sessionId: session.sessionId,
+        mosqueId,
+        mosqueName: session.mosqueName,
+        announcement: session.kind === 'announcement',
+        startedAt: new Date(session.startedAt).getTime(),
+        heard: true,
+      }
+      void countIfLive(mosqueId)
+    } else if (onAir.announcement && !endedTimer) {
+      endedTimer = setTimeout(() => {
+        endedTimer = null
+        void inTurn(async () => {
+          if (onAir?.sessionId === sessionId && !isMosqueLive(mosqueId)) await endedByMosque(mosqueId)
+        })
+      }, ENDED_CHECK_MS)
+    }
+    return
+  }
+  if (!follow) return
+  if (Date.now() > follow.until) {
+    follow = null
+    watchIfNeeded()
+    return
+  }
+  const session = getLiveSession(follow.mosqueId)
+  if (session?.kind !== 'announcement' || session.sessionId === follow.triedSession) return
+  follow.triedSession = session.sessionId
+  const { mosqueId } = follow
+  void inTurn(() => joinAnnouncement(mosqueId)).catch(() => {})
+}
+
+async function joinAnnouncement(mosqueId: string) {
+  // Something else was started, or it was stopped, while this waited its turn.
+  if (follow?.mosqueId !== mosqueId || listener || playing || !isMosqueLive(mosqueId)) return
+  await setAudioModeAsync({ playsInSilentMode: true }).catch(() => {})
+  if (await connectLive(mosqueId)) nowLive(mosqueId, `${mosqueId}-live`)
+}
+
+function nowLive(mosqueId: string, sessionKey: string) {
+  currentMosqueId = mosqueId
+  currentSessionKey = sessionKey
+  playing = true
+  notify()
+  void countIfLive(mosqueId)
+}
 
 let queue: Promise<unknown> = Promise.resolve()
 /** One start or stop at a time: an old stop that is still finishing must never close a newer azan. */
@@ -99,9 +215,13 @@ export function stopAzan(): Promise<void> {
 
 async function stopNow() {
   countRun += 1
+  onAir = null
+  follow = null
+  clearEndedTimer()
   void leaveCounted()
   const active = listener
   listener = null
+  watchIfNeeded()
   if (active) {
     try {
       await active.stop()
@@ -152,15 +272,25 @@ export function toggleLiveAzan(mosqueId: string, sessionKey: string): Promise<vo
 }
 
 async function connectLive(mosqueId: string): Promise<boolean> {
-  const { agora } = await fetchAzanListenToken(mosqueId)
+  const joined = await fetchAzanListenToken(mosqueId)
+  const { agora } = joined
   if (!agora.configured || !agora.appId) return false
   const next = new AzanListener()
   await next.start(agora, () => {
     void inTurn(async () => {
-      if (listener === next) await stopNow()
+      if (listener === next) await endedByMosque(mosqueId)
     })
   })
   listener = next
+  onAir = {
+    sessionId: joined.sessionId,
+    mosqueId,
+    mosqueName: getLiveSession(mosqueId)?.mosqueName ?? '',
+    announcement: joined.kind === 'announcement',
+    startedAt: joined.startedAt ? new Date(joined.startedAt).getTime() : Date.now(),
+    heard: (joined.startedSecondsAgo ?? Infinity) <= HEARD_FROM_S,
+  }
+  watchIfNeeded()
   return true
 }
 
@@ -185,11 +315,7 @@ async function toggleLiveNow(mosqueId: string, sessionKey: string) {
       connected = await connectLive(mosqueId)
     }
     if (connected) {
-      currentMosqueId = mosqueId
-      currentSessionKey = sessionKey
-      playing = true
-      notify()
-      void countIfLive(mosqueId)
+      nowLive(mosqueId, sessionKey)
       return
     }
   }

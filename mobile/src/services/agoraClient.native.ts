@@ -43,6 +43,8 @@ export type BroadcastEvents = {
   /** Microphone level, 0–255, every `levelEveryMs`. */
   onLevel?: (volume: number) => void
   levelEveryMs?: number
+  /** Keep a recording. Phones always do; a browser only when asked. */
+  record?: boolean
   /** The server's time limit for this azan was reached. */
   onExpired?: () => void
 }

@@ -97,7 +97,7 @@ export function HomeMosqueCard({
 
   const status =
     phase === 'live'
-      ? t('mosque.liveNow')
+      ? t(liveSession?.kind === 'announcement' ? 'ann.liveNow' : 'mosque.liveNow')
       : phase === 'after'
         ? t('mosque.namazAt', { time: jamat })
         : t('mosque.azanIn', { name: prayerName(focus), duration: formatDuration(minsToAzan) })
@@ -184,7 +184,7 @@ export function HomeMosqueCard({
 
         <View style={styles.times}>
           <View style={[styles.tile, phase === 'live' && styles.tileLive, phase === 'before' && styles.tileSoon]}>
-            <Text style={styles.tileLabel}>{phase === 'live' ? t('mosque.azanLive') : t('mosque.azan')}</Text>
+            <Text style={styles.tileLabel}>{phase === 'live' && liveSession?.kind !== 'announcement' ? t('mosque.azanLive') : t('mosque.azan')}</Text>
             <Text style={styles.tileTime}>
               {digits(azanClock.time)}
               {azanClock.mer ? <Text style={styles.mer}> {merLabel(azanClock.mer)}</Text> : null}

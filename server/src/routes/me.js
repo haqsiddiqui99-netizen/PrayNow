@@ -232,15 +232,18 @@ router.get('/me/notifications', authMiddleware, async (req, res) => {
   try {
     const rows = await withClient(async (client) => {
       const { rows: list } = await client.query(
-        `SELECT n.id, n.type, n.title, n.body, n.read_at, n.created_at, n.voice_note_id,
+        `SELECT n.id, n.type, n.title, n.body, n.read_at, n.created_at, COALESCE(n.voice_note_id, v.id) AS voice_note_id,
+                n.session_id, n.expires_at, n.kept, s.status AS session_status,
                 COALESCE(m.legacy_id::text, m.id::text) AS mosque_id,
                 m.name AS mosque_name
          FROM notifications n
          LEFT JOIN mosques m ON m.id = n.mosque_id
-         WHERE n.user_id = $1
+         LEFT JOIN mosque_voice_notes v ON v.session_id = n.session_id
+         LEFT JOIN mosque_live_azan_sessions s ON s.id = n.session_id
+         WHERE n.user_id = $1 AND (n.expires_at IS NULL OR n.expires_at > $2)
          ORDER BY n.created_at DESC
          LIMIT 100`,
-        [req.user.sub],
+        [req.user.sub, new Date()],
       )
       return list.map((r) => ({
         id: r.id,
@@ -250,6 +253,9 @@ router.get('/me/notifications', authMiddleware, async (req, res) => {
         mosqueId: r.mosque_id ? String(r.mosque_id) : null,
         mosqueName: r.mosque_name || '',
         voiceNotePath: r.voice_note_id ? `/api/voice-notes/${r.voice_note_id}` : null,
+        announcement: r.session_id
+          ? { sessionId: r.session_id, live: r.session_status === 'live', expiresAt: r.expires_at, saved: Boolean(r.kept) }
+          : null,
         read: Boolean(r.read_at),
         createdAt: r.created_at,
       }))

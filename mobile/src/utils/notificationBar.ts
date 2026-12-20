@@ -17,6 +17,8 @@ export type BarItem = {
 }
 
 const REMINDERS = new Set(['prayer_reminder', 'mosque_reminder', 'event_reminder'])
+/** Over soon, so these go first. */
+const LIVE = new Set(['azan_alert', 'live_announcement'])
 /** More than this at once would keep the bar up for too long; the rest wait in the inbox. */
 const MAX_WAITING = 5
 
@@ -57,14 +59,14 @@ export function barItemFromInbox(item: AppNotification): BarItem {
   }
 }
 
-/** Adds to the waiting line: azan first, then in order of arrival. The one on screen is never pushed aside. */
+/** Adds to the waiting line: live ones first, then in order of arrival. The one on screen is never pushed aside. */
 export function addToBar(queue: BarItem[], items: BarItem[]): BarItem[] {
   const next = [...queue]
   for (const item of items) {
     if (next.some((q) => q.key === item.key)) continue
-    if (item.type === 'azan_alert') {
+    if (LIVE.has(item.type)) {
       let at = next.length ? 1 : 0
-      while (at < next.length && next[at].type === 'azan_alert') at++
+      while (at < next.length && LIVE.has(next[at].type)) at++
       next.splice(at, 0, item)
     } else {
       next.push(item)

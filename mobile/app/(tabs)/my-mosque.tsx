@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AdminRoleCard } from '@/src/components/AdminRoleCard'
 import { GradientFill } from '@/src/components/GradientFill'
 import { MadhabSelect } from '@/src/components/MadhabSelect'
+import { MosqueAnnouncement } from '@/src/components/MosqueAnnouncement'
 import { MosqueCorrectionsManager } from '@/src/components/MosqueCorrectionsManager'
 import { MosqueEventsManager } from '@/src/components/MosqueEventsManager'
 import { MosqueJanazaManager } from '@/src/components/MosqueJanazaManager'
@@ -25,6 +26,7 @@ import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { useAzanBroadcast } from '@/src/hooks/useAzanBroadcast'
+import { useMosqueAnnouncement } from '@/src/hooks/useMosqueAnnouncement'
 import { useLiveSession } from '@/src/hooks/useLiveAzanSession'
 import {
   fetchManagerMosques,
@@ -174,6 +176,7 @@ export default function MyMosqueTab() {
   const recordStarted = useRef(0)
 
   const broadcast = useAzanBroadcast(mosque?.id)
+  const announcement = useMosqueAnnouncement(mosque?.id, broadcast.live)
   const listeners = useLiveSession(mosque?.id || '')?.listeners ?? 0
 
   const applyMosque = useCallback((next: Mosque) => {
@@ -203,11 +206,12 @@ export default function MyMosqueTab() {
       if (!isMosqueAdmin(user)) return undefined
       void load()
       void broadcast.syncLive()
+      void announcement.reload()
       const timer = setInterval(() => {
         if (AppState.currentState === 'active') void refreshLiveSessions()
       }, 5000)
       return () => clearInterval(timer)
-    }, [broadcast.syncLive, load, user]),
+    }, [announcement.reload, broadcast.syncLive, load, user]),
   )
 
   useEffect(() => {
@@ -454,6 +458,8 @@ export default function MyMosqueTab() {
               {alertNote || t('admin.alertHint')}
             </Text>
 
+            {/* One microphone: no azan button while the announcement uses it. */}
+            {announcement.phase === 'idle' ? (
             <View style={styles.liveWrap}>
               <TabLiveButton
                 isLive={broadcast.live}
@@ -470,10 +476,12 @@ export default function MyMosqueTab() {
                 }}
               />
             </View>
-            {broadcast.live || broadcast.hint ? (
+            ) : null}
+            {announcement.phase === 'idle' && (broadcast.live || broadcast.hint) ? (
               <Text style={styles.hint}>{broadcast.live ? t('cast.autoNote') : broadcast.hint}</Text>
             ) : null}
             {broadcast.error ? <Text style={styles.warn}>{broadcast.error}</Text> : null}
+            {broadcast.busy ? null : <MosqueAnnouncement control={announcement} azanLive={broadcast.live} listeners={listeners} now={now} />}
           </Panel>
 
           {/* Message followers */}

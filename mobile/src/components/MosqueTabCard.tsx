@@ -612,7 +612,9 @@ export function MosqueTabCard({
   const [correctionOpen, setCorrectionOpen] = useState(false)
   const now = useSharedNow()
   const broadcast = useMosqueLive(mosque.id)
-  const listeners = useLiveSession(mosque.id)?.listeners ?? 0
+  const liveSession = useLiveSession(mosque.id)
+  const listeners = liveSession?.listeners ?? 0
+  const announcing = liveSession?.kind === 'announcement'
   const [playing, setPlaying] = useState(
     () => getAzanState().id === `${mosque.id}-live` && getAzanState().playing,
   )
@@ -940,8 +942,8 @@ export function MosqueTabCard({
           </View>
           <View style={styles.pTimes}>
             <View style={styles.pTime}>
-              <Text style={[styles.pTimeLabel, isLive && { color: liveText }]}>{t('mosque.azan')}</Text>
-              <Text style={[styles.pTimeValue, isLive && { color: liveText }]}>
+              <Text style={[styles.pTimeLabel, isLive && !announcing && { color: liveText }]}>{t('mosque.azan')}</Text>
+              <Text style={[styles.pTimeValue, isLive && !announcing && { color: liveText }]}>
                 {digits(azanClock.time)}
                 {azanClock.mer ? <Text style={styles.pMer}> {merLabel(azanClock.mer)}</Text> : null}
               </Text>
@@ -961,6 +963,7 @@ export function MosqueTabCard({
           <TabLiveButton
             isLive={isLive}
             isPlaying={playing || playingLast}
+            title={announcing && !playing ? t('ann.listen') : undefined}
             onPress={() => void onLive()}
             listeners={listeners}
             azanTime={azanLabel}

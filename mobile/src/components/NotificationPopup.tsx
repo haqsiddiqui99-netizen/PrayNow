@@ -29,8 +29,10 @@ const LOOKS: Record<string, Look> = {
   timings: { icon: 'time-outline', ...GREEN },
   facilities: { icon: 'business-outline', ...GREEN },
   announcement: { icon: 'megaphone-outline', ...GOLD },
+  live_announcement: { icon: 'megaphone-outline', ...RED },
   correction: { icon: 'create-outline', ...INK },
   request: { icon: 'document-text-outline', ...INK },
+  need: { icon: 'hand-left-outline', ...GOLD },
   donation: { icon: 'heart-outline', ...GOLD },
   receipt: { icon: 'receipt-outline', ...GREEN },
   pay_details: { icon: 'heart-outline', ...INK },
@@ -83,13 +85,13 @@ export function NotificationPopup({
   const insets = useSafeAreaInsets()
   const onTabs = useSegments()[0] === '(tabs)'
   const keyboard = useKeyboardCover()
-  const live = useMosqueLive(item.mosqueId ?? '') && item.type === 'azan_alert'
+  const live = useMosqueLive(item.mosqueId ?? '') && (item.type === 'azan_alert' || item.type === 'live_announcement')
   const look = LOOKS[item.type] ?? OTHER
   const closeRef = useRef(onClose)
   closeRef.current = onClose
 
   useEffect(() => {
-    const timer = setTimeout(() => closeRef.current(), item.type === 'azan_alert' || item.type === 'janaza' ? URGENT_MS : VISIBLE_MS)
+    const timer = setTimeout(() => closeRef.current(), item.type === 'azan_alert' || item.type === 'live_announcement' || item.type === 'janaza' ? URGENT_MS : VISIBLE_MS)
     return () => clearTimeout(timer)
   }, [item.key, item.type])
 

@@ -198,6 +198,8 @@ export async function fetchMosques(): Promise<Mosque[]> {
 
 export interface LiveAzanSession {
   sessionId: string
+  /** Missing from an older server, which only has azans. */
+  kind?: 'azan' | 'announcement'
   mosqueId: string
   mosqueName: string
   area: string
@@ -242,12 +244,15 @@ export type AgoraCredentials = {
 /** Listener token for a mosque that is broadcasting live right now. */
 export async function fetchAzanListenToken(mosqueId: string): Promise<{
   sessionId: string
+  kind?: 'azan' | 'announcement'
+  startedAt?: string
+  startedSecondsAgo?: number
   channel: string
   agora: AgoraCredentials
 }> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/mosques/${mosqueId}/azan/listen`)
   if (!res.ok) await parseError(res, 'Mosque is not live')
-  return (await res.json()) as { sessionId: string; channel: string; agora: AgoraCredentials }
+  return (await res.json()) as Awaited<ReturnType<typeof fetchAzanListenToken>>
 }
 
 export async function fetchLiveAzanStatus(): Promise<{ agoraConfigured: boolean; liveCount: number }> {
@@ -679,12 +684,14 @@ export async function registerPushToken(token: string, platform = 'unknown'): Pr
 
 export type AppNotification = {
   id: string
-  type: 'timings' | 'announcement' | 'azan_alert' | 'facilities' | 'correction' | 'janaza' | 'request' | 'donation' | 'receipt' | 'pay_details'
+  type: 'timings' | 'announcement' | 'azan_alert' | 'facilities' | 'correction' | 'janaza' | 'request' | 'donation' | 'receipt' | 'pay_details' | 'need' | 'live_announcement'
   title: string
   body: string
   mosqueId: string | null
   mosqueName: string
   voiceNotePath?: string | null
+  /** Only for a live announcement, which goes away at `expiresAt`. */
+  announcement?: { sessionId: string; live: boolean; expiresAt: string; saved: boolean } | null
   read: boolean
   createdAt: string
 }
@@ -1371,14 +1378,15 @@ export async function fetchManagerNeeds(mosqueId: string): Promise<MosqueNeed[]>
   return ((await res.json()) as { needs?: MosqueNeed[] }).needs ?? []
 }
 
-export async function createNeed(mosqueId: string, body: MosqueNeedInput): Promise<MosqueNeed> {
+/** `notify` tells the mosque's followers; `notified` is how many were told. */
+export async function createNeed(mosqueId: string, body: MosqueNeedInput & { notify: boolean }): Promise<{ need: MosqueNeed; notified?: number }> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/needs`, {
     method: 'POST',
     headers: await authHeaders(),
     body: JSON.stringify(body),
   })
   if (!res.ok) await parseError(res, 'Failed to add need')
-  return ((await res.json()) as { need: MosqueNeed }).need
+  return (await res.json()) as { need: MosqueNeed; notified?: number }
 }
 
 export async function updateNeed(

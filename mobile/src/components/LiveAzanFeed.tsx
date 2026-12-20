@@ -708,9 +708,10 @@ const LiveCard = memo(function LiveCard({
   const ago = Math.max(1, nowMin - slot.azanMin)
   let left = slot.jamatMin - nowMin
   if (left < 0 && slot.jamatMin < slot.azanMin) left += 1440
+  const session = getLiveSession(mosque.id)
   const status =
-    left > 0 ? t('feed.began', { ago: formatDuration(ago), left: formatDuration(left) }) : t('feed.jamatTime')
-  const listeners = getLiveSession(mosque.id)?.listeners ?? 0
+    session?.kind === 'announcement' ? t('ann.liveNow') : left > 0 ? t('feed.began', { ago: formatDuration(ago), left: formatDuration(left) }) : t('feed.jamatTime')
+  const listeners = session?.listeners ?? 0
 
   return (
     <Animated.View entering={FadeInDown.duration(280)} style={[styles.card, playing && styles.cardPlaying]}>

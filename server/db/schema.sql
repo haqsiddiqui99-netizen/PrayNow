@@ -116,6 +116,8 @@ CREATE TABLE IF NOT EXISTS mosque_live_azan_sessions (
 ALTER TABLE mosque_live_azan_sessions ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
 -- 'lost' when the app went silent. Such an azan resumes if the app comes back.
 ALTER TABLE mosque_live_azan_sessions ADD COLUMN IF NOT EXISTS end_reason VARCHAR(16);
+-- 'azan', or 'announcement' for the one minute a mosque can speak after it.
+ALTER TABLE mosque_live_azan_sessions ADD COLUMN IF NOT EXISTS kind VARCHAR(16) NOT NULL DEFAULT 'azan';
 
 CREATE INDEX IF NOT EXISTS idx_azan_sessions_mosque ON mosque_live_azan_sessions(mosque_id);
 CREATE INDEX IF NOT EXISTS idx_azan_sessions_status ON mosque_live_azan_sessions(status);
@@ -253,7 +255,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   mosque_id   UUID REFERENCES mosques(id) ON DELETE SET NULL,
-  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details')),
+  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement')),
   title       VARCHAR(255) NOT NULL,
   body        TEXT NOT NULL DEFAULT '',
   voice_note_id UUID,
@@ -306,6 +308,15 @@ ALTER TABLE mosques ADD COLUMN IF NOT EXISTS taraweeh_rakahs INTEGER NOT NULL DE
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS taraweeh_night INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS venue_type VARCHAR(16) NOT NULL DEFAULT 'mosque';
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS voice_note_id UUID;
+
+-- A live announcement: its inbox entry goes away at expires_at, later when the user saved it (kept).
+-- The recording is found through the session, because it arrives after the entries are made.
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS session_id UUID;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kept BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE mosque_voice_notes ADD COLUMN IF NOT EXISTS session_id UUID;
+CREATE INDEX IF NOT EXISTS idx_notifications_session ON notifications(session_id);
+CREATE INDEX IF NOT EXISTS idx_voice_notes_session ON mosque_voice_notes(session_id);
 
 -- A signed-in user asks for a mosque to be added; an app admin approves or rejects.
 -- Approving copies the request into mosques and records the new id here.
@@ -464,7 +475,7 @@ CREATE INDEX IF NOT EXISTS idx_mosque_needs_mosque ON mosque_needs(mosque_id, st
 -- Existing installs: widen the notification types for correction, janaza and mosque request alerts.
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
-  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details'));
+  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement'));
 
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS facilities TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS timings TEXT NOT NULL DEFAULT '';

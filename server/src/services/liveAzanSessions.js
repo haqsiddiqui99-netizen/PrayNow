@@ -9,23 +9,26 @@ import { closeAllListens } from './azanUsage.js'
 
 /** Hard limit for one azan, above the app's own limit. It also covers older apps, which send no heartbeat. */
 export const MAX_SESSION_MS = 10 * 60 * 1000
+/** An announcement is one minute; the app stops it. The rest is for connecting, and for a phone that hangs. */
+const MAX_ANNOUNCEMENT_MS = 75 * 1000
+const limitOf = (session) => (session.kind === 'announcement' ? MAX_ANNOUNCEMENT_MS : MAX_SESSION_MS)
 /** The admin's app was closed, switched off or lost its network: no heartbeat for this long. */
 export const LOST_AFTER_MS = 15 * 1000
 
 /** Seconds this session may still run. Agora passes last no longer, so Agora cuts the sound itself. */
 export function sessionSecondsLeft(session) {
-  const left = new Date(session.started_at).getTime() + MAX_SESSION_MS - Date.now()
+  const left = new Date(session.started_at).getTime() + limitOf(session) - Date.now()
   return Math.max(30, Math.ceil(left / 1000))
 }
 
 /** Ends sessions past the limit or gone silent. Run before reading live sessions, so none can stay live for hours. */
 export async function endExpiredSessions(client) {
   const { rows } = await client.query(
-    `SELECT id, started_at, last_seen_at FROM mosque_live_azan_sessions WHERE status = 'live'`,
+    `SELECT id, kind, started_at, last_seen_at FROM mosque_live_azan_sessions WHERE status = 'live'`,
   )
   const now = Date.now()
   for (const row of rows) {
-    const limit = new Date(row.started_at).getTime() + MAX_SESSION_MS
+    const limit = new Date(row.started_at).getTime() + limitOf(row)
     const seen = row.last_seen_at ? new Date(row.last_seen_at).getTime() : null
     const over = now >= limit
     const lost = seen != null && now - seen >= LOST_AFTER_MS
@@ -49,13 +52,13 @@ export async function endExpiredSessions(client) {
 export async function beatSession(client, { mosqueDbId, sessionId }) {
   await endExpiredSessions(client)
   const { rows } = await client.query(
-    'SELECT id, status, end_reason, started_at FROM mosque_live_azan_sessions WHERE mosque_id = $1 ORDER BY started_at DESC LIMIT 1',
+    'SELECT id, kind, status, end_reason, started_at FROM mosque_live_azan_sessions WHERE mosque_id = $1 ORDER BY started_at DESC LIMIT 1',
     [mosqueDbId],
   )
   const latest = rows[0]
   if (!latest || latest.id !== sessionId) return false
   if (latest.status !== 'live' && latest.end_reason !== 'lost') return false
-  if (Date.now() - new Date(latest.started_at).getTime() >= MAX_SESSION_MS) return false
+  if (Date.now() - new Date(latest.started_at).getTime() >= limitOf(latest)) return false
   // The same condition again, so a stop arriving at this moment wins.
   const { rows: alive } = await client.query(
     `UPDATE mosque_live_azan_sessions SET status = 'live', ended_at = NULL, end_reason = NULL, last_seen_at = $2
@@ -81,7 +84,7 @@ export async function getLiveSessionForMosque(client, mosqueDbId) {
  * Start (or return the existing) live session for a mosque.
  * Ends any stale live sessions for the same mosque first.
  */
-export async function startSession(client, { mosqueDbId, prayerName = null, userId = null, heartbeat = false }) {
+export async function startSession(client, { mosqueDbId, prayerName = null, userId = null, heartbeat = false, kind = 'azan' }) {
   await closeAllListens(client, mosqueDbId)
   await client.query(
     `UPDATE mosque_live_azan_sessions
@@ -95,10 +98,10 @@ export async function startSession(client, { mosqueDbId, prayerName = null, user
   // The server's clock, not the database's: the 15-second and 10-minute rules compare against it.
   const now = new Date()
   const { rows } = await client.query(
-    `INSERT INTO mosque_live_azan_sessions (id, mosque_id, prayer_name, channel, started_by, status, last_seen_at, started_at)
-     VALUES ($1, $2, $3, $4, $5, 'live', $6, $7)
+    `INSERT INTO mosque_live_azan_sessions (id, mosque_id, prayer_name, channel, started_by, status, last_seen_at, started_at, kind)
+     VALUES ($1, $2, $3, $4, $5, 'live', $6, $7, $8)
      RETURNING *`,
-    [id, mosqueDbId, prayerName, channel, userId, heartbeat ? now : null, now],
+    [id, mosqueDbId, prayerName, channel, userId, heartbeat ? now : null, now, kind],
   )
   return rows[0]
 }
@@ -123,7 +126,7 @@ export async function stopSession(client, { mosqueDbId, recordingUrl = null }) {
 export async function getLiveSessions(client) {
   await endExpiredSessions(client)
   const { rows } = await client.query(
-    `SELECT s.id, s.channel, s.prayer_name, s.listeners, s.started_at,
+    `SELECT s.id, s.kind, s.channel, s.prayer_name, s.listeners, s.started_at,
             m.id AS mosque_db_id, m.legacy_id, m.name AS mosque_name, m.area, m.city,
             m.lat, m.lng
      FROM mosque_live_azan_sessions s
@@ -133,6 +136,7 @@ export async function getLiveSessions(client) {
   )
   return rows.map((r) => ({
     sessionId: r.id,
+    kind: r.kind,
     mosqueId: r.legacy_id || r.mosque_db_id,
     mosqueDbId: r.mosque_db_id,
     mosqueName: r.mosque_name,

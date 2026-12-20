@@ -14,6 +14,8 @@ export type BroadcastEvents = {
   /** Microphone level, 0–255, every `levelEveryMs`. */
   onLevel?: (volume: number) => void
   levelEveryMs?: number
+  /** Keep a recording. Phones always do; a browser only when asked. */
+  record?: boolean
   /** The server's time limit for this azan was reached. */
   onExpired?: () => void
 }
@@ -34,11 +36,40 @@ export function isAgoraNativeAvailable(): boolean {
   return typeof window === 'undefined' || typeof window.RTCPeerConnection !== 'undefined'
 }
 
+/** MP4 first, because iPhones can't play WebM everywhere. */
+const RECORD_TYPES = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/webm']
+
+function recordTrack(track: MediaStreamTrack): { stop: () => Promise<string | null> } | null {
+  try {
+    const mimeType = RECORD_TYPES.find((type) => MediaRecorder.isTypeSupported(type))
+    if (!mimeType) return null
+    const recorder = new MediaRecorder(new MediaStream([track]), { mimeType, audioBitsPerSecond: 64_000 })
+    const parts: Blob[] = []
+    recorder.ondataavailable = (event) => {
+      if (event.data.size) parts.push(event.data)
+    }
+    const finished = new Promise<string | null>((resolve) => {
+      recorder.onstop = () => resolve(parts.length ? URL.createObjectURL(new Blob(parts, { type: mimeType })) : null)
+      recorder.onerror = () => resolve(null)
+    })
+    recorder.start()
+    return {
+      stop: () => {
+        if (recorder.state !== 'inactive') recorder.stop()
+        return finished
+      },
+    }
+  } catch {
+    return null
+  }
+}
+
 /** Mosque admin: publish this computer's microphone to the mosque Agora channel. */
 export class AzanBroadcaster {
   private client: IAgoraRTCClient | null = null
   private track: ILocalAudioTrack | null = null
   private levelTimer: ReturnType<typeof setInterval> | null = null
+  private recorder: ReturnType<typeof recordTrack> = null
 
   async start(creds: AgoraCredentials, events: BroadcastEvents = {}): Promise<void> {
     if (!creds.appId) {
@@ -57,6 +88,7 @@ export class AzanBroadcaster {
       })
       await client.join(creds.appId, creds.channel, creds.token, creds.uid || null)
       await client.publish(track)
+      if (events.record) this.recorder = recordTrack(track.getMediaStreamTrack())
       if (events.onLevel) {
         this.levelTimer = setInterval(() => {
           // The browser gives 0–1; phones give 0–255.
@@ -69,17 +101,20 @@ export class AzanBroadcaster {
     }
   }
 
-  /** Phones return their local recording here. A browser keeps none. */
+  /** Returns the recording's address when one was asked for. */
   async stop(): Promise<string | null> {
     if (this.levelTimer) clearInterval(this.levelTimer)
     this.levelTimer = null
-    const { client, track } = this
+    const { client, track, recorder } = this
     this.client = null
     this.track = null
+    this.recorder = null
+    // Before the microphone closes, or the end would be missing.
+    const recording = recorder ? await recorder.stop() : null
     track?.stop()
     track?.close()
     await client?.leave().catch(() => {})
-    return null
+    return recording
   }
 
   get active() {

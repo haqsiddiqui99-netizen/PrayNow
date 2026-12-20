@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-const TYPES = new Set(['timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details'])
+const TYPES = new Set(['timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement'])
 
 /**
  * Fan-out in-app notifications + Expo push to all subscribers of a mosque.
@@ -13,7 +13,8 @@ export async function notifyMosqueSubscribers(client, mosqueDbId, payload) {
     `SELECT user_id FROM mosque_subscriptions WHERE mosque_id = $1`,
     [mosqueDbId],
   )
-  return notifyUsers(client, subs.map((s) => s.user_id), mosqueDbId, payload)
+  const ids = subs.map((s) => s.user_id).filter((id) => id !== payload.exceptUserId)
+  return notifyUsers(client, ids, mosqueDbId, payload)
 }
 
 /**
@@ -33,9 +34,9 @@ export async function notifyUsers(client, userIds, mosqueDbId, payload) {
 
   for (const userId of unique) {
     await client.query(
-      `INSERT INTO notifications (id, user_id, mosque_id, type, title, body, voice_note_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [randomUUID(), userId, mosqueDbId, type, title, body, voiceNoteId],
+      `INSERT INTO notifications (id, user_id, mosque_id, type, title, body, voice_note_id, session_id, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [randomUUID(), userId, mosqueDbId, type, title, body, voiceNoteId, payload.sessionId || null, payload.expiresAt || null],
     )
   }
 

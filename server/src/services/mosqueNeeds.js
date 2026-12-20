@@ -70,6 +70,20 @@ export async function fetchNeedById(client, id) {
   return rows[0] ? (await withMoney(client, rows, rows[0].mosque_db_id))[0] : null
 }
 
+const KIND_LABEL = { volunteers: 'Volunteers', fundraising: 'Fundraising', items: 'Items' }
+
+/** What followers read when a mosque adds a need. */
+export function needNotice(need, mosqueName) {
+  const label = KIND_LABEL[need.kind]
+  const target = need.targetAmount ? ` (target ₹${need.targetAmount.toLocaleString('en-IN')})` : ''
+  const details = need.details.length > 140 ? `${need.details.slice(0, 139).trimEnd()}…` : need.details
+  return {
+    type: 'need',
+    title: `${mosqueName} needs your help`,
+    body: [`${label ? `${label}: ` : ''}${need.title}${target}`, details].filter(Boolean).join('\n'),
+  }
+}
+
 /** Only plain https links, so a need can never open an app scheme or a script URL. */
 function cleanLink(raw) {
   const text = String(raw || '').trim()
