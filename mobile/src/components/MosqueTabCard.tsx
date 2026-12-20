@@ -1,4 +1,5 @@
 import { useSharedNow } from '@/src/hooks/useSharedNow'
+import { useCityPrayer } from '@/src/context/CityPrayerContext'
 import { Ionicons } from '@expo/vector-icons'
 import { showToast } from '@/src/components/AppToast'
 import { GradientFill } from '@/src/components/GradientFill'
@@ -33,6 +34,7 @@ import { JanazaBanner } from '@/src/components/JanazaBanner'
 import { MosqueNeedsBox } from '@/src/components/MosqueNeedsBox'
 import { MosqueCorrectionSheet } from '@/src/components/MosqueCorrectionSheet'
 import { MosqueReminderSheet } from '@/src/components/MosqueReminderSheet'
+import type { CityPrayerConfig } from '@/src/config/cityPrayerConfig'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { hasActiveReminders, useMosqueNotify } from '@/src/context/MosqueNotifyContext'
@@ -121,6 +123,11 @@ function slotTimes(mosque: Mosque, name: PrayerName, now: Date) {
     azan: juma && mosque.jumaTimings?.khutba ? mosque.jumaTimings.khutba : slot?.azan || '\u2014',
     jamat: juma && mosque.jumaTimings?.namaz ? mosque.jumaTimings.namaz : slot?.jamat || '\u2014',
   }
+}
+
+/** The last time the prayer can be read. It comes from the city's times, so it is the same for every mosque there. */
+function endClock(config: CityPrayerConfig, name: PrayerName) {
+  return clockParts(name === 'Fajr' ? config.fajrNamazEnd : config.prayerSchedule.find((p) => p.name === name)?.end ?? '')
 }
 
 /** Last azan that has already been called, and the clock of the one after it. */
@@ -634,6 +641,7 @@ export function MosqueTabCard({
   useEffect(() => setNameWraps(false), [mosque.id, lang.language])
   const [correctionOpen, setCorrectionOpen] = useState(false)
   const now = useSharedNow()
+  const { config: cityPrayer } = useCityPrayer()
   const broadcast = useMosqueLive(mosque.id)
   const liveSession = useLiveSession(mosque.id)
   const listeners = liveSession?.listeners ?? 0
@@ -677,6 +685,8 @@ export function MosqueTabCard({
   const isLive = broadcast || Boolean(current && isMosqueAzanLive(mosque, current.name, now))
   const azanClock = clockParts(azan)
   const jamatClock = clockParts(jamat)
+  const focusEnd = endClock(cityPrayer, focus)
+  const jumaEnd = endClock(cityPrayer, 'Dhuhr')
   const azanLabel = [azanClock.time, azanClock.mer].filter(Boolean).join(' ')
   const jumaSessions = getJumaSessions(mosque.jumaTimings, mosque.timings?.Dhuhr?.azan || '').filter((session) =>
     [session.azan, session.khutba, session.namaz].some((value) => value?.trim()),
@@ -749,6 +759,7 @@ export function MosqueTabCard({
           <View style={styles.timePair}>
             <Text style={[styles.timeKicker, styles.headCell]}>{t('mosque.azan')}</Text>
             <Text style={[styles.timeKicker, styles.headCell]}>{t('mosque.namaz')}</Text>
+            <Text style={[styles.timeKicker, styles.headCell]}>{t('mosque.ends')}</Text>
           </View>
         </View>
         {PRAYERS.map((name) => {
@@ -756,6 +767,7 @@ export function MosqueTabCard({
           const active = name === focus
           const azanClock = clockParts(times.azan)
           const jamatClock = clockParts(times.jamat)
+          const end = endClock(cityPrayer, name)
           return (
             <View key={name} style={[styles.slot, active && styles.slotNow]}>
               <View style={[styles.slotIcon, active && styles.slotIconNow]}>
@@ -769,15 +781,21 @@ export function MosqueTabCard({
               </View>
               <View style={styles.timePair}>
                 <View style={[styles.timeCell, active && styles.timeCellNow]}>
-                  <Text style={[styles.timeMain, active && styles.timeMainNow]} numberOfLines={1}>
+                  <Text style={[styles.timeMain, active && styles.timeMainNow]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                     {digits(azanClock.time)}
                     {azanClock.mer ? <Text style={styles.timeMer}> {merLabel(azanClock.mer)}</Text> : null}
                   </Text>
                 </View>
                 <View style={[styles.timeCell, active && styles.timeCellNow]}>
-                  <Text style={[styles.timeMain, active && styles.timeMainNow]} numberOfLines={1}>
+                  <Text style={[styles.timeMain, active && styles.timeMainNow]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                     {digits(jamatClock.time)}
                     {jamatClock.mer ? <Text style={styles.timeMer}> {merLabel(jamatClock.mer)}</Text> : null}
+                  </Text>
+                </View>
+                <View style={[styles.timeCell, active && styles.timeCellNow]}>
+                  <Text style={[styles.timeMain, styles.endText]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                    {digits(end.time)}
+                    {end.mer ? <Text style={styles.timeMer}> {merLabel(end.mer)}</Text> : null}
                   </Text>
                 </View>
               </View>
@@ -812,13 +830,16 @@ export function MosqueTabCard({
                       {prayerName('Juma')}
                       {jumaSessions.length > 1 ? ` ${digits(index + 1)}` : ''}
                     </Text>
+                    <Text style={[styles.timeMer, styles.endText]} numberOfLines={1}>
+                      {`${t('mosque.ends')} ${digits(jumaEnd.time)}${jumaEnd.mer ? ` ${merLabel(jumaEnd.mer)}` : ''}`}
+                    </Text>
                   </View>
                   <View style={styles.timePair}>
                     {[session.azan, session.khutba, session.namaz].map((value, cell) => {
                       const parts = clockParts(value.trim() || '\u2014')
                       return (
                         <View key={cell} style={styles.timeCell}>
-                          <Text style={styles.timeMain} numberOfLines={1}>
+                          <Text style={styles.timeMain} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                             {digits(parts.time)}
                             {parts.mer ? <Text style={styles.timeMer}> {merLabel(parts.mer)}</Text> : null}
                           </Text>
@@ -945,7 +966,7 @@ export function MosqueTabCard({
         <GradientFill colors={[panelTop, panelBottom]} vertical />
         <View style={styles.pTop}>
           <View style={styles.pTitle}>
-            <Text style={styles.pName} numberOfLines={1}>
+            <Text style={styles.pName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
               {prayerName(focus)}
             </Text>
             {isLive ? (
@@ -969,6 +990,14 @@ export function MosqueTabCard({
               <Text style={styles.pTimeValue}>
                 {digits(jamatClock.time)}
                 {jamatClock.mer ? <Text style={styles.pMer}> {merLabel(jamatClock.mer)}</Text> : null}
+              </Text>
+            </View>
+            <View style={styles.pSplit} />
+            <View style={styles.pTime}>
+              <Text style={styles.pTimeLabel}>{t('mosque.ends')}</Text>
+              <Text style={[styles.pTimeValue, styles.endText]}>
+                {digits(focusEnd.time)}
+                {focusEnd.mer ? <Text style={styles.pMer}> {merLabel(focusEnd.mer)}</Text> : null}
               </Text>
             </View>
           </View>
@@ -1144,11 +1173,11 @@ const useStyles = makeStyles(({ mode }) => {
     rows: { marginTop: 14, marginHorizontal: -16 },
     pTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     pTitle: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 },
-    pName: { fontFamily: F.display, fontSize: 24, lineHeight: 28, color: panelInk, letterSpacing: -0.3 },
-    // Two equal cells (Azan | Namaz), centred, so the labels and times line up whatever the digits.
+    pName: { fontFamily: F.display, fontSize: 23, lineHeight: 28, color: panelInk, letterSpacing: -0.3 },
+    // Equal cells (Azan | Namaz | Ends), centred and narrow enough for a 360 px phone, so the labels and times line up whatever the digits.
     pTimes: { flexDirection: 'row', alignItems: 'stretch', flexShrink: 0 },
     pSplit: { width: 1, alignSelf: 'stretch', backgroundColor: tileLine, marginVertical: 4 },
-    pTime: { alignItems: 'center', justifyContent: 'center', minWidth: 78, paddingHorizontal: 12 },
+    pTime: { alignItems: 'center', justifyContent: 'center', minWidth: 60, paddingHorizontal: 4 },
     pTimeLabel: {
       fontFamily: F.semi,
       fontSize: 10,
@@ -1157,7 +1186,8 @@ const useStyles = makeStyles(({ mode }) => {
       color: panelMuted,
       textAlign: 'center',
     },
-    pTimeValue: { fontFamily: F.bold, fontSize: 15, lineHeight: 19, color: panelInk, marginTop: 2, letterSpacing: -0.2, textAlign: 'center' },
+    pTimeValue: { fontFamily: F.bold, fontSize: 14, lineHeight: 19, color: panelInk, marginTop: 2, letterSpacing: -0.2, textAlign: 'center' },
+    endText: { color: dark ? '#FF9E8F' : '#B23A2A' },
     pMer: { fontFamily: F.semi, fontSize: 10, color: panelMuted },
     badgeLive: {
       flexDirection: 'row',
@@ -1193,10 +1223,9 @@ const useStyles = makeStyles(({ mode }) => {
     slot: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 8,
+      gap: 6,
       paddingVertical: 8,
-      paddingLeft: 8,
-      paddingRight: 8,
+      paddingHorizontal: 6,
       borderRadius: 16,
       backgroundColor: tile,
       borderWidth: 1,
@@ -1207,9 +1236,9 @@ const useStyles = makeStyles(({ mode }) => {
       borderColor: dark ? '#F2C36B' : '#E7C98A',
     },
     slotIcon: {
-      width: 34,
-      height: 34,
-      borderRadius: 12,
+      width: 28,
+      height: 28,
+      borderRadius: 10,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: chip,
@@ -1226,14 +1255,14 @@ const useStyles = makeStyles(({ mode }) => {
       color: dark ? '#E2C48A' : '#9A5B00',
     },
     // Header cells share the slot's padding and the cells' width so the labels sit over their times.
-    columnHead: { flexDirection: 'row', paddingHorizontal: 9, marginBottom: -4 },
-    headCell: { width: 64, paddingHorizontal: 6 },
+    columnHead: { flexDirection: 'row', paddingHorizontal: 7, marginBottom: -4 },
+    headCell: { width: 52, textAlign: 'center' },
     flex: { flex: 1 },
-    timePair: { flexDirection: 'row', gap: 4 },
+    timePair: { flexDirection: 'row', gap: 2 },
     timeCell: {
-      width: 64,
+      width: 52,
       paddingVertical: 4,
-      paddingHorizontal: 6,
+      paddingHorizontal: 1,
       borderRadius: 12,
       backgroundColor: dark ? 'rgba(255,255,255,0.04)' : '#F6F7F9',
     },
@@ -1245,7 +1274,7 @@ const useStyles = makeStyles(({ mode }) => {
       textTransform: 'uppercase',
       color: panelMuted,
     },
-    timeMain: { fontFamily: F.bold, fontSize: 12, lineHeight: 16, color: panelInk, marginTop: 1 },
+    timeMain: { fontFamily: F.bold, fontSize: 12, lineHeight: 16, color: panelInk, marginTop: 1, textAlign: 'center' },
     timeMainNow: { color: dark ? '#F3D7A1' : '#8A5A12' },
     timeMer: { fontFamily: F.semi, fontSize: 9, color: panelMuted },
     jumaBlock: { marginTop: 4, gap: 8 },
