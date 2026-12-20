@@ -57,7 +57,7 @@ Users can also delete their account inside the app from the account menu.
 
 **Target audience:** 13 and over.
 
-**Content rating questionnaire:** Reference, news or educational. No violence, sexual content, gambling, or purchases. Users can send text to mosque admins (corrections and requests).
+**Content rating questionnaire:** Reference, news or educational. No violence, sexual content, gambling, or purchases of digital goods. Users can donate to a mosque in their own UPI app, outside PrayNow. Users can send text to mosque admins (corrections and requests).
 
 ## Data safety form
 
@@ -69,18 +69,20 @@ General answers:
 
 | Data type | Collected | Required or optional | Why | Notes |
 |---|---|---|---|---|
-| Personal info: Name | Yes | Optional (only with an account) | Account management | |
+| Personal info: Name | Yes | Optional (only with an account) | Account management, App functionality | Shown to a mosque's admins with a donation, unless the donor stays anonymous |
 | Personal info: Phone number | Yes | Optional (only with an account) | Account management | Used as the sign-in ID |
 | Location: Approximate | Yes, processed ephemerally | Optional | App functionality | Rounded to about 1 km for weather. Not stored |
 | Location: Precise | No | | | Used on the phone only, for nearby mosques and Qibla |
 | Audio: Voice or sound recordings | Yes | Optional | App functionality | Mosque admins' azan recordings and voice announcements are stored |
-| Photos | Yes | Optional | App functionality | Mosque photos users choose to submit |
+| Photos | Yes | Optional | App functionality | Mosque photos users choose to submit, payment screenshots donors choose to add, and mosques' QR codes |
 | App activity: Other user-generated content | Yes | Optional | App functionality | Corrections, mosque requests, halal listing requests |
 | App activity: Other actions | Yes | Optional | App functionality | Mosques you follow and reminder settings |
 | Messages: Other in-app messages | Yes | Optional | App functionality | Notifications and announcements sent to you |
+| Financial info: Purchase history | Yes | Optional | App functionality | Donations a user tells a mosque about: amount, UPI reference number, date. The payment itself happens in the user's own UPI app |
+| Financial info: User payment info | Yes | Optional | App functionality | Mosque admins only: the mosque's account name, number, UPI ID and QR code. Donors' bank or card details are never collected |
 | Device or other IDs | Yes | Optional | App functionality | Push notification token |
 
-Not collected: email, financial info, health, contacts, calendar, files, web history, installed apps, crash logs, diagnostics.
+Not collected: email, credit score, health, contacts, calendar, files, web history, installed apps, crash logs, diagnostics.
 
 ## Exact alarm permission
 

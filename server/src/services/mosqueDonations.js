@@ -223,7 +223,7 @@ function donationFromRow(row, { hideDonor = false } = {}) {
 }
 
 /** Screenshots are only needed while checking, so they go 30 days after the decision. */
-async function pruneScreenshots(client) {
+export async function pruneScreenshots(client) {
   await client.query(
     `UPDATE mosque_donations SET shot_data = '', shot_type = '' WHERE shot_type <> '' AND decided_at < $1`,
     [new Date(Date.now() - KEEP_SHOT_MS).toISOString()],

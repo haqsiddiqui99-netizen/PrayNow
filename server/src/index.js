@@ -11,9 +11,10 @@ import adminAccessRoutes from './routes/adminAccess.js'
 import adminUsersRoutes from './routes/adminUsers.js'
 import feedbackRoutes from './routes/feedback.js'
 import donationRoutes from './routes/donations.js'
+import { pruneScreenshots } from './services/mosqueDonations.js'
 import mosqueSheetRoutes from './routes/mosqueSheet.js'
 import { ensureDatabaseReady } from './db/ensureReady.js'
-import { isMemoryDatabase } from './db/pool.js'
+import { isMemoryDatabase, withClient } from './db/pool.js'
 
 dotenv.config()
 
@@ -151,6 +152,11 @@ const server = app.listen(port, host, () => {
   if (host === '0.0.0.0') {
     console.log(`  LAN: use http://<your-pc-ip>:${port} from phone (same Wi-Fi)`)
   }
+  // The privacy page promises payment screenshots go 30 days after the mosque decides, so check daily.
+  const clearScreenshots = () =>
+    withClient(pruneScreenshots).catch((err) => console.warn('Screenshot clean-up failed:', err instanceof Error ? err.message : err))
+  void clearScreenshots()
+  setInterval(clearScreenshots, 24 * 60 * 60 * 1000).unref()
   // Warm Tier-1 city calendars in the background so the first phone open is already correct.
   if (!isMemoryDatabase()) {
     import('./services/ensureCityPrayer.js')
