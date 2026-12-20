@@ -1,7 +1,9 @@
 const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 
-/** A janaza stays listed this long after its prayer time. */
-const SHOW_AFTER_MS = 3 * 60 * 60 * 1000
+/** A janaza and its notifications stay until the namaz is over: this long after its time, as it can start late. */
+const SHOW_AFTER_MS = 30 * 60 * 1000
+
+export const janazaEndsAt = (prayerAt) => new Date(new Date(prayerAt).getTime() + SHOW_AFTER_MS)
 
 const SELECT_JANAZA = `
   SELECT j.id, j.deceased_name, j.after_prayer, j.before_prayer, j.prayer_place, j.prayer_at, j.burial, j.note, j.community, j.created_at,

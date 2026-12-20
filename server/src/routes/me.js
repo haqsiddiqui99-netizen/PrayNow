@@ -242,9 +242,11 @@ router.get('/me/notifications', authMiddleware, async (req, res) => {
          LEFT JOIN mosque_voice_notes v ON v.session_id = n.session_id
          LEFT JOIN mosque_live_azan_sessions s ON s.id = n.session_id
          WHERE n.user_id = $1 AND (n.expires_at IS NULL OR n.expires_at > $2)
+           AND (n.type <> 'janaza' OR n.expires_at IS NOT NULL OR n.created_at > $3)
          ORDER BY n.created_at DESC
          LIMIT 100`,
-        [req.user.sub, new Date()],
+        // Older funeral notices have no end time; a janaza is posted at most 3 days ahead.
+        [req.user.sub, new Date(), new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)],
       )
       const janazaIds = [...new Set(list.filter((r) => r.type === 'janaza' && r.ref_id).map((r) => String(r.ref_id)))]
       const janaza = new Map((await fetchJanazaByIds(client, janazaIds)).map((j) => [j.id, j]))
@@ -283,6 +285,20 @@ router.post('/me/notifications/:id/read', authMiddleware, async (req, res) => {
     })
     res.json({ ok: true })
   } catch (err) {
+    res.status(500).json({ error: err.message || 'Failed' })
+  }
+})
+
+// "Remove": only this user's entry.
+router.delete('/me/notifications/:id', authMiddleware, async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(404).json({ error: 'Notification not found' })
+  try {
+    await withClient((client) =>
+      client.query('DELETE FROM notifications WHERE id = $1 AND user_id = $2', [req.params.id, req.user.sub]),
+    )
+    res.json({ ok: true })
+  } catch (err) {
+    console.error('notification delete failed', err)
     res.status(500).json({ error: err.message || 'Failed' })
   }
 })

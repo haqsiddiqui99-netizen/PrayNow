@@ -162,7 +162,7 @@ const en = {
 
   'map.title': 'Map view',
   'map.webHint':
-    'Interactive map pins are available in the mobile app. On web, open Google Maps or pick a mosque below.',
+    'Open these mosques in Google Maps, or pick one below.',
   'map.empty': 'No mosques to show on the map',
 
   'mosques.emptyCity': 'No mosques in your city.',
@@ -1452,7 +1452,8 @@ const en = {
   'janaza.burialAt': "Burial: {place}",
   'janaza.shareDua': "May Allah grant them Jannah.",
   'janaza.manageTitle': "Janaza announcement",
-  'janaza.manageSub': "Followers get a notification right away. It stays on the mosque card until a few hours after the prayer.",
+  'janaza.manageSub': "Followers get a notification right away. It stays in the app until 30 minutes after the janaza time.",
+  'janaza.stays': "Stays until the janaza prayer is over",
   'janaza.namePh': "Name of the deceased (optional)",
   'janaza.day': "Day",
   'janaza.when': "When",
@@ -1875,7 +1876,7 @@ const hi: Record<TranslationKey, string> = {
 
   'map.title': 'नक़्शा',
   'map.webHint':
-    'इंटरैक्टिव नक़्शा मोबाइल ऐप में उपलब्ध है। वेब पर गूगल मैप्स खोलें या नीचे से मस्जिद चुनें।',
+    'गूगल मैप्स खोलें या नीचे से मस्जिद चुनें।',
   'map.empty': 'नक़्शे पर दिखाने के लिए कोई मस्जिद नहीं',
 
   'mosques.emptyCity': 'आपके शहर में कोई मस्जिद नहीं मिली।',
@@ -3165,7 +3166,8 @@ const hi: Record<TranslationKey, string> = {
   'janaza.burialAt': "दफ़न: {place}",
   'janaza.shareDua': "अल्लाह उन्हें जन्नत अता फ़रमाए।",
   'janaza.manageTitle': "जनाज़े की सूचना",
-  'janaza.manageSub': "फ़ॉलोअर्स को तुरंत सूचना मिलती है। यह नमाज़ के कुछ घंटे बाद तक मस्जिद कार्ड पर रहती है।",
+  'janaza.manageSub': "फ़ॉलोअर्स को तुरंत सूचना मिलती है। यह जनाज़े के समय के 30 मिनट बाद तक ऐप में रहती है।",
+  'janaza.stays': "जनाज़े की नमाज़ होने तक रहेगी",
   'janaza.namePh': "मरहूम का नाम (वैकल्पिक)",
   'janaza.day': "दिन",
   'janaza.when': "कब",
@@ -3586,7 +3588,7 @@ const ur: Record<TranslationKey, string> = {
 
   'map.title': 'نقشہ',
   'map.webHint':
-    'انٹرایکٹو نقشہ موبائل ایپ میں دستیاب ہے۔ ویب پر گوگل میپس کھولیں یا نیچے سے مسجد منتخب کریں۔',
+    'گوگل میپس کھولیں یا نیچے سے مسجد منتخب کریں۔',
   'map.empty': 'نقشے پر دکھانے کے لیے کوئی مسجد نہیں',
 
   'mosques.emptyCity': 'آپ کے شہر میں کوئی مسجد نہیں ملی۔',
@@ -4876,7 +4878,8 @@ const ur: Record<TranslationKey, string> = {
   'janaza.burialAt': "تدفین: {place}",
   'janaza.shareDua': "اللہ انہیں جنت عطا فرمائے۔",
   'janaza.manageTitle': "جنازے کا اعلان",
-  'janaza.manageSub': "فالوورز کو فوراً اطلاع ملتی ہے۔ یہ نماز کے چند گھنٹے بعد تک مسجد کارڈ پر رہتی ہے۔",
+  'janaza.manageSub': "فالوورز کو فوراً اطلاع ملتی ہے۔ یہ جنازے کے وقت کے 30 منٹ بعد تک ایپ میں رہتی ہے۔",
+  'janaza.stays': "نمازِ جنازہ ہونے تک رہے گی",
   'janaza.namePh': "مرحوم کا نام (اختیاری)",
   'janaza.day': "دن",
   'janaza.when': "کب",
@@ -5297,7 +5300,7 @@ const ar: Record<TranslationKey, string> = {
 
   'map.title': 'الخريطة',
   'map.webHint':
-    'الخريطة التفاعلية متاحة في تطبيق الجوال. على الويب، افتح خرائط جوجل أو اختر مسجدًا أدناه.',
+    'افتح خرائط جوجل أو اختر مسجدًا أدناه.',
   'map.empty': 'لا توجد مساجد لعرضها على الخريطة',
 
   'mosques.emptyCity': 'لا توجد مساجد في مدينتك.',
@@ -6587,7 +6590,8 @@ const ar: Record<TranslationKey, string> = {
   'janaza.burialAt': "الدفن: {place}",
   'janaza.shareDua': "رحمه الله وأسكنه فسيح جناته.",
   'janaza.manageTitle': "إعلان جنازة",
-  'janaza.manageSub': "يصل إشعار للمتابعين فورًا، ويبقى على بطاقة المسجد حتى بضع ساعات بعد الصلاة.",
+  'janaza.manageSub': "يصل إشعار للمتابعين فورًا، ويبقى في التطبيق حتى 30 دقيقة بعد وقت الجنازة.",
+  'janaza.stays': "يبقى حتى انتهاء صلاة الجنازة",
   'janaza.namePh': "اسم المتوفى (اختياري)",
   'janaza.day': "اليوم",
   'janaza.when': "متى",

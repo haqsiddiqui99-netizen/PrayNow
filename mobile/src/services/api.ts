@@ -716,6 +716,15 @@ export async function markNotificationRead(id: string): Promise<void> {
   if (!res.ok) await parseError(res, 'Failed to mark read')
 }
 
+/** Removes it from this user's inbox only. */
+export async function removeNotification(id: string): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/notifications/${id}`, {
+    method: 'DELETE',
+    headers: await authHeaders(),
+  })
+  if (!res.ok) await parseError(res, 'Failed to remove')
+}
+
 export async function markAllNotificationsRead(): Promise<void> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/notifications/read-all`, {
     method: 'POST',

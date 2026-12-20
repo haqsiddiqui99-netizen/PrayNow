@@ -9,6 +9,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AnnouncementNote } from '@/src/components/AnnouncementNote'
+import { JanazaNoticeFooter } from '@/src/components/JanazaNoticeFooter'
 import { PageHeader, pageBackground } from '@/src/components/PageHeader'
 import { VoiceNotePlayer } from '@/src/components/VoiceNotePlayer'
 import { useAuth } from '@/src/context/AuthContext'
@@ -116,6 +117,7 @@ export default function NotificationsScreen() {
               ) : item.voiceNotePath ? (
                 <VoiceNotePlayer source={item.voiceNotePath} />
               ) : null}
+              {item.type === 'janaza' ? <JanazaNoticeFooter id={item.id} onChanged={reload} /> : null}
               <Text style={styles.type}>{t(TYPE_LABEL[item.type] ?? 'inbox.typeTimings')}</Text>
             </Pressable>
           )}

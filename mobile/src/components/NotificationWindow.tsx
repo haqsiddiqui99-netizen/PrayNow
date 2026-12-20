@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AnnouncementNote } from '@/src/components/AnnouncementNote'
 import { DonateSheet } from '@/src/components/DonateSheet'
 import { needKind, openNeedLink } from '@/src/components/MosqueNeeds'
+import { JanazaNoticeFooter } from '@/src/components/JanazaNoticeFooter'
 import { NeedProgress } from '@/src/components/NeedProgress'
 import { LOOKS, OTHER } from '@/src/components/NotificationPopup'
 import { VoiceNotePlayer } from '@/src/components/VoiceNotePlayer'
@@ -145,6 +146,7 @@ export function NotificationWindow({ item, entry, hasPage, onOpenPage, onListen,
           </View>
           <ScrollView bounces={false} style={styles.scroll} contentContainerStyle={styles.content}>
             {details}
+            {entry?.type === 'janaza' ? <JanazaNoticeFooter id={entry.id} onChanged={onChanged} /> : null}
           </ScrollView>
           {main || hasPage ? (
             <View style={styles.buttons}>

@@ -30,7 +30,7 @@ import {
 } from '../services/mosqueCorrections.js'
 import { eventFieldsFromBody, fetchEventById } from '../services/mosqueEvents.js'
 import { LOCKED_FIELDS, lockedEdits, queueDetailChange } from '../services/mosqueDetailChanges.js'
-import { fetchJanazaById, janazaFieldsFromBody, janazaNotice } from '../services/mosqueJanaza.js'
+import { fetchJanazaById, janazaEndsAt, janazaFieldsFromBody, janazaNotice } from '../services/mosqueJanaza.js'
 import { fetchNeedById, listNeeds, needFieldsFromBody, needNotice } from '../services/mosqueNeeds.js'
 import {
   listCityDays,
@@ -955,6 +955,7 @@ router.post('/manager/mosques/:id/janaza', authMiddleware, requireRole('admin', 
         title: `Janaza · ${janaza.mosqueName}`.slice(0, 255),
         body: janazaNotice(fields),
         refId: id,
+        expiresAt: janazaEndsAt(fields.prayerAt),
       })
       notified = result.notified
     } catch (err) {
