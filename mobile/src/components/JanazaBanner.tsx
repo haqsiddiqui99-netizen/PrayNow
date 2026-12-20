@@ -6,7 +6,7 @@ import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { useJanaza } from '@/src/hooks/useJanaza'
 import { useEventWhen } from '@/src/hooks/useMosqueEvents'
 import type { Mosque } from '@/src/types'
-import { janazaMessage, janazaTimeLine, shareToWhatsApp } from '@/src/utils/share'
+import { janazaTimeLine } from '@/src/utils/share'
 
 const F = {
   medium: 'Figtree_500Medium',
@@ -79,13 +79,13 @@ export function JanazaBanner({ mosque, inset = true }: { mosque: Mosque; inset?:
             <Pressable
               onPress={(event) => {
                 event.stopPropagation?.()
-                void shareToWhatsApp(janazaMessage(lang, janaza, at, mosque))
+                openJanaza(janaza)
               }}
               hitSlop={8}
               accessibilityRole="button"
               style={({ pressed }) => [styles.share, pressed && styles.pressed]}>
-              <Ionicons name="logo-whatsapp" size={15} color={ink} />
-              <Text style={styles.shareText}>{t('share.whatsapp')}</Text>
+              <Text style={styles.shareText}>{t('needs.details')}</Text>
+              <Ionicons name="chevron-forward" size={14} color={ink} />
             </Pressable>
           </View>
         )
@@ -102,7 +102,7 @@ const useStyles = makeStyles(({ mode }) => {
   return {
     wrap: { gap: 8, padding: 12, borderRadius: 18, backgroundColor: dark ? '#18213D' : '#F3F5F8' },
     inset: { marginHorizontal: 12, marginTop: 10 },
-    // The share button goes under the details when both don't fit on one line.
+    // The Details button goes under the details when both don't fit on one line.
     row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8 },
     open: { flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
     icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: chip },

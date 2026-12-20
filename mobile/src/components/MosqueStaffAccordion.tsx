@@ -68,10 +68,10 @@ export function MosqueStaffAccordion({ mosque }: { mosque: Mosque }) {
   )
 }
 
-// The ring matches the prayer box in MosqueTabCard, so overlapping faces look cut out.
+// The ring matches the mosque card's background, so overlapping faces look cut out.
 const useStyles = makeStyles(({ mode, colors }) => {
   const dark = mode === 'dark'
-  const panel = dark ? '#141B33' : '#F4F5F7'
+  const panel = dark ? '#141B31' : '#FFFFFF'
   return {
     faces: { flexDirection: 'row', alignItems: 'center' },
     ring: {

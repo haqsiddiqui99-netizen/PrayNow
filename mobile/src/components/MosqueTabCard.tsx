@@ -2,7 +2,6 @@ import { useSharedNow } from '@/src/hooks/useSharedNow'
 import { useCityPrayer } from '@/src/context/CityPrayerContext'
 import { Ionicons } from '@expo/vector-icons'
 import { showToast } from '@/src/components/AppToast'
-import { GradientFill } from '@/src/components/GradientFill'
 import { LIVE_PILL_BASE, LIVE_PILL_MOVES, LIVE_PILL_OVERFLOW, LivePillFill, livePillElevation } from '@/src/components/LivePillFill'
 import { memo, useCallback, useEffect, useState } from 'react'
 import {
@@ -671,8 +670,6 @@ export function MosqueTabCard({
   const liveText = dark ? '#FF8A7A' : '#D93A2B'
   const accent = iconInk
   const chipInk = dark ? '#A9B4F5' : '#1B5E52'
-  const panelTop = dark ? '#18213D' : '#FBFBFC'
-  const panelBottom = dark ? '#121930' : '#F2F3F6'
   const panelMuted = dark ? '#BDC7E3' : '#5A6676'
 
   const onOpenAlerts = (event?: { stopPropagation?: () => void }) => {
@@ -919,8 +916,7 @@ export function MosqueTabCard({
 
       <MosqueEventsList mosque={mosque} />
 
-      <View style={[styles.panel, !showAllPrayers && styles.panelWithRows, { backgroundColor: panelBottom }]}>
-        <GradientFill colors={[panelTop, panelBottom]} vertical />
+      <View style={[styles.panel, !showAllPrayers && styles.panelWithRows]}>
         <View style={styles.pTop}>
           <View style={styles.pTitle}>
             <Text style={styles.pName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
@@ -1003,8 +999,6 @@ const useStyles = makeStyles(({ mode }) => {
   const muted = dark ? '#BDC7E3' : '#5B7170'
   const chip = dark ? '#1E2745' : '#EEF1F6'
   const chipInk = dark ? '#A9B4F5' : '#1B5E52'
-  const panelTop = dark ? '#18213D' : '#FBFBFC'
-  const panelBottom = dark ? '#121930' : '#F2F3F6'
   const panelInk = dark ? '#EEF1FA' : '#0F1F2E'
   const panelMuted = dark ? '#BDC7E3' : '#5A6676'
   const tile = dark ? '#1A2340' : '#FFFFFF'
@@ -1060,21 +1054,17 @@ const useStyles = makeStyles(({ mode }) => {
       backgroundColor: '#FFFFFF',
     },
     swKnobOn: { marginLeft: 14, backgroundColor: dark ? '#141B31' : '#FFFFFF' },
-    panelTop: { backgroundColor: panelTop },
-    panelBottom: { backgroundColor: panelBottom },
+    // On the card itself, with a thin line above it.
     panel: {
-      marginHorizontal: 10,
-      marginBottom: 10,
+      marginTop: 12,
       paddingTop: 14,
       paddingHorizontal: 16,
       paddingBottom: 12,
-      borderRadius: 26,
-      borderWidth: 1,
-      borderColor: tileLine,
-      overflow: 'hidden',
+      borderTopWidth: 1,
+      borderTopColor: tileLine,
     },
     panelWithRows: { paddingBottom: 0 },
-    // The rows run edge to edge inside the box.
+    // The rows' lines run across the whole card.
     rows: { marginTop: 14, marginHorizontal: -16 },
     pTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     pTitle: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 },
