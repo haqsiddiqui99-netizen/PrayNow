@@ -153,7 +153,7 @@ export default function AzanDashboardScreen() {
       {broadcast.hint ? <Text style={styles.hint}>{broadcast.hint}</Text> : null}
       {broadcast.error ? <Text style={styles.error}>{broadcast.error}</Text> : null}
       {broadcast.busy ? null : (
-        <MosqueAnnouncement control={announcement} azanLive={broadcast.live} listeners={listeners} now={new Date()} />
+        <MosqueAnnouncement control={announcement} azanLive={broadcast.live} listeners={listeners} />
       )}
 
       <View style={styles.help}>

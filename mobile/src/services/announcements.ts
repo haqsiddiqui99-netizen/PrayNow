@@ -4,8 +4,6 @@ import { apiRequest, type AgoraCredentials } from '@/src/services/api'
 export const ANNOUNCEMENT_SECONDS = 60
 
 export type AnnouncementState = {
-  /** The button shows until then. Null when there was no azan in the last 30 minutes. */
-  openUntil: string | null
   last: { sessionId: string; startedAt: string; voiceNotePath: string | null } | null
 }
 

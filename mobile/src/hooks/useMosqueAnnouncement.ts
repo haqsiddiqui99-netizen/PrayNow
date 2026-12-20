@@ -32,10 +32,10 @@ async function forgetRecording(uri: string) {
   else await deleteAsync(uri, { idempotent: true }).catch(() => {})
 }
 
-/** One minute live after the azan, saved as a voice note for followers who missed it. */
+/** One minute live, at any time except during the azan, saved as a voice note for followers who missed it. */
 export function useMosqueAnnouncement(mosqueId: string | undefined, azanLive: boolean) {
   const { t } = useLanguage()
-  const [state, setState] = useState<AnnouncementState>({ openUntil: null, last: null })
+  const [state, setState] = useState<AnnouncementState>({ last: null })
   const [phase, setPhase] = useState<'idle' | 'starting' | 'live' | 'saving'>('idle')
   const [secondsLeft, setSecondsLeft] = useState(ANNOUNCEMENT_SECONDS)
   const [note, setNote] = useState('')
@@ -56,7 +56,7 @@ export function useMosqueAnnouncement(mosqueId: string | undefined, azanLive: bo
     }
   }, [mosqueId])
 
-  // The end of the azan is what opens the 30 minutes.
+  // Another admin may have announced meanwhile.
   useEffect(() => {
     if (!azanLive) void reload()
   }, [azanLive, reload])

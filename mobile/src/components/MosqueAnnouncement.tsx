@@ -15,19 +15,16 @@ export function MosqueAnnouncement({
   control,
   azanLive,
   listeners,
-  now,
 }: {
   control: MosqueAnnouncementControl
   azanLive: boolean
   listeners: number
-  now: Date
 }) {
   const styles = useStyles()
   const { mode } = useTheme()
   const { t, digits } = useLanguage()
   const [asking, setAsking] = useState(false)
-  const { phase, secondsLeft, last, openUntil, note, error } = control
-  const open = !azanLive && openUntil !== null && new Date(openUntil).getTime() > now.getTime()
+  const { phase, secondsLeft, last, note, error } = control
   const paper = paperColors(mode)
 
   if (phase === 'live') {
@@ -54,8 +51,8 @@ export function MosqueAnnouncement({
   }
 
   const busy = phase !== 'idle'
-  /** Always on screen, so admins know it exists; grey until an azan has ended. */
-  const closed = !open && !busy
+  /** Grey only while the azan is live: one microphone, one broadcast. */
+  const closed = azanLive && !busy
 
   return (
     <View style={styles.wrap}>
@@ -77,7 +74,6 @@ export function MosqueAnnouncement({
           {busy ? null : <Text style={[styles.titleSub, closed && styles.textClosed]}>{t(closed ? 'ann.closed' : 'ann.makeSub')}</Text>}
         </View>
       </Pressable>
-      {open && !busy ? <Text style={styles.hint}>{t('ann.window')}</Text> : null}
       {note ? <Text style={styles.hint}>{note}</Text> : null}
       {error ? <Text style={styles.warn}>{error}</Text> : null}
 

@@ -116,7 +116,7 @@ CREATE TABLE IF NOT EXISTS mosque_live_azan_sessions (
 ALTER TABLE mosque_live_azan_sessions ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
 -- 'lost' when the app went silent. Such an azan resumes if the app comes back.
 ALTER TABLE mosque_live_azan_sessions ADD COLUMN IF NOT EXISTS end_reason VARCHAR(16);
--- 'azan', or 'announcement' for the one minute a mosque can speak after it.
+-- 'azan', or 'announcement' for a mosque's one-minute live message.
 ALTER TABLE mosque_live_azan_sessions ADD COLUMN IF NOT EXISTS kind VARCHAR(16) NOT NULL DEFAULT 'azan';
 
 CREATE INDEX IF NOT EXISTS idx_azan_sessions_mosque ON mosque_live_azan_sessions(mosque_id);

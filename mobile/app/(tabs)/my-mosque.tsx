@@ -481,7 +481,7 @@ export default function MyMosqueTab() {
               <Text style={styles.hint}>{broadcast.live ? t('cast.autoNote') : broadcast.hint}</Text>
             ) : null}
             {broadcast.error ? <Text style={styles.warn}>{broadcast.error}</Text> : null}
-            {broadcast.busy ? null : <MosqueAnnouncement control={announcement} azanLive={broadcast.live} listeners={listeners} now={now} />}
+            {broadcast.busy ? null : <MosqueAnnouncement control={announcement} azanLive={broadcast.live} listeners={listeners} />}
           </Panel>
 
           {/* Message followers */}

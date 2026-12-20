@@ -2,12 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { getLiveSessionForMosque, startSession } from './liveAzanSessions.js'
 
 /**
- * One-minute live announcements after the azan. Each follower gets one inbox entry when it starts.
+ * One-minute live announcements, at any time except during a live azan. Each follower gets one inbox entry when it starts.
  * The recording is stored once and found through the session, so the same entry becomes a voice note.
  */
 
-/** An announcement can start this long after the azan ends. */
-const OPEN_AFTER_AZAN_MS = 30 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 /** How long the voice note stays when the user does nothing, and when they save it. */
 export const KEEP_MS = DAY_MS
@@ -16,19 +14,6 @@ export const KEEP_SAVED_MS = 7 * DAY_MS
 const UPLOAD_WITHIN_MS = 60 * 60 * 1000
 
 const fail = (error, status = 400) => ({ error, status })
-
-/** When the announcement button should disappear, or null when it should not show. */
-async function openUntil(client, mosqueDbId) {
-  if (await getLiveSessionForMosque(client, mosqueDbId)) return null
-  const { rows } = await client.query(
-    `SELECT ended_at FROM mosque_live_azan_sessions
-     WHERE mosque_id = $1 AND kind = 'azan' AND ended_at IS NOT NULL ORDER BY started_at DESC LIMIT 1`,
-    [mosqueDbId],
-  )
-  if (!rows[0]) return null
-  const until = new Date(rows[0].ended_at).getTime() + OPEN_AFTER_AZAN_MS
-  return until > Date.now() ? new Date(until) : null
-}
 
 const notePath = (id) => (id ? `/api/voice-notes/${id}` : null)
 
@@ -47,7 +32,7 @@ async function announcementById(client, sessionId, mosqueDbId = null) {
   return found
 }
 
-/** For the mosque admin: until when a new one can start, and the latest one of the last day. */
+/** For the mosque admin: the latest one of the last day. */
 export async function announcementState(client, mosqueDbId) {
   const { rows } = await client.query(
     `SELECT id, status, started_at, end_reason FROM mosque_live_azan_sessions
@@ -56,14 +41,15 @@ export async function announcementState(client, mosqueDbId) {
   )
   const last = rows.find((row) => row.status === 'ended' && row.end_reason !== 'deleted')
   return {
-    openUntil: await openUntil(client, mosqueDbId),
     last: last ? { sessionId: last.id, startedAt: last.started_at, voiceNotePath: notePath(await noteOf(client, last.id)) } : null,
   }
 }
 
 export async function startAnnouncement(client, { mosqueDbId, userId }) {
-  if (!(await openUntil(client, mosqueDbId))) {
-    return fail('An announcement can be made in the 30 minutes after the azan.', 409)
+  // Starting one would end what is on air.
+  const onAir = await getLiveSessionForMosque(client, mosqueDbId)
+  if (onAir) {
+    return fail(onAir.kind === 'azan' ? 'The azan is live. Announce when it ends.' : 'An announcement is already live.', 409)
   }
   return { session: await startSession(client, { mosqueDbId, userId, heartbeat: true, kind: 'announcement' }) }
 }
