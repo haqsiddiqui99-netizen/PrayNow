@@ -88,6 +88,7 @@ export function janazaMessage(
 ): string {
   const lines = [lang.t('janaza.shareTitle')]
   if (janaza.deceasedName) lines.push(janaza.deceasedName)
+  if (janaza.community) lines.push(janaza.community)
   lines.push(
     '',
     janazaTimeLine(lang, janaza, when),

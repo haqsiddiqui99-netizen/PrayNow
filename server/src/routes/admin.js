@@ -876,6 +876,7 @@ router.post('/manager/mosques/:id/events', authMiddleware, requireRole('admin', 
         type: 'announcement',
         title: `${mosque.name}: ${fields.title}`.slice(0, 255),
         body: fields.details || 'New event. Open the app to see the time and set a reminder.',
+        refId: id,
       })
       notified = result.notified
     } catch (err) {
@@ -942,9 +943,9 @@ router.post('/manager/mosques/:id/janaza', authMiddleware, requireRole('admin', 
   return withManagedMosque(req, res, 'Janaza post', async (client, dbId) => {
     const id = randomUUID()
     await client.query(
-      `INSERT INTO mosque_janaza (id, mosque_id, deceased_name, after_prayer, prayer_at, burial, note, created_by, before_prayer, prayer_place)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [id, dbId, fields.deceasedName, fields.afterPrayer, fields.prayerAt, fields.burial, fields.note, req.user.sub, fields.beforePrayer, fields.prayerPlace],
+      `INSERT INTO mosque_janaza (id, mosque_id, deceased_name, after_prayer, prayer_at, burial, note, created_by, before_prayer, prayer_place, community)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [id, dbId, fields.deceasedName, fields.afterPrayer, fields.prayerAt, fields.burial, fields.note, req.user.sub, fields.beforePrayer, fields.prayerPlace, fields.community],
     )
     const janaza = await fetchJanazaById(client, id)
     let notified = 0
@@ -953,6 +954,7 @@ router.post('/manager/mosques/:id/janaza', authMiddleware, requireRole('admin', 
         type: 'janaza',
         title: `Janaza · ${janaza.mosqueName}`.slice(0, 255),
         body: janazaNotice(fields),
+        refId: id,
       })
       notified = result.notified
     } catch (err) {
@@ -996,7 +998,7 @@ router.post('/manager/mosques/:id/needs', authMiddleware, requireRole('admin', '
     if (req.body?.notify !== false) {
       try {
         const { rows } = await client.query(`SELECT name FROM mosques WHERE id = $1`, [dbId])
-        notified = (await notifyMosqueSubscribers(client, dbId, needNotice(need, rows[0].name))).notified
+        notified = (await notifyMosqueSubscribers(client, dbId, { ...needNotice(need, rows[0].name), refId: id })).notified
       } catch (err) {
         console.warn('[notify] need fan-out failed', err instanceof Error ? err.message : err)
       }

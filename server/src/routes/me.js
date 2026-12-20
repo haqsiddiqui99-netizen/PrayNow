@@ -24,6 +24,7 @@ import {
   correctionSummary,
   fetchCorrectionById,
 } from '../services/mosqueCorrections.js'
+import { fetchJanazaByIds } from '../services/mosqueJanaza.js'
 import { notifyUsers } from '../services/notifications.js'
 import { forgetDonor } from '../services/mosqueDonations.js'
 
@@ -233,7 +234,7 @@ router.get('/me/notifications', authMiddleware, async (req, res) => {
     const rows = await withClient(async (client) => {
       const { rows: list } = await client.query(
         `SELECT n.id, n.type, n.title, n.body, n.read_at, n.created_at, COALESCE(n.voice_note_id, v.id) AS voice_note_id,
-                n.session_id, n.expires_at, n.kept, s.status AS session_status,
+                n.session_id, n.expires_at, n.kept, n.ref_id, s.status AS session_status,
                 COALESCE(m.legacy_id::text, m.id::text) AS mosque_id,
                 m.name AS mosque_name
          FROM notifications n
@@ -245,6 +246,8 @@ router.get('/me/notifications', authMiddleware, async (req, res) => {
          LIMIT 100`,
         [req.user.sub, new Date()],
       )
+      const janazaIds = [...new Set(list.filter((r) => r.type === 'janaza' && r.ref_id).map((r) => String(r.ref_id)))]
+      const janaza = new Map((await fetchJanazaByIds(client, janazaIds)).map((j) => [j.id, j]))
       return list.map((r) => ({
         id: r.id,
         type: r.type,
@@ -256,6 +259,8 @@ router.get('/me/notifications', authMiddleware, async (req, res) => {
         announcement: r.session_id
           ? { sessionId: r.session_id, live: r.session_status === 'live', expiresAt: r.expires_at, saved: Boolean(r.kept) }
           : null,
+        refId: r.ref_id ? String(r.ref_id) : null,
+        janaza: janaza.get(String(r.ref_id)) ?? null,
         read: Boolean(r.read_at),
         createdAt: r.created_at,
       }))

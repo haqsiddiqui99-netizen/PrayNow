@@ -22,7 +22,8 @@ export async function notifyMosqueSubscribers(client, mosqueDbId, payload) {
  * @param {import('pg').PoolClient} client
  * @param {string[]} userIds
  * @param {string|null} mosqueDbId
- * @param {{ type: string, title: string, body?: string, voiceNoteId?: string|null }} payload
+ * `refId` is the janaza, need or event it is about.
+ * @param {{ type: string, title: string, body?: string, voiceNoteId?: string|null, refId?: string|null }} payload
  */
 export async function notifyUsers(client, userIds, mosqueDbId, payload) {
   const type = TYPES.has(payload.type) ? payload.type : 'timings'
@@ -34,9 +35,9 @@ export async function notifyUsers(client, userIds, mosqueDbId, payload) {
 
   for (const userId of unique) {
     await client.query(
-      `INSERT INTO notifications (id, user_id, mosque_id, type, title, body, voice_note_id, session_id, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [randomUUID(), userId, mosqueDbId, type, title, body, voiceNoteId, payload.sessionId || null, payload.expiresAt || null],
+      `INSERT INTO notifications (id, user_id, mosque_id, type, title, body, voice_note_id, session_id, expires_at, ref_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [randomUUID(), userId, mosqueDbId, type, title, body, voiceNoteId, payload.sessionId || null, payload.expiresAt || null, payload.refId || null],
     )
   }
 
@@ -54,7 +55,7 @@ export async function notifyUsers(client, userIds, mosqueDbId, payload) {
       tokens.map((t) => t.token),
       title,
       body || (voiceNoteId ? 'Voice note from your mosque' : ''),
-      { type, mosqueId: about[0]?.id ?? null, mosqueName: about[0]?.name ?? '' },
+      { type, mosqueId: about[0]?.id ?? null, mosqueName: about[0]?.name ?? '', refId: payload.refId ?? null },
     )
     if (dead.length) {
       await client

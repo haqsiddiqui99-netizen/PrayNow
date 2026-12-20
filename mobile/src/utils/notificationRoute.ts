@@ -1,9 +1,26 @@
 import type { Href } from 'expo-router'
+import type { TranslationKey } from '@/src/i18n/translations'
+import type { AppNotification } from '@/src/services/api'
 import { isAppAdmin, isMosqueAdmin } from '@/src/utils/roles'
+
+export const TYPE_LABEL: Record<AppNotification['type'], TranslationKey> = {
+  announcement: 'inbox.typeAnnouncement',
+  live_announcement: 'inbox.typeAnnouncement',
+  azan_alert: 'inbox.typeAzan',
+  facilities: 'inbox.typeFacilities',
+  timings: 'inbox.typeTimings',
+  correction: 'inbox.typeCorrection',
+  janaza: 'inbox.typeJanaza',
+  request: 'inbox.typeRequest',
+  need: 'inbox.typeNeed',
+  donation: 'inbox.typeDonation',
+  receipt: 'inbox.typeDonation',
+  pay_details: 'inbox.typeDonation',
+}
 
 type RoleUser = Parameters<typeof isAppAdmin>[0]
 
-/** Where tapping a notification leads, in the inbox and in the pop-up. Null means stay on the inbox. */
+/** The page behind the button in a notification's window. Null means there is none. */
 export function notificationHref(item: { type: string; mosqueId: string | null }, user: RoleUser): Href | null {
   if (item.type === 'request') return isAppAdmin(user) ? '/admin/mosque-requests' : '/submit-mosque'
   if (item.type === 'correction' && isAppAdmin(user)) return '/admin/corrections'

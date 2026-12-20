@@ -16,24 +16,7 @@ import { useInbox } from '@/src/context/InboxContext'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
-import type { TranslationKey } from '@/src/i18n/translations'
-import type { AppNotification } from '@/src/services/api'
-import { notificationHref } from '@/src/utils/notificationRoute'
-
-const TYPE_LABEL: Record<AppNotification['type'], TranslationKey> = {
-  announcement: 'inbox.typeAnnouncement',
-  live_announcement: 'inbox.typeAnnouncement',
-  azan_alert: 'inbox.typeAzan',
-  facilities: 'inbox.typeFacilities',
-  timings: 'inbox.typeTimings',
-  correction: 'inbox.typeCorrection',
-  janaza: 'inbox.typeJanaza',
-  request: 'inbox.typeRequest',
-  need: 'inbox.typeNeed',
-  donation: 'inbox.typeDonation',
-  receipt: 'inbox.typeDonation',
-  pay_details: 'inbox.typeDonation',
-}
+import { TYPE_LABEL } from '@/src/utils/notificationRoute'
 
 function formatWhen(iso: string, locale: string) {
   try {
@@ -57,7 +40,7 @@ export default function NotificationsScreen() {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { user } = useAuth()
-  const { notifications, loading, reload, markRead, markAllRead, unreadCount } = useInbox()
+  const { notifications, loading, reload, markAllRead, openNotification, unreadCount } = useInbox()
 
   useFocusEffect(
     useCallback(() => {
@@ -112,11 +95,8 @@ export default function NotificationsScreen() {
           renderItem={({ item }) => (
             <Pressable
               style={[styles.row, !item.read && styles.rowUnread]}
-              onPress={() => {
-                void markRead(item.id)
-                const href = notificationHref(item, user)
-                if (href) router.push(href)
-              }}>
+              accessibilityRole="button"
+              onPress={() => openNotification(item)}>
               <View style={styles.rowTop}>
                 <Text style={styles.mosque} numberOfLines={1}>
                   {item.mosqueName || t('inbox.mosque')}

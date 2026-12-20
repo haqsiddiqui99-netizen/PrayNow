@@ -692,6 +692,10 @@ export type AppNotification = {
   voiceNotePath?: string | null
   /** Only for a live announcement, which goes away at `expiresAt`. */
   announcement?: { sessionId: string; live: boolean; expiresAt: string; saved: boolean } | null
+  /** The janaza, need or event it is about. Missing on older notifications and servers. */
+  refId?: string | null
+  /** All its details, also after the prayer. */
+  janaza?: MosqueJanaza | null
   read: boolean
   createdAt: string
 }
@@ -1283,6 +1287,8 @@ export type MosqueJanaza = {
   mosqueId: string
   mosqueName: string
   deceasedName: string
+  /** The family or community; missing from an older server. */
+  community?: string
   afterPrayer: PrayerName | null
   beforePrayer?: PrayerName | null
   /** Where the janaza namaz is held; empty means at the mosque. */
@@ -1304,6 +1310,7 @@ export async function postJanaza(
   mosqueId: string,
   body: {
     deceasedName: string
+    community: string
     afterPrayer: PrayerName | null
     beforePrayer: PrayerName | null
     prayerAt: string

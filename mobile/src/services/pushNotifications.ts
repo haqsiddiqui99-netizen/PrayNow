@@ -6,6 +6,15 @@ import { notificationBehavior } from '@/src/services/notificationDisplay'
 
 export type ArrivedNotification = { id: string; title: string; body: string; data: Record<string, unknown> }
 
+type PushRequest = { identifier: string; content: { title: string | null; body: string | null; data?: Record<string, unknown> | null } }
+
+const fromRequest = ({ identifier, content }: PushRequest): ArrivedNotification => ({
+  id: identifier,
+  title: content.title ?? '',
+  body: content.body ?? '',
+  data: content.data ?? {},
+})
+
 /** Expo Go (SDK 53+) no longer supports remote push on Android — skip the module entirely. */
 function isExpoGo() {
   return Constants.appOwnership === 'expo'
@@ -15,7 +24,7 @@ function isExpoGo() {
  * Calls `onOpen` when the user taps a push, including the tap that launched the app.
  * Returns a cleanup function.
  */
-export function listenForPushOpens(onOpen: () => void): () => void {
+export function listenForPushOpens(onOpen: (opened: ArrivedNotification) => void): () => void {
   if (isExpoGo() || Platform.OS === 'web') return () => {}
 
   let removed = false
@@ -24,11 +33,11 @@ export function listenForPushOpens(onOpen: () => void): () => void {
   void import('expo-notifications')
     .then(async (Notifications) => {
       if (removed) return
-      const sub = Notifications.addNotificationResponseReceivedListener(() => onOpen())
+      const sub = Notifications.addNotificationResponseReceivedListener((response) => onOpen(fromRequest(response.notification.request)))
       remove = () => sub.remove()
       const launch = await Notifications.getLastNotificationResponseAsync()
       if (launch && !removed) {
-        onOpen()
+        onOpen(fromRequest(launch.notification.request))
         await Notifications.clearLastNotificationResponseAsync?.()
       }
     })
@@ -49,8 +58,7 @@ export function listenForPushArrivals(onArrive: (arrived: ArrivedNotification) =
     .then((Notifications) => {
       if (removed) return
       const sub = Notifications.addNotificationReceivedListener((notification) => {
-        const { identifier, content } = notification.request
-        onArrive({ id: identifier, title: content.title ?? '', body: content.body ?? '', data: content.data ?? {} })
+        onArrive(fromRequest(notification.request))
       })
       remove = () => sub.remove()
     })

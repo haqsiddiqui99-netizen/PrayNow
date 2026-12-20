@@ -312,6 +312,8 @@ ALTER TABLE notifications ADD COLUMN IF NOT EXISTS voice_note_id UUID;
 -- A live announcement: its inbox entry goes away at expires_at, later when the user saved it (kept).
 -- The recording is found through the session, because it arrives after the entries are made.
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS session_id UUID;
+-- The janaza, need or event it is about, for its details in the app. No foreign key: the notice outlives it.
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS ref_id UUID;
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kept BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE mosque_voice_notes ADD COLUMN IF NOT EXISTS session_id UUID;
@@ -453,6 +455,8 @@ CREATE TABLE IF NOT EXISTS mosque_janaza (
 ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS before_prayer VARCHAR(16);
 -- Where the janaza namaz is held; '' means at the mosque itself.
 ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS prayer_place VARCHAR(255) NOT NULL DEFAULT '';
+-- The family or community of the deceased, so people know who it is.
+ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS community VARCHAR(160) NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_mosque_janaza_time ON mosque_janaza(prayer_at);
 

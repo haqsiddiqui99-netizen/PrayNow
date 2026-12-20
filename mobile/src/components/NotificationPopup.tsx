@@ -12,8 +12,6 @@ import { useMosqueLive } from '@/src/hooks/useLiveAzanSession'
 import type { BarItem } from '@/src/utils/notificationBar'
 
 const VISIBLE_MS = 5000
-/** Azan and Janaza have a time to catch, so they stay a little longer. */
-const URGENT_MS = 8000
 const SWIPE_CLOSE = 18
 
 type Look = { icon: keyof typeof Ionicons.glyphMap; tint: string; tintDark: string; color: string; colorDark: string }
@@ -23,7 +21,7 @@ const INK: typeof RED = { tint: '#EAEEF4', tintDark: '#27304E', color: '#0F1F2E'
 const GREEN: typeof RED = { tint: '#E3F2EC', tintDark: '#1C3A35', color: '#155E4D', colorDark: '#9FE0CB' }
 const GOLD: typeof RED = { tint: '#FBF0DA', tintDark: '#3D3220', color: '#7A4B00', colorDark: '#F2C36B' }
 
-const LOOKS: Record<string, Look> = {
+export const LOOKS: Record<string, Look> = {
   azan_alert: { icon: 'radio', ...RED },
   janaza: { icon: 'flower-outline', ...INK },
   timings: { icon: 'time-outline', ...GREEN },
@@ -40,7 +38,7 @@ const LOOKS: Record<string, Look> = {
   prayer_reminder: { icon: 'alarm-outline', ...GOLD },
   event_reminder: { icon: 'calendar-outline', ...GOLD },
 }
-const OTHER: Look = { icon: 'notifications-outline', ...INK }
+export const OTHER: Look = { icon: 'notifications-outline', ...INK }
 
 /** How far the keyboard covers the bottom of the window; 0 when the window already shrank for it. */
 function useKeyboardCover() {
@@ -91,9 +89,9 @@ export function NotificationPopup({
   closeRef.current = onClose
 
   useEffect(() => {
-    const timer = setTimeout(() => closeRef.current(), item.type === 'azan_alert' || item.type === 'live_announcement' || item.type === 'janaza' ? URGENT_MS : VISIBLE_MS)
+    const timer = setTimeout(() => closeRef.current(), VISIBLE_MS)
     return () => clearTimeout(timer)
-  }, [item.key, item.type])
+  }, [item.key])
 
   const swipe = useMemo(
     () =>

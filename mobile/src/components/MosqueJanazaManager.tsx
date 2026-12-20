@@ -72,6 +72,7 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
   const muted = dark ? '#BDC7E3' : '#5A6676'
 
   const [name, setName] = useState('')
+  const [community, setCommunity] = useState('')
   const [anchor, setAnchor] = useState<Mode>('after')
   // Opens on the next prayer still to come today.
   const [prayer, setPrayer] = useState<PrayerName>(() => {
@@ -116,6 +117,7 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
     try {
       const { notified } = await postJanaza(mosque.id, {
         deceasedName: name.trim(),
+        community: community.trim(),
         afterPrayer: anchor === 'after' ? prayer : null,
         beforePrayer: anchor === 'before' ? prayer : null,
         prayerAt: at.toISOString(),
@@ -127,6 +129,7 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
       })
       setFailed(false)
       setName('')
+      setCommunity('')
       setPlace('')
       setElsewhere(false)
       setOwnTime(null)
@@ -186,6 +189,14 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
         value={name}
         onChangeText={setName}
         placeholder={t('janaza.namePh')}
+        placeholderTextColor={muted}
+        maxLength={160}
+      />
+      <TextInput
+        style={styles.input}
+        value={community}
+        onChangeText={setCommunity}
+        placeholder={t('janaza.communityPh')}
         placeholderTextColor={muted}
         maxLength={160}
       />

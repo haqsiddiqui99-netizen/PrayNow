@@ -42,6 +42,11 @@ export function JanazaBanner({ mosque, inset = true }: { mosque: Mosque; inset?:
                   {janaza.deceasedName}
                 </Text>
               ) : null}
+              {janaza.community ? (
+                <Text style={styles.detail} numberOfLines={1}>
+                  {janaza.community}
+                </Text>
+              ) : null}
               <Text style={styles.when} numberOfLines={1}>
                 {timeLine}
               </Text>

@@ -12,6 +12,9 @@ export type BarItem = {
   /** As sent, to find it in the inbox again. */
   body: string
   mosqueId: string | null
+  mosqueName: string
+  /** The janaza, need or event it is about. */
+  refId: string | null
   /** A reminder made by this phone; it isn't in the inbox. */
   reminder: boolean
 }
@@ -42,6 +45,8 @@ export function barItemFromPush(arrived: ArrivedNotification): BarItem | null {
     detail: title ? detailFor(type, body, text(arrived.data.mosqueName)) : '',
     body,
     mosqueId: text(arrived.data.mosqueId) || null,
+    mosqueName: text(arrived.data.mosqueName),
+    refId: text(arrived.data.refId) || null,
     reminder: REMINDERS.has(type),
   }
 }
@@ -55,8 +60,20 @@ export function barItemFromInbox(item: AppNotification): BarItem {
     detail: detailFor(item.type, item.body, item.mosqueName),
     body: item.body,
     mosqueId: item.mosqueId,
+    mosqueName: item.mosqueName,
+    refId: item.refId ?? null,
     reminder: false,
   }
+}
+
+/** The inbox entry of a push, which doesn't carry its id. The inbox is newest first, so the newest match wins. */
+export function findInInbox(inbox: AppNotification[], item: BarItem): AppNotification | null {
+  const same = inbox.filter((n) => n.type === item.type)
+  return (
+    (item.refId ? same.find((n) => n.refId === item.refId) : undefined) ??
+    same.find((n) => n.title === item.title && n.body.trim() === item.body) ??
+    null
+  )
 }
 
 /** Adds to the waiting line: live ones first, then in order of arrival. The one on screen is never pushed aside. */

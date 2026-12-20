@@ -4,7 +4,7 @@ const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 const SHOW_AFTER_MS = 3 * 60 * 60 * 1000
 
 const SELECT_JANAZA = `
-  SELECT j.id, j.deceased_name, j.after_prayer, j.before_prayer, j.prayer_place, j.prayer_at, j.burial, j.note, j.created_at,
+  SELECT j.id, j.deceased_name, j.after_prayer, j.before_prayer, j.prayer_place, j.prayer_at, j.burial, j.note, j.community, j.created_at,
          COALESCE(m.legacy_id::text, m.id::text) AS public_id, m.name AS mosque_name
   FROM mosque_janaza j
   INNER JOIN mosques m ON m.id = j.mosque_id`
@@ -15,6 +15,7 @@ export function janazaFromRow(row) {
     mosqueId: String(row.public_id),
     mosqueName: row.mosque_name || '',
     deceasedName: row.deceased_name || '',
+    community: row.community || '',
     afterPrayer: row.after_prayer || null,
     beforePrayer: row.before_prayer || null,
     prayerPlace: row.prayer_place || '',
@@ -42,6 +43,15 @@ export async function fetchJanazaById(client, id) {
   return rows[0] ? janazaFromRow(rows[0]) : null
 }
 
+/** The given janazas, also those whose time has passed. */
+export async function fetchJanazaByIds(client, ids) {
+  if (!ids.length) return []
+  // Not ANY($1): the in-memory database finds nothing with it.
+  const list = ids.map((_, i) => `$${i + 1}`).join(', ')
+  const { rows } = await client.query(`${SELECT_JANAZA} WHERE j.id IN (${list})`, ids)
+  return rows.map(janazaFromRow)
+}
+
 /** Returns `{ error }` for bad input, otherwise the cleaned fields. */
 export function janazaFieldsFromBody(body) {
   const deceasedName = String(body?.deceasedName || '').trim().slice(0, 160)
@@ -56,11 +66,12 @@ export function janazaFieldsFromBody(body) {
   if (prayerAt.getTime() > now + 3 * 24 * 60 * 60 * 1000) return { error: 'Pick a time within the next 3 days' }
   const burial = String(body?.burial || '').trim().slice(0, 255)
   const note = String(body?.note || '').trim().slice(0, 1000)
+  const community = String(body?.community || '').trim().slice(0, 160)
   const prayerPlace = String(body?.prayerPlace || '').trim().slice(0, 255)
   // The clock as the mosque admin sees it; the server doesn't know the mosque's time zone.
   const clock = /^\d{1,2}:\d{2} (AM|PM)$/.test(String(body?.clock || '')) ? String(body.clock) : ''
   const tomorrow = body?.tomorrow === true
-  return { deceasedName, afterPrayer, beforePrayer, prayerAt, prayerPlace, burial, note, clock, tomorrow }
+  return { deceasedName, afterPrayer, beforePrayer, prayerAt, prayerPlace, burial, note, community, clock, tomorrow }
 }
 
 /** "Tomorrow, before Asr, 4:45 PM · Eidgah · note" for the followers' notification. */
@@ -69,6 +80,7 @@ export function janazaNotice(fields) {
   const time = [fields.tomorrow ? 'tomorrow' : '', anchor, fields.clock].filter(Boolean).join(', ') || 'janaza prayer'
   return [
     fields.deceasedName,
+    fields.community,
     time[0].toUpperCase() + time.slice(1),
     fields.prayerPlace && `Namaz at ${fields.prayerPlace}`,
     fields.note,
