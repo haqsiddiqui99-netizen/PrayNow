@@ -15,6 +15,8 @@ import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MosqueCorrectionsManager } from '@/src/components/MosqueCorrectionsManager'
 import { MosqueEventsManager } from '@/src/components/MosqueEventsManager'
 import { MosqueJanazaManager } from '@/src/components/MosqueJanazaManager'
+import { MosqueDonationDetails, type DonationSetup } from '@/src/components/MosqueDonationDetails'
+import { MosqueDonationsManager } from '@/src/components/MosqueDonationsManager'
 import { MosqueNeedsManager } from '@/src/components/MosqueNeeds'
 import { TabLiveButton } from '@/src/components/MosqueTabCard'
 import { TimePickerField } from '@/src/components/TimePickerField'
@@ -131,6 +133,7 @@ function Panel({ children }: { children: React.ReactNode }) {
 
 export default function MyMosqueTab() {
   const styles = useStyles()
+  const [donationSetup, setDonationSetup] = useState<DonationSetup>('none')
   const { mode, colors } = useTheme()
   const insets = useSafeAreaInsets()
   const { user } = useAuth()
@@ -532,6 +535,8 @@ export default function MyMosqueTab() {
             {messageNote ? <Text style={styles.ok}>{messageNote}</Text> : null}
           </Panel>
 
+          <MosqueDonationsManager key={`donations-${mosque.id}`} mosqueId={mosque.id} Box={Panel} />
+
           <Panel>
             <MosqueJanazaManager mosque={mosque} />
           </Panel>
@@ -544,7 +549,11 @@ export default function MyMosqueTab() {
           </Panel>
 
           <Panel>
-            <MosqueNeedsManager mosqueId={mosque.id} />
+            <MosqueDonationDetails key={mosque.id} mosqueId={mosque.id} onSetup={setDonationSetup} />
+          </Panel>
+
+          <Panel>
+            <MosqueNeedsManager mosqueId={mosque.id} donationSetup={donationSetup} />
           </Panel>
 
           <Panel>

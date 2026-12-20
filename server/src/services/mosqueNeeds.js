@@ -1,7 +1,9 @@
+const MAX_TARGET = 1_000_000_000
 export const NEED_KINDS = ['volunteers', 'fundraising', 'items', 'other']
 
 const SELECT_NEEDS = `
   SELECT n.id, n.kind, n.title, n.details, n.link, n.status, n.created_at, n.updated_at,
+         n.target_amount, n.mosque_id AS mosque_db_id,
          COALESCE(m.legacy_id::text, m.id::text) AS public_id
   FROM mosque_needs n
   INNER JOIN mosques m ON m.id = n.mosque_id`
@@ -17,19 +19,55 @@ export function needFromRow(row) {
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
+    /** Whole rupees the mosque hopes to collect, or null. */
+    targetAmount: row.target_amount ? Number(row.target_amount) : null,
+    /** Whole rupees the mosque has confirmed for this need. */
+    receivedAmount: 0,
+    /** True when the mosque has approved donation details, so donors can pay. */
+    canDonate: false,
   }
+}
+
+/** Adds the confirmed total and whether donors can pay to fundraising needs. One mosque, or all when null. */
+async function withMoney(client, rows, mosqueDbId = null) {
+  const needs = rows.map(needFromRow)
+  if (!rows.some((row) => row.kind === 'fundraising')) return needs
+  const only = mosqueDbId ? ' AND mosque_id = $1' : ''
+  const params = mosqueDbId ? [mosqueDbId] : []
+  const { rows: sums } = await client.query(
+    `SELECT need_id, SUM(amount) AS total FROM mosque_donations
+     WHERE status = 'received' AND need_id IS NOT NULL${only} GROUP BY need_id`,
+    params,
+  )
+  const { rows: payable } = await client.query(
+    `SELECT mosque_id FROM mosque_donation_details WHERE status = 'approved'${only}`,
+    params,
+  )
+  const totals = new Map(sums.map((r) => [String(r.need_id), Number(r.total) || 0]))
+  const open = new Set(payable.map((r) => String(r.mosque_id)))
+  return needs.map((need, i) =>
+    need.kind === 'fundraising'
+      ? { ...need, receivedAmount: totals.get(need.id) ?? 0, canDonate: open.has(String(rows[i].mosque_db_id)) }
+      : need,
+  )
 }
 
 export async function listNeeds(client, mosqueDbId, { includeClosed = false } = {}) {
   const where = includeClosed ? 'WHERE n.mosque_id = $1' : `WHERE n.mosque_id = $1 AND n.status = 'open'`
   const { rows } = await client.query(`${SELECT_NEEDS} ${where} ORDER BY n.updated_at DESC LIMIT 50`, [mosqueDbId])
-  const needs = rows.map(needFromRow)
+  const needs = await withMoney(client, rows, mosqueDbId)
   return [...needs.filter((n) => n.status === 'open'), ...needs.filter((n) => n.status !== 'open')]
+}
+
+/** Open needs of every mosque, newest first, for the cards on Home. */
+export async function listOpenNeeds(client) {
+  const { rows } = await client.query(`${SELECT_NEEDS} WHERE n.status = 'open' ORDER BY n.updated_at DESC LIMIT 500`)
+  return withMoney(client, rows)
 }
 
 export async function fetchNeedById(client, id) {
   const { rows } = await client.query(`${SELECT_NEEDS} WHERE n.id = $1`, [id])
-  return rows[0] ? needFromRow(rows[0]) : null
+  return rows[0] ? (await withMoney(client, rows, rows[0].mosque_db_id))[0] : null
 }
 
 /** Only plain https links, so a need can never open an app scheme or a script URL. */
@@ -62,6 +100,14 @@ export function needFieldsFromBody(body, { partial = false } = {}) {
     const link = cleanLink(body?.link)
     if (link === null) return { error: 'Links must start with https://' }
     out.link = link
+  }
+  if (body?.targetAmount !== undefined) {
+    const empty = body.targetAmount === null || body.targetAmount === ''
+    const amount = empty ? null : Number(body.targetAmount)
+    if (!empty && (!Number.isInteger(amount) || amount < 1 || amount > MAX_TARGET)) {
+      return { error: 'Enter the target in whole rupees' }
+    }
+    out.target_amount = amount
   }
   if (body?.status !== undefined) {
     const status = String(body.status)

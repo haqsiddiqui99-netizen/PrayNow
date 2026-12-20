@@ -253,7 +253,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   mosque_id   UUID REFERENCES mosques(id) ON DELETE SET NULL,
-  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request')),
+  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details')),
   title       VARCHAR(255) NOT NULL,
   body        TEXT NOT NULL DEFAULT '',
   voice_note_id UUID,
@@ -464,7 +464,7 @@ CREATE INDEX IF NOT EXISTS idx_mosque_needs_mosque ON mosque_needs(mosque_id, st
 -- Existing installs: widen the notification types for correction, janaza and mosque request alerts.
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
-  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request'));
+  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details'));
 
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS facilities TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS timings TEXT NOT NULL DEFAULT '';
@@ -624,3 +624,51 @@ CREATE TABLE IF NOT EXISTS mosque_sheet_uploads (
   undone_at     TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_mosque_sheet_uploads_created ON mosque_sheet_uploads(created_at DESC);
+
+-- Where donors send money for a mosque. The app owner approves every version before donors see it.
+-- The QR photo is kept as base64 text.
+CREATE TABLE IF NOT EXISTS mosque_donation_details (
+  id            UUID PRIMARY KEY,
+  mosque_id     UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  payee_name    VARCHAR(120) NOT NULL,
+  phone         VARCHAR(16) NOT NULL DEFAULT '',
+  upi_id        VARCHAR(120) NOT NULL DEFAULT '',
+  qr_type       VARCHAR(32) NOT NULL DEFAULT '',
+  qr_data       TEXT NOT NULL DEFAULT '',
+  status        VARCHAR(16) NOT NULL DEFAULT 'pending',
+  submitted_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_by   UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at   TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_mosque_donation_details_mosque ON mosque_donation_details(mosque_id, status);
+
+ALTER TABLE mosque_needs ADD COLUMN IF NOT EXISTS target_amount INTEGER;
+
+-- Payments donors say they made. The money never passes through PrayNow; the mosque confirms each one.
+-- Amounts are whole rupees. The screenshot is base64 text, removed 30 days after the mosque decides.
+CREATE TABLE IF NOT EXISTS mosque_donations (
+  id              UUID PRIMARY KEY,
+  mosque_id       UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  need_id         UUID REFERENCES mosque_needs(id) ON DELETE SET NULL,
+  need_title      VARCHAR(160) NOT NULL DEFAULT '',
+  user_id         UUID REFERENCES users(id) ON DELETE SET NULL,
+  donor_name      VARCHAR(160) NOT NULL DEFAULT '',
+  anonymous       BOOLEAN NOT NULL DEFAULT FALSE,
+  amount          INTEGER NOT NULL,
+  reference       VARCHAR(16) NOT NULL,
+  shot_type       VARCHAR(32) NOT NULL DEFAULT '',
+  shot_data       TEXT NOT NULL DEFAULT '',
+  status          VARCHAR(16) NOT NULL DEFAULT 'pending',
+  receipt_seq     INTEGER,
+  receipt_no      VARCHAR(32) NOT NULL DEFAULT '',
+  receipt_sent_at TIMESTAMPTZ,
+  decided_by      UUID REFERENCES users(id) ON DELETE SET NULL,
+  decided_at      TIMESTAMPTZ,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_mosque_donations_mosque ON mosque_donations(mosque_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mosque_donations_user ON mosque_donations(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mosque_donations_need ON mosque_donations(need_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mosque_donations_reference ON mosque_donations(mosque_id, reference) WHERE status <> 'not_found';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mosque_donations_receipt ON mosque_donations(mosque_id, receipt_seq) WHERE receipt_seq IS NOT NULL;

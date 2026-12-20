@@ -2,8 +2,12 @@ import { Ionicons } from '@expo/vector-icons'
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native'
 import { showToast } from '@/src/components/AppToast'
+import { DonateSheet } from '@/src/components/DonateSheet'
+import type { DonationSetup } from '@/src/components/MosqueDonationDetails'
+import { NeedProgress } from '@/src/components/NeedProgress'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { refreshOpenNeeds } from '@/src/hooks/useOpenNeeds'
 import type { TranslationKey } from '@/src/i18n/translations'
 import {
   createNeed,
@@ -14,6 +18,7 @@ import {
   type MosqueNeed,
   type NeedKind,
 } from '@/src/services/api'
+import { onlyDigits } from '@/src/utils/donation'
 
 const F = {
   medium: 'Figtree_500Medium',
@@ -28,20 +33,21 @@ const KINDS: { id: NeedKind; label: TranslationKey; icon: keyof typeof Ionicons.
   { id: 'items', label: 'needs.kindItems', icon: 'cube-outline' },
   { id: 'other', label: 'needs.kindOther', icon: 'hand-left-outline' },
 ]
-const kindOf = (id: NeedKind) => KINDS.find((k) => k.id === id) ?? KINDS[3]
+export const needKind = (id: NeedKind) => KINDS.find((k) => k.id === id) ?? KINDS[3]
 
 /** Opens a need's link in the browser; only https links are ever stored. */
-function openLink(link: string) {
+export function openNeedLink(link: string) {
   if (!/^https:\/\//i.test(link)) return
   void Linking.openURL(link)
 }
 
 /** "How you can help" on the mosque page. Renders nothing when the mosque has no open needs. */
-export function MosqueNeedsSection({ mosqueId }: { mosqueId: string }) {
+export function MosqueNeedsSection({ mosqueId, mosqueName }: { mosqueId: string; mosqueName: string }) {
   const styles = useStyles()
   const { mode } = useTheme()
   const { t } = useLanguage()
   const [needs, setNeeds] = useState<MosqueNeed[]>([])
+  const [giving, setGiving] = useState<MosqueNeed | null>(null)
   const ink = mode === 'dark' ? '#EEF1FA' : '#0F1F2E'
 
   useEffect(() => {
@@ -60,7 +66,7 @@ export function MosqueNeedsSection({ mosqueId }: { mosqueId: string }) {
     <View style={styles.card}>
       <Text style={styles.kicker}>{t('needs.title')}</Text>
       {needs.map((need) => {
-        const kind = kindOf(need.kind)
+        const kind = needKind(need.kind)
         return (
           <View key={need.id} style={styles.item}>
             <View style={styles.icon}>
@@ -70,8 +76,13 @@ export function MosqueNeedsSection({ mosqueId }: { mosqueId: string }) {
               <Text style={styles.kind}>{t(kind.label)}</Text>
               <Text style={styles.name}>{need.title}</Text>
               {need.details ? <Text style={styles.details}>{need.details}</Text> : null}
-              {need.link ? (
-                <Pressable onPress={() => openLink(need.link)} accessibilityRole="link" style={styles.linkBtn}>
+              <NeedProgress need={need} />
+              {need.canDonate ? (
+                <Pressable onPress={() => setGiving(need)} accessibilityRole="button" style={[styles.linkBtn, styles.giveBtn]}>
+                  <Text style={[styles.linkText, styles.giveText]}>{t('needs.donate')}</Text>
+                </Pressable>
+              ) : need.link ? (
+                <Pressable onPress={() => openNeedLink(need.link)} accessibilityRole="link" style={styles.linkBtn}>
                   <Text style={styles.linkText}>{need.kind === 'fundraising' ? t('needs.donate') : t('needs.openLink')}</Text>
                   <Ionicons name="open-outline" size={13} color={ink} />
                 </Pressable>
@@ -80,13 +91,16 @@ export function MosqueNeedsSection({ mosqueId }: { mosqueId: string }) {
           </View>
         )
       })}
-      <Text style={styles.footnote}>{t('needs.footnote')}</Text>
+      {needs.some((need) => need.link && !need.canDonate) ? <Text style={styles.footnote}>{t('needs.footnote')}</Text> : null}
+      {giving ? (
+        <DonateSheet mosqueId={mosqueId} mosqueName={mosqueName} needId={giving.id} needTitle={giving.title} onClose={() => setGiving(null)} />
+      ) : null}
     </View>
   )
 }
 
 /** Mosque admin panel: add, close, reopen and remove needs. */
-export function MosqueNeedsManager({ mosqueId }: { mosqueId: string }) {
+export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: string; donationSetup: DonationSetup }) {
   const styles = useStyles()
   const { mode } = useTheme()
   const { t } = useLanguage()
@@ -98,7 +112,7 @@ export function MosqueNeedsManager({ mosqueId }: { mosqueId: string }) {
   const [kind, setKind] = useState<NeedKind>('volunteers')
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState('')
-  const [link, setLink] = useState('')
+  const [target, setTarget] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
 
@@ -117,20 +131,16 @@ export function MosqueNeedsManager({ mosqueId }: { mosqueId: string }) {
       setMessage(t('needs.needTitle'))
       return
     }
-    const cleanLink = link.trim()
-    if (cleanLink && !/^https:\/\//i.test(cleanLink)) {
-      setMessage(t('needs.httpsOnly'))
-      return
-    }
     setBusy(true)
     setMessage('')
     try {
-      await createNeed(mosqueId, { kind, title: title.trim(), details: details.trim(), link: cleanLink })
+      await createNeed(mosqueId, { kind, title: title.trim(), details: details.trim(), targetAmount: kind === 'fundraising' ? Number(target) || null : null })
       setTitle('')
       setDetails('')
-      setLink('')
+      setTarget('')
       showToast(t('needs.added'), 'checkmark-circle')
       await refresh()
+      void refreshOpenNeeds(true)
     } catch (e) {
       setMessage(e instanceof Error ? e.message : t('needs.saveFail'))
     } finally {
@@ -142,6 +152,7 @@ export function MosqueNeedsManager({ mosqueId }: { mosqueId: string }) {
     try {
       await updateNeed(mosqueId, need.id, { status })
       await refresh()
+      void refreshOpenNeeds(true)
     } catch (e) {
       setMessage(e instanceof Error ? e.message : t('needs.saveFail'))
     }
@@ -151,6 +162,7 @@ export function MosqueNeedsManager({ mosqueId }: { mosqueId: string }) {
     try {
       await deleteNeed(mosqueId, need.id)
       await refresh()
+      void refreshOpenNeeds(true)
     } catch (e) {
       setMessage(e instanceof Error ? e.message : t('needs.saveFail'))
     }
@@ -166,13 +178,14 @@ export function MosqueNeedsManager({ mosqueId }: { mosqueId: string }) {
         return (
           <View key={need.id} style={[styles.row, !open && styles.dim]}>
             <View style={styles.icon}>
-              <Ionicons name={kindOf(need.kind).icon} size={15} color={ink} />
+              <Ionicons name={needKind(need.kind).icon} size={15} color={ink} />
             </View>
             <View style={styles.copy}>
               <Text style={styles.name} numberOfLines={1}>
                 {need.title}
               </Text>
-              <Text style={styles.kind}>{open ? t(kindOf(need.kind).label) : t('needs.closed')}</Text>
+              <Text style={styles.kind}>{open ? t(needKind(need.kind).label) : t('needs.closed')}</Text>
+              <NeedProgress need={need} />
             </View>
             <Pressable
               onPress={() => void setStatus(need, open ? 'closed' : 'open')}
@@ -217,17 +230,25 @@ export function MosqueNeedsManager({ mosqueId }: { mosqueId: string }) {
         multiline
         maxLength={1000}
       />
-      <TextInput
-        style={styles.input}
-        value={link}
-        onChangeText={setLink}
-        placeholder={t('needs.linkPh')}
-        placeholderTextColor={muted}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
-        maxLength={500}
-      />
+      {kind === 'fundraising' ? (
+        <>
+          <TextInput
+            style={styles.input}
+            value={target}
+            onChangeText={(text) => setTarget(onlyDigits(text, 9))}
+            placeholder={t('donate.target')}
+            accessibilityLabel={t('donate.target')}
+            placeholderTextColor={muted}
+            keyboardType="number-pad"
+          />
+          <View style={styles.payNote}>
+            <Ionicons name={donationSetup === 'live' ? 'checkmark-circle-outline' : 'information-circle-outline'} size={16} color={ink} />
+            <Text style={styles.payNoteText}>
+              {donationSetup === 'live' ? t('donate.usesDetails') : donationSetup === 'waiting' ? t('donate.waitingOk') : t('donate.needDetails')}
+            </Text>
+          </View>
+        </>
+      ) : null}
       <Pressable style={[styles.addBtn, busy && styles.dim]} disabled={busy} onPress={() => void add()}>
         {busy ? (
           <ActivityIndicator color={dark ? '#0F1F2E' : '#FFFFFF'} />
@@ -270,6 +291,10 @@ const useStyles = makeStyles(({ mode, colors }) => {
       backgroundColor: chip,
     },
     linkText: { fontFamily: F.bold, fontSize: 12.5, color: ink },
+    giveBtn: { backgroundColor: ink },
+    giveText: { color: dark ? '#0F1F2E' : '#FFFFFF' },
+    payNote: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: dark ? '#3D3420' : '#FBF2DF' },
+    payNoteText: { flex: 1, fontFamily: F.semi, fontSize: 12.5, lineHeight: 17, color: ink },
     footnote: { fontFamily: F.medium, fontSize: 11, lineHeight: 15, color: muted },
     title: { fontFamily: F.display, fontSize: 21, lineHeight: 25, color: ink, letterSpacing: -0.3 },
     sub: { fontFamily: F.medium, fontSize: 12, lineHeight: 16, color: muted, marginTop: 2, marginBottom: 6 },

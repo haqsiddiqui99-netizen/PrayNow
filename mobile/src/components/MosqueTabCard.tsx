@@ -29,6 +29,7 @@ import { useRouter } from 'expo-router'
 import { MosqueEventsList } from '@/src/components/MosqueEventsList'
 import { ScriptText } from '@/src/components/ScriptText'
 import { JanazaBanner } from '@/src/components/JanazaBanner'
+import { MosqueNeedsBox } from '@/src/components/MosqueNeedsBox'
 import { MosqueCorrectionSheet } from '@/src/components/MosqueCorrectionSheet'
 import { MosqueReminderSheet } from '@/src/components/MosqueReminderSheet'
 import { useAuth } from '@/src/context/AuthContext'
@@ -587,11 +588,14 @@ export function MosqueTabCard({
   mosque,
   travelMode,
   showAllPrayers = false,
+  hideNeeds = false,
 }: {
   mosque: Mosque
   travelMode: TravelMode
   /** The mosque page lists every salah. Home keeps them, and the members, in rows that open inside the box. */
   showAllPrayers?: boolean
+  /** The mosque page has its own full list of needs. */
+  hideNeeds?: boolean
 }) {
   const styles = useStyles()
   const { mode } = useTheme()
@@ -871,6 +875,7 @@ export function MosqueTabCard({
         onFailed={() => showToast(t('mosque.updateFailBody'), 'cloud-offline-outline')}
       />
       <JanazaBanner mosque={mosque} />
+      {showAllPrayers || hideNeeds ? null : <MosqueNeedsBox mosqueId={mosque.id} mosqueName={mosqueName(mosque)} />}
 
       <Pressable
         onPress={(event) => {

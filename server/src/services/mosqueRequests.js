@@ -209,7 +209,7 @@ function coordinate(value, { field, limit }) {
  * bytes. Re-encoding the buffer is how we reject payloads that only look like
  * base64 — `Buffer.from` silently drops invalid characters instead of throwing.
  */
-function decodePhoto(entry, index) {
+export function decodePhoto(entry, index = 0) {
   const raw = typeof entry === 'string' ? entry : entry?.data
   if (typeof raw !== 'string' || !raw.trim()) {
     throw new RequestValidationError(`Photo ${index + 1} is empty`)

@@ -374,6 +374,13 @@ export function MoreFeed({
               })}
             </View>
           ) : null}
+          {guest ? null : (
+            <Pressable onPress={() => router.push('/donations')} accessibilityRole="button" style={[styles.settingRow, styles.rowBorder]}>
+              <IconChip icon="hand-heart-outline" size={36} bg={paper.chip} fg={paper.ink} />
+              <Text style={styles.settingTitle}>{t('donate.mine')}</Text>
+              <MaterialCommunityIcons name="chevron-right" size={20} color={paper.muted} />
+            </Pressable>
+          )}
           <AccountRows />
         </Animated.View>
 

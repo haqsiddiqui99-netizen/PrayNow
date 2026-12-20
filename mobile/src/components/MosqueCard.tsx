@@ -85,7 +85,7 @@ function MosqueCardImpl({
             </View>
           </>
         ) : homeCompact ? (
-          <MosqueTabCard mosque={mosque} travelMode={travelMode} />
+          <MosqueTabCard mosque={mosque} travelMode={travelMode} hideNeeds={staticCard} />
         ) : (
           <View style={styles.topRow}>
             {!compact && (

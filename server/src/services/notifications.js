@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-const TYPES = new Set(['timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request'])
+const TYPES = new Set(['timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details'])
 
 /**
  * Fan-out in-app notifications + Expo push to all subscribers of a mosque.

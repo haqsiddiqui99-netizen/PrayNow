@@ -25,6 +25,7 @@ import {
   fetchCorrectionById,
 } from '../services/mosqueCorrections.js'
 import { notifyUsers } from '../services/notifications.js'
+import { forgetDonor } from '../services/mosqueDonations.js'
 
 const router = Router()
 const pool = getPool()
@@ -472,6 +473,7 @@ router.delete('/me', authMiddleware, async (req, res) => {
           }
         }
         await recordDeletion(client, user.id)
+        await forgetDonor(client, user.id)
         await client.query(`DELETE FROM users WHERE id = $1`, [user.id])
         await client.query('COMMIT')
         return { status: 200 }

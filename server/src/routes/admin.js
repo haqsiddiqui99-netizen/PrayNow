@@ -984,9 +984,12 @@ router.post('/manager/mosques/:id/needs', authMiddleware, requireRole('admin', '
   return withManagedMosque(req, res, 'Need create', async (client, dbId) => {
     const id = randomUUID()
     await client.query(
-      `INSERT INTO mosque_needs (id, mosque_id, kind, title, details, link, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [id, dbId, fields.kind, fields.title, fields.details, fields.link, req.user.sub],
+      `INSERT INTO mosque_needs (id, mosque_id, kind, title, details, link, created_by, target_amount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        id, dbId, fields.kind, fields.title, fields.details, fields.link, req.user.sub,
+        fields.kind === 'fundraising' ? (fields.target_amount ?? null) : null,
+      ],
     )
     res.status(201).json({ need: await fetchNeedById(client, id) })
   })

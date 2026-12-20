@@ -55,6 +55,7 @@ export default function AdminLayout() {
       <Stack.Screen name="mosque-form" options={{ title: t('owner.mosque') }} />
       <Stack.Screen name="mosque-requests" options={{ title: t('owner.requests') }} />
       <Stack.Screen name="corrections" options={{ title: t('correction.ownerTile') }} />
+      <Stack.Screen name="donations" options={{ title: 'Donations' }} />
       <Stack.Screen name="feedback" options={{ title: 'Feedback' }} />
       <Stack.Screen name="mosque-list" options={{ title: 'Mosque list' }} />
       <Stack.Screen name="managers" options={{ title: t('owner.admins') }} />

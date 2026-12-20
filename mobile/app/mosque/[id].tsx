@@ -23,7 +23,7 @@ export default function MosqueDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const goBack = useGoBack()
   const insets = useSafeAreaInsets()
-  const { t } = useLanguage()
+  const { t, mosqueName } = useLanguage()
   const [mosque, setMosque] = useState<Mosque | null>(null)
   const [loading, setLoading] = useState(true)
   const [correctionOpen, setCorrectionOpen] = useState(false)
@@ -107,7 +107,7 @@ export default function MosqueDetailScreen() {
           </View>
         ) : null}
 
-        <MosqueNeedsSection mosqueId={mosque.id} />
+        <MosqueNeedsSection mosqueId={mosque.id} mosqueName={mosqueName(mosque)} />
 
         <Pressable
           onPress={() => setCorrectionOpen(true)}

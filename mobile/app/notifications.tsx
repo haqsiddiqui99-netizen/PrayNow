@@ -27,6 +27,9 @@ const TYPE_LABEL: Record<AppNotification['type'], TranslationKey> = {
   correction: 'inbox.typeCorrection',
   janaza: 'inbox.typeJanaza',
   request: 'inbox.typeRequest',
+  donation: 'inbox.typeDonation',
+  receipt: 'inbox.typeDonation',
+  pay_details: 'inbox.typeDonation',
 }
 
 function formatWhen(iso: string, locale: string) {

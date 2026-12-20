@@ -8,6 +8,7 @@ import { radius } from '@/src/constants/theme'
 import { useTheme } from '@/src/context/ThemeContext'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { fetchAdminCorrections, fetchAdminMosqueRequests, fetchFeedback, fetchManagerMosques } from '@/src/services/api'
+import { fetchDonationOverview } from '@/src/services/donations'
 import type { Mosque } from '@/src/types'
 import { isPlainSunni, madhabIdOf, MOSQUE_MADHAB_OPTIONS, mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 import { isAppAdmin, isMosqueAdmin } from '@/src/utils/roles'
@@ -18,6 +19,7 @@ type Href =
   | '/admin/mosque-requests'
   | '/admin/corrections'
   | '/admin/feedback'
+  | '/admin/donations'
   | '/admin/managers'
   | '/admin/users'
   | '/admin/halal-leads'
@@ -45,6 +47,7 @@ export default function AdminIndex() {
   const [pendingRequests, setPendingRequests] = useState<number | null>(null)
   const [pendingFixes, setPendingFixes] = useState<number | null>(null)
   const [newFeedback, setNewFeedback] = useState<number | null>(null)
+  const [payDetails, setPayDetails] = useState<number | null>(null)
   const [mosques, setMosques] = useState<Mosque[] | null>(null)
 
   const isOwner = isAppAdmin(user)
@@ -73,6 +76,9 @@ export default function AdminIndex() {
       let alive = true
       fetchFeedback('new')
         .then((result) => alive && setNewFeedback(result.newCount))
+        .catch(() => {})
+      fetchDonationOverview()
+        .then((result) => alive && setPayDetails(result.review.length))
         .catch(() => {})
       return () => {
         alive = false
@@ -136,6 +142,14 @@ export default function AdminIndex() {
       icon: 'chatbubbles-outline',
       tone: 'warning',
       badge: newFeedback,
+    },
+    {
+      title: 'Donations',
+      desc: 'Approve where mosques collect money, and see the totals they confirmed',
+      href: '/admin/donations',
+      icon: 'heart-outline',
+      tone: 'warning',
+      badge: payDetails,
     },
   ]
 

@@ -8,6 +8,8 @@ export function notificationHref(item: { type: string; mosqueId: string | null }
   if (item.type === 'request') return isAppAdmin(user) ? '/admin/mosque-requests' : '/submit-mosque'
   if (item.type === 'correction' && isAppAdmin(user)) return '/admin/corrections'
   if (item.type === 'correction' && isMosqueAdmin(user)) return '/(tabs)/my-mosque'
+  if (item.type === 'receipt') return '/donations'
+  if (item.type === 'donation' || item.type === 'pay_details') return isAppAdmin(user) ? '/admin/donations' : '/(tabs)/my-mosque'
   if (item.mosqueId) return `/mosque/${item.mosqueId}`
   return null
 }

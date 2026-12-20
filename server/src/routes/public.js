@@ -9,7 +9,7 @@ import { fetchMosqueRows, fetchMosqueById, resolveMosqueDbId } from '../services
 import { buildLiveAzanFeeds } from '../services/liveAzan.js'
 import { listUpcomingEvents } from '../services/mosqueEvents.js'
 import { listActiveJanaza } from '../services/mosqueJanaza.js'
-import { listNeeds } from '../services/mosqueNeeds.js'
+import { listNeeds, listOpenNeeds } from '../services/mosqueNeeds.js'
 import { getLiveSessionForMosque, getLatestRecording, getMosqueAzanRecording, getMosqueAzanAudio, joinLiveListener, leaveLiveListener, sessionSecondsLeft } from '../services/liveAzanSessions.js'
 import { waitForLiveChange } from '../services/liveWatch.js'
 import { buildAgoraCredentials } from '../services/agora.js'
@@ -225,6 +225,19 @@ router.get('/janaza', async (_req, res) => {
   } catch (err) {
     console.error('janaza list failed', err)
     res.status(500).json({ error: err.message || 'Failed to load janaza' })
+  } finally {
+    client.release()
+  }
+})
+
+router.get('/needs', async (_req, res) => {
+  const client = await pool.connect()
+  try {
+    await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
+    res.json({ needs: await listOpenNeeds(client) })
+  } catch (err) {
+    console.error('needs list failed', err)
+    res.status(500).json({ error: 'Failed to load needs' })
   } finally {
     client.release()
   }

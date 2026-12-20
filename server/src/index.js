@@ -10,6 +10,7 @@ import halalRoutes from './routes/halal.js'
 import adminAccessRoutes from './routes/adminAccess.js'
 import adminUsersRoutes from './routes/adminUsers.js'
 import feedbackRoutes from './routes/feedback.js'
+import donationRoutes from './routes/donations.js'
 import mosqueSheetRoutes from './routes/mosqueSheet.js'
 import { ensureDatabaseReady } from './db/ensureReady.js'
 import { isMemoryDatabase } from './db/pool.js'
@@ -133,6 +134,7 @@ app.use('/api', halalRoutes)
 app.use('/api', adminAccessRoutes)
 app.use('/api', adminUsersRoutes)
 app.use('/api', feedbackRoutes)
+app.use('/api', donationRoutes)
 app.use('/api', mosqueSheetRoutes)
 
 app.use((err, _req, res, _next) => {

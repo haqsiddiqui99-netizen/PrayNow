@@ -35,6 +35,17 @@ async function authHeaders(json = true): Promise<Record<string, string>> {
   return headers
 }
 
+/** A signed-in JSON call to `/api` + path. Throws the server's message when it fails. */
+export async function apiRequest<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api${path}`, {
+    method,
+    headers: await authHeaders(body !== undefined),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!res.ok) await parseError(res, 'Something went wrong. Please try again.')
+  return (await res.json()) as T
+}
+
 const sessionExpiredListeners = new Set<() => void>()
 
 /** Lets the auth layer sign the user out when the server stops accepting the saved token. */
@@ -668,7 +679,7 @@ export async function registerPushToken(token: string, platform = 'unknown'): Pr
 
 export type AppNotification = {
   id: string
-  type: 'timings' | 'announcement' | 'azan_alert' | 'facilities' | 'correction' | 'janaza' | 'request'
+  type: 'timings' | 'announcement' | 'azan_alert' | 'facilities' | 'correction' | 'janaza' | 'request' | 'donation' | 'receipt' | 'pay_details'
   title: string
   body: string
   mosqueId: string | null
@@ -1327,11 +1338,24 @@ export type MosqueNeed = {
   /** Empty or an https link. */
   link: string
   status: 'open' | 'closed'
+  /** Whole rupees. Missing from servers that do not have donations yet. */
+  targetAmount?: number | null
+  /** What the mosque confirmed for this need. */
+  receivedAmount?: number
+  /** True when the mosque's donation details are approved. */
+  canDonate?: boolean
   createdAt: string
   updatedAt: string
 }
 
-export type MosqueNeedInput = { kind: NeedKind; title: string; details: string; link: string }
+export type MosqueNeedInput = Pick<MosqueNeed, 'kind' | 'title' | 'details'> & { link?: string; targetAmount?: number | null }
+
+/** Open needs of every mosque, newest first. */
+export async function fetchOpenNeeds(): Promise<MosqueNeed[]> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/needs`)
+  if (!res.ok) await parseError(res, 'Failed to load needs')
+  return ((await res.json()) as { needs?: MosqueNeed[] }).needs ?? []
+}
 
 export async function fetchMosqueNeeds(mosqueId: string): Promise<MosqueNeed[]> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/mosques/${mosqueId}/needs`)
