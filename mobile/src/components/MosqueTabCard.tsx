@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { showToast } from '@/src/components/AppToast'
 import { GradientFill } from '@/src/components/GradientFill'
 import { LIVE_PILL_BASE, LIVE_PILL_MOVES, LIVE_PILL_OVERFLOW, LivePillFill, livePillElevation } from '@/src/components/LivePillFill'
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import {
   Alert,
   LayoutAnimation,
@@ -26,6 +26,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
+import { FacilityChecklist } from '@/src/components/FacilityChecklist'
 import { MosqueEventsList } from '@/src/components/MosqueEventsList'
 import { ScriptText } from '@/src/components/ScriptText'
 import { JanazaBanner } from '@/src/components/JanazaBanner'
@@ -38,6 +39,7 @@ import { hasActiveReminders, useMosqueNotify } from '@/src/context/MosqueNotifyC
 import { MosqueStaffAccordion } from '@/src/components/MosqueStaffAccordion'
 import { PanelRow, PanelRowIcon } from '@/src/components/PanelRow'
 import { SchoolLabel } from '@/src/components/SchoolLabel'
+import { mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 import { scriptFontSize } from '@/src/utils/scriptText'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { useLiveSession, useMosqueLive } from '@/src/hooks/useLiveAzanSession'
@@ -45,7 +47,6 @@ import { isMosqueLive, refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { Mosque, PrayerName, TravelMode } from '@/src/types'
 import { fetchLastAzan, type LastAzanRecording } from '@/src/services/api'
 import { getAzanState, subscribeAzan, toggleLastAzan, toggleLiveAzan } from '@/src/utils/azanAudio'
-import { cardFacilities, renderFacilityIcon } from '@/src/utils/facilities'
 import { getJumaSessions } from '@/src/utils/jumaTimings'
 import { openGoogleMaps } from '@/src/utils/maps'
 import { mosqueMessage, shareToWhatsApp } from '@/src/utils/share'
@@ -79,6 +80,22 @@ const F = {
   display: 'Newsreader_600SemiBold',
   displayLight: 'Newsreader_500Medium',
 } as const
+
+/** Space between the mosque's name and the buttons beside its last line. */
+const NAME_GAP = 12
+const HEAD_PADDING = 16
+
+/** Browsers have no onTextLayout, so the end of the last visible line is read from the page. */
+function webLastLineEnd(target: unknown): number {
+  if (typeof document === 'undefined' || !(target instanceof HTMLElement)) return Infinity
+  const box = target.getBoundingClientRect()
+  const range = document.createRange()
+  range.selectNodeContents(target)
+  const lines = Array.from(range.getClientRects()).filter((line) => line.width > 0 && line.top < box.bottom - 4)
+  if (!lines.length) return Infinity
+  const lowest = Math.max(...lines.map((line) => line.bottom))
+  return Math.max(...lines.filter((line) => line.bottom > lowest - 4).map((line) => line.right)) - box.left
+}
 
 const formatIN = (n: number): string => {
   const s = Math.round(n).toString()
@@ -601,13 +618,19 @@ export function MosqueTabCard({
   const { mode } = useTheme()
   const router = useRouter()
   const lang = useLanguage()
-  const { t, prayerName, formatDistance, placeName, mosqueName, mosqueAddress, facilityName, digits } = lang
+  const { t, prayerName, formatDistance, placeName, mosqueName, mosqueAddress, digits } = lang
   const merLabel = (mer: string) => (mer === 'PM' ? t('time.pm') : mer === 'AM' ? t('time.am') : mer)
   const { user } = useAuth()
   const { isSubscribed, remindersFor } = useMosqueNotify()
   const [sheetOpen, setSheetOpen] = useState(false)
   // A long name takes the whole first line; the share and alert buttons then drop to a second line.
   const [nameWraps, setNameWraps] = useState(false)
+  /** Where the name's last line ends, to see whether the buttons fit beside it. Infinity until known. */
+  const [nameEnd, setNameEnd] = useState(Infinity)
+  const [headWidth, setHeadWidth] = useState(0)
+  const [actionsWidth, setActionsWidth] = useState(0)
+  const schoolLabel = mosqueSchoolLabel(mosque.sect, t)
+  const besideName = nameWraps && !schoolLabel && actionsWidth > 0 && nameEnd + NAME_GAP + actionsWidth <= headWidth
   useEffect(() => setNameWraps(false), [mosque.id, lang.language])
   const [correctionOpen, setCorrectionOpen] = useState(false)
   const now = useSharedNow()
@@ -658,13 +681,11 @@ export function MosqueTabCard({
   const jumaSessions = getJumaSessions(mosque.jumaTimings, mosque.timings?.Dhuhr?.azan || '').filter((session) =>
     [session.azan, session.khutba, session.namaz].some((value) => value?.trim()),
   )
-  const facilities = useMemo(() => cardFacilities(mosque.facilities), [mosque.facilities])
   const dark = mode === 'dark'
   const iconInk = dark ? '#EEF1FA' : '#0F1F2E'
   const liveText = dark ? '#FF8A7A' : '#D93A2B'
   const accent = iconInk
   const chipInk = dark ? '#A9B4F5' : '#1B5E52'
-  const featOffInk = dark ? '#7F8BB0' : '#7C8794'
   const panelTop = dark ? '#18213D' : '#FBFBFC'
   const panelBottom = dark ? '#121930' : '#F2F3F6'
   const panelMuted = dark ? '#BDC7E3' : '#5A6676'
@@ -826,47 +847,61 @@ export function MosqueTabCard({
 
   return (
     <View>
-      <View style={nameWraps ? styles.headStack : styles.head}>
+      <View
+        style={nameWraps ? styles.headStack : styles.head}
+        onLayout={(event) => setHeadWidth(event.nativeEvent.layout.width - 2 * HEAD_PADDING)}>
         <View style={[styles.nameBlock, !nameWraps && styles.nameBlockInRow]}>
           <ScriptText
             style={styles.name}
             numberOfLines={2}
+            onTextLayout={(event) => {
+              const last = event.nativeEvent.lines.at(-1)
+              if (last) setNameEnd(last.x + last.width)
+            }}
             // onTextLayout is not available on web, so a height taller than one line means the name wrapped.
             onLayout={(event) => {
+              if (Platform.OS === 'web') setNameEnd(webLastLineEnd((event.nativeEvent as { target?: unknown }).target))
               if (!nameWraps && event.nativeEvent.layout.height > 56) setNameWraps(true)
             }}>
             {mosqueName(mosque)}
           </ScriptText>
-          <SchoolLabel sect={mosque.sect} />
+          {nameWraps ? null : <SchoolLabel sect={mosque.sect} />}
         </View>
-        <View style={nameWraps ? styles.actionsRow : styles.actions}>
-          <Pressable
-            onPress={(event) => {
-              event.stopPropagation?.()
-              void shareToWhatsApp(mosqueMessage(lang, mosque))
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={t('share.whatsapp')}
-            hitSlop={6}
-            style={styles.share}>
-            <Ionicons name="logo-whatsapp" size={15} color={chipInk} />
-          </Pressable>
-          <Pressable
-            onPress={onOpenAlerts}
-            accessibilityRole="button"
-            accessibilityState={{ checked: subscribed }}
-            accessibilityLabel={t('mosque.alertsFor', { name: mosqueName(mosque) })}
-            hitSlop={6}
-            style={[styles.bell, subscribed && styles.bellOn]}>
-            <Ionicons
-              name={reminding ? 'alarm' : subscribed ? 'notifications' : 'notifications-outline'}
-              size={15}
-              color={subscribed ? accent : chipInk}
-            />
-            <View style={[styles.sw, subscribed && styles.swOn]}>
-              <View style={[styles.swKnob, subscribed && styles.swKnobOn]} />
+        <View style={besideName ? styles.actionsBeside : nameWraps ? styles.actionsRow : undefined}>
+          {nameWraps && schoolLabel ? (
+            <View style={styles.schoolInRow}>
+              <SchoolLabel sect={mosque.sect} />
             </View>
-          </Pressable>
+          ) : null}
+          <View style={styles.actions} onLayout={(event) => setActionsWidth(event.nativeEvent.layout.width)}>
+            <Pressable
+              onPress={(event) => {
+                event.stopPropagation?.()
+                void shareToWhatsApp(mosqueMessage(lang, mosque))
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={t('share.whatsapp')}
+              hitSlop={6}
+              style={styles.share}>
+              <Ionicons name="logo-whatsapp" size={15} color={chipInk} />
+            </Pressable>
+            <Pressable
+              onPress={onOpenAlerts}
+              accessibilityRole="button"
+              accessibilityState={{ checked: subscribed }}
+              accessibilityLabel={t('mosque.alertsFor', { name: mosqueName(mosque) })}
+              hitSlop={6}
+              style={[styles.bell, subscribed && styles.bellOn]}>
+              <Ionicons
+                name={reminding ? 'alarm' : subscribed ? 'notifications' : 'notifications-outline'}
+                size={15}
+                color={subscribed ? accent : chipInk}
+              />
+              <View style={[styles.sw, subscribed && styles.swOn]}>
+                <View style={[styles.swKnob, subscribed && styles.swKnobOn]} />
+              </View>
+            </Pressable>
+          </View>
         </View>
       </View>
       <MosqueReminderSheet
@@ -899,30 +934,10 @@ export function MosqueTabCard({
         </View>
       </Pressable>
 
-      <View style={styles.feats}>
-          {mosque.capacity > 0 ? (
-            <View style={styles.feat}>
-              <Ionicons name="people-outline" size={14} color={chipInk} />
-              <Text style={styles.featText}>{digits(formatIN(mosque.capacity))} {t('mosque.capacity')}</Text>
-            </View>
-          ) : null}
-          {facilities.map(({ name, available }) => (
-            <View
-              key={name}
-              accessible
-              accessibilityLabel={available ? facilityName(name) : t('facility.notAvailable', { name: facilityName(name) })}
-              style={[styles.feat, !available && styles.featOff]}>
-              {renderFacilityIcon(name, 13, available ? chipInk : featOffInk)}
-              <Text style={[styles.featText, !available && styles.featTextOff]}>{facilityName(name)}</Text>
-            </View>
-          ))}
-          {!facilities.length && !(mosque.capacity > 0) ? (
-            <View style={styles.feat}>
-              <Ionicons name="information-circle-outline" size={14} color={panelMuted} />
-              <Text style={[styles.featText, { color: panelMuted }]}>{t('mosque.facilitiesEmpty')}</Text>
-            </View>
-          ) : null}
-      </View>
+      <FacilityChecklist
+        facilities={mosque.facilities}
+        capacity={mosque.capacity > 0 ? `${digits(formatIN(mosque.capacity))} ${t('mosque.capacity')}` : ''}
+      />
 
       <MosqueEventsList mosque={mosque} />
 
@@ -1033,7 +1048,10 @@ const useStyles = makeStyles(({ mode }) => {
       overflow: 'visible',
     },
     actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    actionsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
+    actionsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 4 },
+    schoolInRow: { flex: 1, minWidth: 0, flexDirection: 'row' },
+    /** On the name's last line, which is 34 high; the buttons are 28. */
+    actionsBeside: { position: 'absolute', right: HEAD_PADDING, bottom: 3 },
     // The school label sits after the name and drops below it when there is no room.
     nameBlock: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 2 },
     nameBlockInRow: { flex: 1, minWidth: 0 },
@@ -1108,31 +1126,6 @@ const useStyles = makeStyles(({ mode }) => {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    feats: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 6,
-      paddingHorizontal: 12,
-      paddingTop: 10,
-      paddingBottom: 12,
-    },
-    feat: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flexGrow: 0,
-      maxWidth: '100%',
-      gap: 5,
-      paddingVertical: 5,
-      paddingLeft: 8,
-      paddingRight: 10,
-      borderRadius: 999,
-      backgroundColor: chip,
-    },
-    featIcon: { color: chipInk },
-    featText: { fontFamily: F.semi, fontSize: 12, color: chipInk, flexShrink: 1 },
-    /** A facility this mosque doesn't have. */
-    featOff: { backgroundColor: 'transparent', borderWidth: 1, paddingVertical: 4, borderColor: dark ? 'rgba(255,255,255,0.1)' : 'rgba(15,31,46,0.1)' },
-    featTextOff: { color: dark ? '#7F8BB0' : '#7C8794', textDecorationLine: 'line-through' },
     panelTop: { backgroundColor: panelTop },
     panelBottom: { backgroundColor: panelBottom },
     panel: {
