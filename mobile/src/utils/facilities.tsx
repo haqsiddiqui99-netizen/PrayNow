@@ -5,13 +5,13 @@ import { facilityTranslationKey, type TranslationKey } from '@/src/i18n/translat
 export type FacilityIconMeta = { lib: 'ion' | 'mci'; name: string }
 
 export const FACILITY_ICONS: Record<string, FacilityIconMeta> = {
-  'Wudu Area': { lib: 'mci', name: 'water' },
-  Wazu: { lib: 'mci', name: 'water' },
-  Washroom: { lib: 'mci', name: 'toilet' },
+  'Wudu Area': { lib: 'mci', name: 'water-outline' },
+  Wazu: { lib: 'mci', name: 'water-outline' },
+  Washroom: { lib: 'mci', name: 'paper-roll-outline' },
   Parking: { lib: 'ion', name: 'car-outline' },
   'Two-wheeler parking': { lib: 'mci', name: 'moped-outline' },
   'Four-wheeler parking': { lib: 'ion', name: 'car-outline' },
-  'Chairs available': { lib: 'mci', name: 'seat-outline' },
+  'Chairs available': { lib: 'mci', name: 'sofa-single-outline' },
   'Drinking water': { lib: 'mci', name: 'cup-water' },
   WiFi: { lib: 'ion', name: 'wifi-outline' },
   'Wheelchair access': { lib: 'mci', name: 'wheelchair-accessibility' },

@@ -45,7 +45,6 @@ export const FacilityChecklist = memo(function FacilityChecklist({
         <Text style={styles.title}>{t('filter.facilities')}</Text>
         {capacity ? (
           <View style={styles.capacity}>
-            <Ionicons name="people-outline" size={14} color={paper.muted} />
             <Text style={styles.capacityText}>{capacity}</Text>
           </View>
         ) : null}
@@ -62,8 +61,8 @@ export const FacilityChecklist = memo(function FacilityChecklist({
                     {text}
                   </Text>
                   <Ionicons
-                    name={available ? 'checkmark-circle' : 'close-circle'}
-                    size={17}
+                    name={available ? 'checkmark-circle-outline' : 'close-circle-outline'}
+                    size={19}
                     color={available ? (dark ? '#5FCBAE' : '#1F7A68') : dark ? '#FF7A6B' : '#D2331F'}
                   />
                 </View>
@@ -84,7 +83,7 @@ const useStyles = makeStyles(({ mode }) => {
     wrap: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12 },
     head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 6, marginBottom: 2 },
     title: { fontFamily: 'Figtree_700Bold', fontSize: 14, lineHeight: 19, color: paper.ink },
-    capacity: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    capacity: { flexShrink: 0 },
     capacityText: { fontFamily: 'Figtree_600SemiBold', fontSize: 12.5, lineHeight: 17, color: paper.muted },
     grid: { flexDirection: 'row', flexWrap: 'wrap' },
     cell: { paddingHorizontal: 6 },
