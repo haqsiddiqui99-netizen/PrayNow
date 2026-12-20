@@ -83,22 +83,6 @@ const F = {
   displayLight: 'Newsreader_500Medium',
 } as const
 
-/** Space between the mosque's name and the buttons beside its last line. */
-const NAME_GAP = 12
-const HEAD_PADDING = 16
-
-/** Browsers have no onTextLayout, so the end of the last visible line is read from the page. */
-function webLastLineEnd(target: unknown): number {
-  if (typeof document === 'undefined' || !(target instanceof HTMLElement)) return Infinity
-  const box = target.getBoundingClientRect()
-  const range = document.createRange()
-  range.selectNodeContents(target)
-  const lines = Array.from(range.getClientRects()).filter((line) => line.width > 0 && line.top < box.bottom - 4)
-  if (!lines.length) return Infinity
-  const lowest = Math.max(...lines.map((line) => line.bottom))
-  return Math.max(...lines.filter((line) => line.bottom > lowest - 4).map((line) => line.right)) - box.left
-}
-
 const formatIN = (n: number): string => {
   const s = Math.round(n).toString()
   if (s.length <= 3) return s
@@ -630,15 +614,6 @@ export function MosqueTabCard({
   const { user } = useAuth()
   const { isSubscribed, remindersFor } = useMosqueNotify()
   const [sheetOpen, setSheetOpen] = useState(false)
-  // A long name takes the whole first line; the share and alert buttons then drop to a second line.
-  const [nameWraps, setNameWraps] = useState(false)
-  /** Where the name's last line ends, to see whether the buttons fit beside it. Infinity until known. */
-  const [nameEnd, setNameEnd] = useState(Infinity)
-  const [headWidth, setHeadWidth] = useState(0)
-  const [actionsWidth, setActionsWidth] = useState(0)
-  const schoolLabel = mosqueSchoolLabel(mosque.sect, t)
-  const besideName = nameWraps && !schoolLabel && actionsWidth > 0 && nameEnd + NAME_GAP + actionsWidth <= headWidth
-  useEffect(() => setNameWraps(false), [mosque.id, lang.language])
   const [correctionOpen, setCorrectionOpen] = useState(false)
   const now = useSharedNow()
   const { config: cityPrayer } = useCityPrayer()
@@ -868,61 +843,63 @@ export function MosqueTabCard({
 
   return (
     <View>
-      <View
-        style={nameWraps ? styles.headStack : styles.head}
-        onLayout={(event) => setHeadWidth(event.nativeEvent.layout.width - 2 * HEAD_PADDING)}>
-        <View style={[styles.nameBlock, !nameWraps && styles.nameBlockInRow]}>
-          <ScriptText
-            style={styles.name}
-            numberOfLines={2}
-            onTextLayout={(event) => {
-              const last = event.nativeEvent.lines.at(-1)
-              if (last) setNameEnd(last.x + last.width)
-            }}
-            // onTextLayout is not available on web, so a height taller than one line means the name wrapped.
-            onLayout={(event) => {
-              if (Platform.OS === 'web') setNameEnd(webLastLineEnd((event.nativeEvent as { target?: unknown }).target))
-              if (!nameWraps && event.nativeEvent.layout.height > 56) setNameWraps(true)
-            }}>
+      <View style={styles.head}>
+        <View style={styles.nameBlock}>
+          <ScriptText style={styles.name} numberOfLines={2}>
             {mosqueName(mosque)}
           </ScriptText>
-          {nameWraps ? null : <SchoolLabel sect={mosque.sect} />}
+          <SchoolLabel sect={mosque.sect} />
         </View>
-        <View style={besideName ? styles.actionsBeside : nameWraps ? styles.actionsRow : undefined}>
-          {nameWraps && schoolLabel ? (
-            <View style={styles.schoolInRow}>
-              <SchoolLabel sect={mosque.sect} />
+        <View style={styles.addrLine}>
+          <Ionicons name="location-sharp" size={14} color="#EA4335" />
+          <ScriptText style={styles.addr} numberOfLines={2}>
+            {mosqueAddress(mosque)}
+          </ScriptText>
+        </View>
+        <View style={styles.buttons}>
+          <Pressable
+            onPress={(event) => {
+              event.stopPropagation?.()
+              void openGoogleMaps(mosque, travelMode)
+            }}
+            accessibilityRole="link"
+            accessibilityLabel={t('mosque.directionsAway', { distance: formatDistance(mosque.distance) })}
+            hitSlop={4}
+            style={({ pressed }) => [styles.btn, styles.btnMain, pressed && styles.pressed]}>
+            <Ionicons name="navigate" size={15} color={dark ? '#0F1F2E' : '#FFFFFF'} />
+            <Text style={[styles.btnText, styles.btnMainText]} numberOfLines={1}>
+              {`${t('mosque.directionsBtn')} · ${formatDistance(mosque.distance)}`}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={(event) => {
+              event.stopPropagation?.()
+              void shareToWhatsApp(mosqueMessage(lang, mosque))
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={t('share.whatsapp')}
+            hitSlop={4}
+            style={({ pressed }) => [styles.btn, pressed && styles.pressed]}>
+            <Ionicons name="logo-whatsapp" size={15} color={chipInk} />
+            <Text style={styles.btnText}>{t('common.share')}</Text>
+          </Pressable>
+          <Pressable
+            onPress={onOpenAlerts}
+            accessibilityRole="button"
+            accessibilityState={{ checked: subscribed }}
+            accessibilityLabel={t('mosque.alertsFor', { name: mosqueName(mosque) })}
+            hitSlop={4}
+            style={({ pressed }) => [styles.btn, styles.btnAlerts, subscribed && styles.bellOn, pressed && styles.pressed]}>
+            <Ionicons
+              name={reminding ? 'alarm' : subscribed ? 'notifications' : 'notifications-outline'}
+              size={15}
+              color={subscribed ? accent : chipInk}
+            />
+            <Text style={styles.btnText}>{t('mosque.alertsBtn')}</Text>
+            <View style={[styles.sw, subscribed && styles.swOn]}>
+              <View style={[styles.swKnob, subscribed && styles.swKnobOn]} />
             </View>
-          ) : null}
-          <View style={styles.actions} onLayout={(event) => setActionsWidth(event.nativeEvent.layout.width)}>
-            <Pressable
-              onPress={(event) => {
-                event.stopPropagation?.()
-                void shareToWhatsApp(mosqueMessage(lang, mosque))
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={t('share.whatsapp')}
-              hitSlop={6}
-              style={styles.share}>
-              <Ionicons name="logo-whatsapp" size={15} color={chipInk} />
-            </Pressable>
-            <Pressable
-              onPress={onOpenAlerts}
-              accessibilityRole="button"
-              accessibilityState={{ checked: subscribed }}
-              accessibilityLabel={t('mosque.alertsFor', { name: mosqueName(mosque) })}
-              hitSlop={6}
-              style={[styles.bell, subscribed && styles.bellOn]}>
-              <Ionicons
-                name={reminding ? 'alarm' : subscribed ? 'notifications' : 'notifications-outline'}
-                size={15}
-                color={subscribed ? accent : chipInk}
-              />
-              <View style={[styles.sw, subscribed && styles.swOn]}>
-                <View style={[styles.swKnob, subscribed && styles.swKnobOn]} />
-              </View>
-            </Pressable>
-          </View>
+          </Pressable>
         </View>
       </View>
       <MosqueReminderSheet
@@ -934,26 +911,6 @@ export function MosqueTabCard({
       />
       <JanazaBanner mosque={mosque} />
       {showAllPrayers || hideNeeds ? null : <MosqueNeedsBox mosqueId={mosque.id} mosqueName={mosqueName(mosque)} />}
-
-      <Pressable
-        onPress={(event) => {
-          event.stopPropagation?.()
-          void openGoogleMaps(mosque, travelMode)
-        }}
-        accessibilityRole="link"
-        accessibilityLabel={t('mosque.directionsAway', { distance: formatDistance(mosque.distance) })}
-        style={({ pressed }) => [styles.route, pressed && { transform: [{ scale: 0.985 }] }]}>
-        <View style={styles.pin}>
-          <Ionicons name="location-sharp" size={14} color="#EA4335" />
-        </View>
-        <Text style={styles.routeLine} numberOfLines={1}>
-          <Text style={styles.dist}>{formatDistance(mosque.distance)}</Text>
-          <Text style={styles.addr}>{`  ·  ${mosqueAddress(mosque)}`}</Text>
-        </Text>
-        <View style={styles.go}>
-          <Ionicons name="chevron-forward" size={14} color={dark ? '#0F1F2E' : '#FFFFFF'} />
-        </View>
-      </Pressable>
 
       <FacilityChecklist
         facilities={mosque.facilities}
@@ -1063,27 +1020,18 @@ const useStyles = makeStyles(({ mode }) => {
     },
     cardSelected: { borderColor: '#1F7A68', borderWidth: 1.5 },
     cardSelectedLive: { borderColor: '#FF4D3D', borderWidth: 1.5 },
-    head: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      paddingTop: 6,
-      paddingHorizontal: 16,
-      overflow: 'visible',
-    },
-    headStack: {
-      paddingTop: 6,
-      paddingHorizontal: 16,
-      overflow: 'visible',
-    },
-    actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    actionsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 4 },
-    schoolInRow: { flex: 1, minWidth: 0, flexDirection: 'row' },
-    /** On the name's last line, which is 34 high; the buttons are 28. */
-    actionsBeside: { position: 'absolute', right: HEAD_PADDING, bottom: 3 },
+    head: { paddingTop: 6, paddingHorizontal: 16, gap: 6 },
     // The school label sits after the name and drops below it when there is no room.
     nameBlock: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 2 },
-    nameBlockInRow: { flex: 1, minWidth: 0 },
+    addrLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
+    addr: { flex: 1, minWidth: 0, fontFamily: F.medium, fontSize: 13, lineHeight: 18, color: muted },
+    buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+    btn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, paddingHorizontal: 13, borderRadius: 999, backgroundColor: chip },
+    btnMain: { flexShrink: 1, backgroundColor: dark ? '#EEF1FA' : '#0F1F2E' },
+    btnAlerts: { paddingRight: 6 },
+    btnText: { fontFamily: F.bold, fontSize: 13, color: ink },
+    btnMainText: { flexShrink: 1, color: dark ? '#0F1F2E' : '#FFFFFF' },
+    pressed: { opacity: 0.75 },
     name: {
       flexShrink: 1,
       maxWidth: '100%',
@@ -1095,16 +1043,6 @@ const useStyles = makeStyles(({ mode }) => {
       letterSpacing: -0.3,
       overflow: 'visible',
       paddingTop: 2,
-    },
-    bell: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      paddingVertical: 3,
-      paddingLeft: 7,
-      paddingRight: 3,
-      borderRadius: 999,
-      backgroundColor: chip,
     },
     bellOn: { backgroundColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(15,31,46,0.1)' },
     sw: {
@@ -1122,39 +1060,6 @@ const useStyles = makeStyles(({ mode }) => {
       backgroundColor: '#FFFFFF',
     },
     swKnobOn: { marginLeft: 14, backgroundColor: dark ? '#141B31' : '#FFFFFF' },
-    route: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      marginTop: 8,
-      marginHorizontal: 12,
-      paddingVertical: 6,
-      paddingLeft: 6,
-      paddingRight: 6,
-      borderRadius: 14,
-      backgroundColor: chip,
-    },
-    pin: {
-      width: 26,
-      height: 26,
-      borderRadius: 8,
-      backgroundColor: tile,
-      borderWidth: 1,
-      borderColor: line,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    routeLine: { flex: 1, minWidth: 0, fontSize: 13, lineHeight: 18 },
-    dist: { fontFamily: F.bold, fontSize: 13, color: ink },
-    addr: { fontFamily: F.medium, fontSize: 13, color: muted },
-    go: {
-      width: 26,
-      height: 26,
-      borderRadius: 13,
-      backgroundColor: dark ? '#EEF1FA' : '#0F1F2E',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
     panelTop: { backgroundColor: panelTop },
     panelBottom: { backgroundColor: panelBottom },
     panel: {
@@ -1210,14 +1115,6 @@ const useStyles = makeStyles(({ mode }) => {
       gap: 6,
       marginTop: 8,
       paddingVertical: 2,
-    },
-    share: {
-      width: 28,
-      height: 28,
-      borderRadius: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: chip,
     },
     schedule: { marginTop: 12, gap: 8 },
     slot: {

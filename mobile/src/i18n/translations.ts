@@ -164,6 +164,8 @@ const en = {
   'map.webHint':
     'Open these mosques in Google Maps, or pick one below.',
   'map.empty': 'No mosques to show on the map',
+  'map.tapPin': 'Tap a pin to see the mosque',
+  'map.showAll': 'Show all mosques',
 
   'mosques.emptyCity': 'No mosques in your city.',
   'mosques.emptyRadius': 'No mosques within {radius}. Try a larger radius.',
@@ -693,6 +695,8 @@ const en = {
   'stats.breakdown': "Jamaat {jamaat} · Leave-now {leave} · Azan {azan}",
   'stats.hint': "Reminders per prayer. Keep jamaat times current: these people plan their day around them.",
   'mosque.directionsAway': "Get directions, {distance} away",
+  'mosque.directionsBtn': "Directions",
+  'mosque.alertsBtn': "Alerts",
   'common.close': "Close",
   'common.back': "Back",
   'common.clearSearch': "Clear search",
@@ -1883,6 +1887,8 @@ const hi: Record<TranslationKey, string> = {
   'map.webHint':
     'गूगल मैप्स खोलें या नीचे से मस्जिद चुनें।',
   'map.empty': 'नक़्शे पर दिखाने के लिए कोई मस्जिद नहीं',
+  'map.tapPin': 'मस्जिद देखने के लिए पिन पर टैप करें',
+  'map.showAll': 'सभी मस्जिदें दिखाएँ',
 
   'mosques.emptyCity': 'आपके शहर में कोई मस्जिद नहीं मिली।',
   'mosques.emptyRadius': '{radius} के भीतर कोई मस्जिद नहीं। बड़ा दायरा चुनें।',
@@ -2412,6 +2418,8 @@ const hi: Record<TranslationKey, string> = {
   'stats.breakdown': "जमात {jamaat} · निकलने की याद {leave} · अज़ान {azan}",
   'stats.hint': "हर नमाज़ की याद। जमात का समय सही रखें: ये लोग अपना दिन इसी हिसाब से बनाते हैं।",
   'mosque.directionsAway': "रास्ता, {distance} दूर",
+  'mosque.directionsBtn': "रास्ता",
+  'mosque.alertsBtn': "सूचनाएँ",
   'common.close': "बंद करें",
   'common.back': "वापस",
   'common.clearSearch': "खोज साफ़ करें",
@@ -3600,6 +3608,8 @@ const ur: Record<TranslationKey, string> = {
   'map.webHint':
     'گوگل میپس کھولیں یا نیچے سے مسجد منتخب کریں۔',
   'map.empty': 'نقشے پر دکھانے کے لیے کوئی مسجد نہیں',
+  'map.tapPin': 'مسجد دیکھنے کے لیے پن پر ٹیپ کریں',
+  'map.showAll': 'سب مساجد دکھائیں',
 
   'mosques.emptyCity': 'آپ کے شہر میں کوئی مسجد نہیں ملی۔',
   'mosques.emptyRadius': '{radius} کے اندر کوئی مسجد نہیں۔ بڑا دائرہ منتخب کریں۔',
@@ -4129,6 +4139,8 @@ const ur: Record<TranslationKey, string> = {
   'stats.breakdown': "جماعت {jamaat} · نکلنے کی یاد {leave} · اذان {azan}",
   'stats.hint': "ہر نماز کی یاد دہانی۔ جماعت کے اوقات درست رکھیں: یہ لوگ اپنا دن انہی کے مطابق ترتیب دیتے ہیں۔",
   'mosque.directionsAway': "راستہ، {distance} دور",
+  'mosque.directionsBtn': "راستہ",
+  'mosque.alertsBtn': "اطلاعات",
   'common.close': "بند کریں",
   'common.back': "واپس",
   'common.clearSearch': "تلاش صاف کریں",
@@ -5317,6 +5329,8 @@ const ar: Record<TranslationKey, string> = {
   'map.webHint':
     'افتح خرائط جوجل أو اختر مسجدًا أدناه.',
   'map.empty': 'لا توجد مساجد لعرضها على الخريطة',
+  'map.tapPin': 'اضغط على الدبوس لعرض المسجد',
+  'map.showAll': 'عرض كل المساجد',
 
   'mosques.emptyCity': 'لا توجد مساجد في مدينتك.',
   'mosques.emptyRadius': 'لا توجد مساجد في نطاق {radius}. اختر نطاقًا أوسع.',
@@ -5846,6 +5860,8 @@ const ar: Record<TranslationKey, string> = {
   'stats.breakdown': "الجماعة {jamaat} · الخروج {leave} · الأذان {azan}",
   'stats.hint': "التذكيرات لكل صلاة. حافظ على دقة مواعيد الجماعة: هؤلاء يرتّبون يومهم عليها.",
   'mosque.directionsAway': "الاتجاهات، على بعد {distance}",
+  'mosque.directionsBtn': "الاتجاهات",
+  'mosque.alertsBtn': "التنبيهات",
   'common.close': "إغلاق",
   'common.back': "رجوع",
   'common.clearSearch': "مسح البحث",

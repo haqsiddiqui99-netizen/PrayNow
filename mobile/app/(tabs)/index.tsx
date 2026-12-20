@@ -471,7 +471,8 @@ export default function HomeScreen() {
                   <MosqueCard mosque={peekMosque} travelMode={DEFAULT_TRAVEL_MODE} homeCompact />
                 </View>
               ) : nearby.length > 0 ? (
-                Platform.OS === 'ios' ? <Text style={styles.mapHint}>Tap a pin to see mosque details</Text> : null
+                // Android shows a list, with no pins.
+                Platform.OS !== 'android' ? <Text style={styles.mapHint}>{t('map.tapPin')}</Text> : null
               ) : failed ? (
                 <LoadFailed message={t('mosques.loadFail')} onRetry={() => void reload()} />
               ) : (
