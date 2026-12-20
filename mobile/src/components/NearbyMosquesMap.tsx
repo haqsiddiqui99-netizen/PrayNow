@@ -16,7 +16,10 @@ type Props = {
   onOpenInGoogleMaps?: () => void
 }
 
-/** Web fallback — react-native-maps is native-only and cannot load in Metro web. */
+/**
+ * Browser and Android: a list. Google's in-app map closes the Android app when the build has no
+ * Google Maps API key, so react-native-maps is only used on iOS (Apple Maps, no key needed).
+ */
 export function NearbyMosquesMap({
   mosques,
   selectedId,

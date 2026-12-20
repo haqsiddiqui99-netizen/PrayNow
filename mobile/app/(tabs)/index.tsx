@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
+  Keyboard,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
@@ -124,14 +125,43 @@ export default function HomeScreen() {
 
   const headerHeight = measuredHeaderHeight ?? APP_HEADER_CONTENT_HEIGHT + insets.top
 
-  // Typing in the search box: scroll it to the top of the screen, so the keyboard never covers it.
-  const showSearchAboveKeyboard = () => {
-    setSearchFocused(true)
-    const { list, card, row } = searchY.current
-    setTimeout(() => {
-      scrollRef.current?.scrollTo({ y: Math.max(0, list + card + row - insets.top - 12), animated: true })
-    }, 60)
-  }
+  // The search box goes to the top of the screen, where the keyboard can't cover it. Android draws the keyboard
+  // over the app without resizing it, so nothing else moves the box.
+  const searchInput = useRef<TextInput>(null)
+  const offsetY = useRef(0)
+  const raiseSearch = useCallback(
+    (animated: boolean) => {
+      const { list, card, row } = searchY.current
+      const y = Math.max(0, list + card + row - insets.top - 12)
+      if (Math.abs(offsetY.current - y) > 4) scrollRef.current?.scrollTo({ y, animated })
+    },
+    [insets.top],
+  )
+  // Once the keyboard is up, also when it reopens for a box that never lost focus.
+  useEffect(() => {
+    if (Platform.OS === 'web') return
+    let settle: ReturnType<typeof setTimeout> | undefined
+    const shown = Keyboard.addListener('keyboardDidShow', () => {
+      if (!searchInput.current?.isFocused()) return
+      setSearchFocused(true)
+      raiseSearch(true)
+      // Again without animation, in case a redraw of the list stopped the first one.
+      clearTimeout(settle)
+      settle = setTimeout(() => {
+        if (searchInput.current?.isFocused()) raiseSearch(false)
+      }, 450)
+    })
+    return () => {
+      shown.remove()
+      clearTimeout(settle)
+    }
+  }, [raiseSearch])
+  // Typing changes the list below, which can move the box.
+  useEffect(() => {
+    if (!searchFocused) return
+    const timer = setTimeout(() => raiseSearch(false), 80)
+    return () => clearTimeout(timer)
+  }, [searchFocused, mosqueSearch, raiseSearch])
 
   const headerTranslateY = scrollY.interpolate({
     inputRange: [0, Math.max(headerHeight, 1)],
@@ -315,6 +345,7 @@ export default function HomeScreen() {
           useNativeDriver: true,
           listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
             const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent
+            offsetY.current = contentOffset.y
             if (contentOffset.y + layoutMeasurement.height > contentSize.height - 800) {
               setVisibleCount((c) => (c < nearbyAll.length ? c + MOSQUE_PAGE_SIZE : c))
             }
@@ -378,6 +409,7 @@ export default function HomeScreen() {
             <View style={[styles.searchWrap, searchFocused && styles.searchWrapFocused]}>
               <Ionicons name="search" size={15} color={searchFocused ? paper.ink : paper.muted} style={styles.searchIcon} />
               <TextInput
+                ref={searchInput}
                 style={styles.searchInput}
                 placeholder={
                   radiusKm >= CITY_RADIUS_KM
@@ -387,7 +419,7 @@ export default function HomeScreen() {
                 placeholderTextColor={paper.faint}
                 value={mosqueSearch}
                 onChangeText={setMosqueSearch}
-                onFocus={showSearchAboveKeyboard}
+                onFocus={() => setSearchFocused(true)}
                 onBlur={() => setSearchFocused(false)}
                 returnKeyType="search"
                 autoCorrect={false}
@@ -439,7 +471,7 @@ export default function HomeScreen() {
                   <MosqueCard mosque={peekMosque} travelMode={DEFAULT_TRAVEL_MODE} homeCompact />
                 </View>
               ) : nearby.length > 0 ? (
-                <Text style={styles.mapHint}>Tap a pin to see mosque details</Text>
+                Platform.OS === 'ios' ? <Text style={styles.mapHint}>Tap a pin to see mosque details</Text> : null
               ) : failed ? (
                 <LoadFailed message={t('mosques.loadFail')} onRetry={() => void reload()} />
               ) : (
