@@ -17,6 +17,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ScreenHeader } from '@/src/components/AppHeader'
+import { CityPickerSheet } from '@/src/components/CityPickerSheet'
 import { ScrollRevealRow } from '@/src/components/ScrollRevealRow'
 import { GradientFill } from '@/src/components/GradientFill'
 import { HalalDetailSheet } from '@/src/components/halal/HalalDetailSheet'
@@ -49,7 +50,26 @@ export default function HalalScreen() {
   const tabBarHeight = useBottomTabBarHeight()
   const { width } = useWindowDimensions()
   const { t, placeName, formatDistance, digits } = useLanguage()
-  const { location } = useLocation()
+  const {
+    location,
+    loading: locLoading,
+    locateCity,
+    selectCity,
+    selectSavedLocation,
+    removeSavedLocation,
+    searchAddress,
+    savedLocations,
+  } = useLocation()
+  const [cityPickerOpen, setCityPickerOpen] = useState(false)
+  const selectedLocationId =
+    savedLocations.find(
+      (item) =>
+        item.city === location.city &&
+        Math.abs(item.lat - location.lat) < 0.02 &&
+        Math.abs(item.lng - location.lng) < 0.02,
+    )?.id ??
+    savedLocations[0]?.id ??
+    null
 
   const [listings, setListings] = useState<HalalListing[]>([])
   const [loading, setLoading] = useState(true)
@@ -258,7 +278,15 @@ export default function HalalScreen() {
             progressBackgroundColor={paper.card}
           />
         }>
-        <ScreenHeader icon="halal" title={t('halal.title')} subtitle={subtitle} topInset={insets.top} showAccountMenu={false} />
+        <ScreenHeader
+          icon="halal"
+          title={t('halal.title')}
+          subtitle={subtitle}
+          locationText={placeName(cityName)}
+          onPressLocation={() => setCityPickerOpen(true)}
+          topInset={insets.top}
+          showAccountMenu={false}
+        />
 
         <View style={styles.search}>
           <Ionicons name="search" size={17} color={paper.muted} />
@@ -540,6 +568,19 @@ export default function HalalScreen() {
         onWebsite={() => open && contact(open.listing, 'website', () => openListingWebsite(open.listing, failText))}
         onEnquire={open && open.listing.category === 'travel' ? () => setEnquiryFor(open.listing) : undefined}
         {...(open ? actionsFor(open.listing) : { onCall: () => {}, onWhatsapp: () => {}, onDirections: () => {} })}
+      />
+      <CityPickerSheet
+        visible={cityPickerOpen}
+        selectedLocationId={selectedLocationId}
+        selectedCityName={cityName}
+        savedLocations={savedLocations}
+        onSelectCity={selectCity}
+        onSelectSavedLocation={selectSavedLocation}
+        onRemoveSavedLocation={removeSavedLocation}
+        onSearchAddress={searchAddress}
+        searching={locLoading}
+        onUseCurrentLocation={locateCity}
+        onClose={() => setCityPickerOpen(false)}
       />
       <HalalEnquirySheet listing={enquiryFor} onClose={() => setEnquiryFor(null)} />
       <HalalJoinSheet

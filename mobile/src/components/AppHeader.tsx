@@ -18,9 +18,6 @@ const LOGO = {
 /** Breathing room between the status bar and the first header row. */
 const HEADER_TOP_GAP = 6
 
-/** Vertical space between the brand row and the identity row. */
-const HEADER_ROW_GAP = 8
-
 /** Space below the last header row, before the divider. */
 const HEADER_BOTTOM_PAD = 10
 
@@ -142,6 +139,9 @@ export function ScreenHeader({
   showAccountMenu = true,
 }: ScreenHeaderProps) {
   const styles = useStyles()
+  const hasLocation = Boolean(locationText && onPressLocation)
+  // With the city pill on the right, the title sits beside the mark so both fit on a phone.
+  const centred = !showAccountMenu && !hasLocation
 
   return (
     <HeaderShell topInset={topInset}>
@@ -151,35 +151,34 @@ export function ScreenHeader({
          * title/subtitle block optically centred once the account menu is gone,
          * without needing a separate layout for that case.
          */}
-        <View style={styles.topRowZoneStart}>
+        <View style={hasLocation ? null : styles.topRowZoneStart}>
           {icon ? (
             <View style={styles.mark}>
               <TabBarIcon name={icon} focused color="#fff" size={18} />
             </View>
           ) : null}
         </View>
-        <View style={showAccountMenu ? styles.topRowText : styles.topRowTextCentered}>
+        <View style={centred ? styles.topRowTextCentered : styles.topRowText}>
           <Text
-            style={[styles.screenTitle, !showAccountMenu && styles.screenTitleCentered]}
+            style={[styles.screenTitle, centred && styles.screenTitleCentered]}
             numberOfLines={1}>
             {title}
           </Text>
           {subtitle ? (
             <Text
-              style={[styles.subtitle, !showAccountMenu && styles.subtitleCentered]}
-              numberOfLines={1}>
+              style={[styles.subtitle, centred && styles.subtitleCentered]}
+              numberOfLines={hasLocation ? 2 : 1}>
               {subtitle}
             </Text>
           ) : null}
         </View>
-        <View style={styles.topRowZoneEnd}>{showAccountMenu ? <UserMenu /> : null}</View>
+        {locationText && onPressLocation ? (
+          <LocationPill text={locationText} onPress={onPressLocation} style={styles.screenLocation} />
+        ) : null}
+        {hasLocation && !showAccountMenu ? null : (
+          <View style={hasLocation ? null : styles.topRowZoneEnd}>{showAccountMenu ? <UserMenu /> : null}</View>
+        )}
       </View>
-
-      {locationText && onPressLocation ? (
-        <View style={styles.identityRow}>
-          <LocationPill text={locationText} onPress={onPressLocation} />
-        </View>
-      ) : null}
     </HeaderShell>
   )
 }
@@ -278,14 +277,7 @@ const useStyles = makeStyles(({ mode }) => {
     marginTop: 1,
   },
   subtitleCentered: { textAlign: 'center' },
-  identityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    minHeight: HEADER_CONTROL_HEIGHT,
-    marginTop: HEADER_ROW_GAP,
-  },
+  screenLocation: { maxWidth: '45%' },
   locationPill: {
     flexDirection: 'row',
     alignItems: 'center',
