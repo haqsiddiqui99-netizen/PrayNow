@@ -1031,18 +1031,17 @@ const MoreTimings = memo(function MoreTimings({
                     <Text style={styles.itName} numberOfLines={1}>
                       {clock.nameOf(w.name)}
                     </Text>
-                    {avoid && <Text style={styles.avoidTag}>{clock.t('home.avoid')}</Text>}
                     {now && (
                       <Text style={[styles.nowChip, avoid && { backgroundColor: colors.amber, color: '#2A1A00' }]}>{clock.t('home.now')}</Text>
                     )}
+                    <Text style={[styles.itTime, avoid && { color: colors.warmInk }]} numberOfLines={1}>
+                      {clock.range(w.start, w.end)}
+                    </Text>
                   </View>
-                  <Text style={styles.itNote} numberOfLines={1}>
-                    {clock.noteOf(w.name, w.note)}
+                  <Text style={[styles.itNote, avoid && { color: colors.warmInk }]} numberOfLines={1}>
+                    {avoid ? `${clock.t('home.avoid')} · ${clock.noteOf(w.name, w.note)}` : clock.noteOf(w.name, w.note)}
                   </Text>
                 </View>
-                <Text style={[styles.itTime, avoid && { color: colors.warmInk }]} numberOfLines={1}>
-                  {clock.range(w.start, w.end)}
-                </Text>
                 <Pressable
                   onPress={() => onToggle(w)}
                   hitSlop={6}
@@ -1469,24 +1468,19 @@ const useStyles = makeStyles(({ mode }) => {
   sfMid: { alignItems: 'center', gap: 2, minWidth: 84 },
   sfMidText: { fontFamily: F.bold, fontSize: 11.5, color: C.muted },
 
-  acc: { marginHorizontal: 8, marginVertical: 8, borderRadius: 22, backgroundColor: C.tile, overflow: 'hidden' },
-  accHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 9, paddingLeft: 16, paddingRight: 10 },
+  acc: { marginTop: 4, marginBottom: 8, borderTopWidth: 1, borderTopColor: C.line },
+  accHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14, paddingBottom: 8, paddingHorizontal: 16 },
   accTitle: { fontFamily: F.bold, fontSize: 14.5, color: C.ink },
   accSub: { fontFamily: F.medium, fontSize: 12, color: C.muted, marginTop: 1 },
   chev: {
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: C.card,
+    backgroundColor: C.tile,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#0F1F2E',
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
   },
-  dl: { marginHorizontal: 8, marginBottom: 8, paddingHorizontal: 12, borderRadius: 16, backgroundColor: C.card },
+  dl: { paddingHorizontal: 16 },
   it: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9 },
   itDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   itIcon: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: C.accentSoft },
@@ -1494,11 +1488,10 @@ const useStyles = makeStyles(({ mode }) => {
   itNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   itName: { flexShrink: 1, fontFamily: F.bold, fontSize: 13.5, color: C.ink },
   itNote: { fontFamily: F.medium, fontSize: 11.5, color: C.muted, marginTop: 1 },
-  itTime: { fontFamily: F.bold, fontSize: 13, color: C.ink, fontVariant: ['tabular-nums'] },
+  itTime: { flexShrink: 0, marginLeft: 'auto', fontFamily: F.bold, fontSize: 13, color: C.ink, fontVariant: ['tabular-nums'] },
   itBell: { width: 28, height: 28, borderRadius: 14, marginLeft: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: C.tile },
   itBellOn: { backgroundColor: C.accent },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 14, marginTop: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, backgroundColor: C.tile },
   noticeText: { flex: 1, fontFamily: F.semi, fontSize: 12.5, color: C.ink },
-  avoidTag: { overflow: 'hidden', fontFamily: F.heavy, fontSize: 9, letterSpacing: 0.5, color: C.warmInk, backgroundColor: C.amberSoft, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999 },
   nowChip: { overflow: 'hidden', fontFamily: F.heavy, fontSize: 9.5, color: C.onAccent, backgroundColor: C.accent, paddingHorizontal: 7, paddingVertical: 1.5, borderRadius: 999 },
 }})

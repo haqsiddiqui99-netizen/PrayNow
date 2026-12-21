@@ -39,6 +39,15 @@ export const FacilityChecklist = memo(function FacilityChecklist({
     return plain ? t(plain) : facilityName(name)
   }
 
+  // Nothing to list: one plain line, no heading.
+  if (!list.length && !capacity) {
+    return (
+      <View style={styles.wrap}>
+        <Text style={[styles.empty, { marginTop: 0 }]}>{t('mosque.facilitiesEmpty')}</Text>
+      </View>
+    )
+  }
+
   return (
     <View style={styles.wrap} onLayout={(event) => setColumns(columnsFor(event.nativeEvent.layout.width))}>
       <View style={styles.head}>

@@ -375,7 +375,7 @@ export default function HomeScreen() {
           <Pressable
             onPress={() =>
               void shareToWhatsApp(
-                todayTimesMessage(lang, location.supportedCity?.name ?? cityPrayer.city, cityPrayer.prayerSchedule, hijriToday),
+                todayTimesMessage(lang, location.supportedCity?.name ?? cityPrayer.city, prayerDay),
               )
             }
             accessibilityRole="button"

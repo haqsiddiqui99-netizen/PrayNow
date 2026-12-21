@@ -1,5 +1,6 @@
 import { Linking, Platform, Share } from 'react-native'
 import type { useLanguage } from '@/src/context/LanguageContext'
+import type { PrayerDay } from '@/src/components/PrayerHomeCard'
 import type { MosqueEvent, MosqueJanaza } from '@/src/services/api'
 import { REPEAT_LABEL, repeatOf } from '@/src/services/mosqueEvents'
 import type { Mosque, PrayerName } from '@/src/types'
@@ -30,21 +31,44 @@ function mapLink(lat: number, lng: number): string {
   return `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`
 }
 
-export function todayTimesMessage(
-  lang: ShareLang,
-  city: string,
-  schedule: ReadonlyArray<{ name: PrayerName; start: string }>,
-  hijri: string,
-): string {
-  const date = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
-  const lines = schedule.map((p) => `${lang.prayerName(p.name)}: ${lang.formatClock(p.start)}`)
+/** The app's Play Store page. It works once the app is published there. */
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.praynow.app'
+
+/** Minutes from midnight (may pass 1440) as "5:30 AM" in the reader's language. */
+function clockOf(lang: ShareLang, min: number): string {
+  const m = ((Math.round(min) % 1440) + 1440) % 1440
+  const h = Math.floor(m / 60)
+  return lang.formatClock(`${((h + 11) % 12) + 1}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`)
+}
+
+function extraName(lang: ShareLang, name: string): string {
+  if (name === 'Tulu Aftab') return lang.t('timings.tuluAftab')
+  if (name === 'Last third of night') return lang.t('extra.lastThird')
+  return lang.prayerName(name)
+}
+
+/** Today's times for WhatsApp: the five namaz with start and end, Sehri and Iftar, then the nafil times. */
+export function todayTimesMessage(lang: ShareLang, city: string, day: PrayerDay): string {
+  const date = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  const range = (a: number, b: number) => `${clockOf(lang, a)} – ${clockOf(lang, b)}`
   return [
-    lang.t('share.todayTitle', { city: lang.placeName(city) }),
-    lang.digits(`${date} · ${hijri}`),
+    `*${lang.t('share.todayTitle', { city: lang.placeName(city) })}*`,
+    lang.digits(`${date} · ${day.hijri}`),
     '',
-    ...lines,
+    `*${lang.t('share.namazHeading')}*`,
+    ...day.prayers.map((p) => `${lang.prayerName(p.name)}: ${range(p.start, p.end)}`),
     '',
-    lang.t('share.footer'),
+    `*${lang.t('share.rozaHeading')}*`,
+    `${lang.t('share.sehriEnds')}: ${clockOf(lang, day.sun.sehri)}`,
+    `${lang.t('timings.eftari')}: ${clockOf(lang, day.sun.iftar)}`,
+    '',
+    `*${lang.t('home.nafilTitle')}*`,
+    ...day.extras.map(
+      (w) => `${extraName(lang, w.name)}: ${range(w.start, w.end)}${w.kind === 'avoid' ? ` · ${lang.t('home.avoid')}` : ''}`,
+    ),
+    '',
+    lang.t('share.appFooter'),
+    PLAY_STORE_URL,
   ].join('\n')
 }
 
