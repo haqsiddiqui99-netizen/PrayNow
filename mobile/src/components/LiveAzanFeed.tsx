@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -692,10 +692,12 @@ export function LiveAzanFeed({
 
             {citySupported ? (
               <>
-                <SectionTitle title={t('feed.nearby')} count={digits(`${lists.near.length} ${rangeLabel}`)} />
-                <View style={styles.ranges}>
-                  <MosqueRadiusChips variant="bar" value={radiusKm} onChange={setRadiusKm} fullWidth />
-                </View>
+                <SectionTitle
+                  title={t('feed.nearby')}
+                  count={digits(lists.near.length)}
+                  countLabel={digits(`${lists.near.length} ${rangeLabel}`)}>
+                  <MosqueRadiusChips variant="bar" value={radiusKm} onChange={setRadiusKm} compact />
+                </SectionTitle>
                 {lists.near.length > 0 ? renderRows(lists.near.slice(0, rowsShown)) : null}
                 {lists.near.length === 0 && liveCount === 0 ? (
                   <Text style={styles.note}>{t('mosques.emptyHint', { city: placeName(city) })}</Text>
@@ -980,13 +982,31 @@ function HaramainLive() {
   )
 }
 
-function SectionTitle({ title, count }: { title: string; count?: string }) {
+/** One line: the title, its count beside it, and any control (`children`) at the far end. */
+function SectionTitle({
+  title,
+  count,
+  countLabel,
+  children,
+}: {
+  title: string
+  count?: string
+  countLabel?: string
+  children?: ReactNode
+}) {
   const styles = useStyles()
   const { language } = useLanguage()
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, scriptTextStyle(20, language)]}>{title}</Text>
-      {count ? <Text style={[styles.sectionCount, scriptTextStyle(12.5, language)]}>{count}</Text> : null}
+      <Text style={[styles.sectionTitle, scriptTextStyle(18, language)]}>{title}</Text>
+      {count ? (
+        <View style={styles.sectionCount}>
+          <Text style={[styles.sectionCountText, scriptTextStyle(12, language)]} accessibilityLabel={countLabel}>
+            {count}
+          </Text>
+        </View>
+      ) : null}
+      {children ? <View style={styles.sectionEnd}>{children}</View> : null}
     </View>
   )
 }
@@ -1188,7 +1208,6 @@ const useStyles = makeStyles(({ mode }) => {
     airText: { flex: 1, minWidth: 0 },
     airTitle: { fontFamily: F.bold, fontSize: 17, lineHeight: 23, color: paper.onHero },
     airSub: { fontFamily: F.medium, fontSize: 13, lineHeight: 19, color: paper.heroMuted, marginTop: 1 },
-    ranges: { marginBottom: 10 },
     loader: { marginVertical: 24 },
     card: {
       backgroundColor: card,
@@ -1242,16 +1261,21 @@ const useStyles = makeStyles(({ mode }) => {
     },
     subOn: { backgroundColor: ink },
     subText: { fontFamily: F.bold, fontSize: 12.5, color: muted },
+    // Wraps only when large phone text leaves no room for the control.
     section: {
       flexDirection: 'row',
-      alignItems: 'baseline',
-      justifyContent: 'space-between',
-      marginTop: 16,
-      marginBottom: 8,
-      marginHorizontal: 4,
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      columnGap: 8,
+      rowGap: 4,
+      marginTop: 4,
+      marginBottom: 6,
+      marginLeft: 4,
     },
-    sectionTitle: { fontFamily: F.display, fontSize: 20, lineHeight: 28, color: ink },
-    sectionCount: { fontFamily: F.semi, fontSize: 12.5, lineHeight: 18, color: muted },
+    sectionTitle: { fontFamily: F.display, fontSize: 18, lineHeight: 26, color: ink },
+    sectionCount: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: 999, backgroundColor: line },
+    sectionCountText: { fontFamily: F.bold, fontSize: 12, lineHeight: 18, color: muted },
+    sectionEnd: { marginLeft: 'auto' },
     list: { backgroundColor: card, borderRadius: 22, borderWidth: 1, borderColor: line, overflow: 'hidden', marginBottom: 10 },
     rowBorder: { borderTopWidth: 1, borderTopColor: line },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 12 },

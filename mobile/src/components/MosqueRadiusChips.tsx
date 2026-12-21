@@ -95,15 +95,17 @@ function RadiusChipRow({
   )
 }
 
-/** All distances in one slim pill; `fullWidth` shares the row equally between them. */
+/** All distances in one slim pill; `fullWidth` shares the row equally, `compact` fits beside a heading. */
 function RadiusBar({
   value,
   onChange,
   fullWidth,
+  compact,
 }: {
   value: number
   onChange: (radiusKm: MosqueRadiusKm) => void
   fullWidth: boolean
+  compact: boolean
 }) {
   const styles = useStyles()
   const { t, formatRadius } = useLanguage()
@@ -116,11 +118,13 @@ function RadiusBar({
             key={String(stop.value)}
             style={({ pressed }) => [
               styles.barItem,
+              compact && styles.barItemCompact,
               fullWidth && styles.chipFull,
               selected && styles.chipActive,
               pressed && !selected && styles.barPressed,
             ]}
             onPress={() => onChange(stop.value)}
+            hitSlop={compact ? { top: 7, bottom: 7 } : undefined}
             accessibilityRole="button"
             aria-selected={selected}
             accessibilityLabel={
@@ -128,7 +132,7 @@ function RadiusBar({
                 ? t('radius.allCityA11y')
                 : t('radius.withinA11y', { radius: formatRadius(stop.value) })
             }>
-            <Text style={[styles.chipText, selected && styles.chipTextActive]} numberOfLines={1}>
+            <Text style={[styles.chipText, compact && styles.barTextCompact, selected && styles.chipTextActive]} numberOfLines={1}>
               {formatRadius(stop.value)}
             </Text>
           </Pressable>
@@ -163,7 +167,7 @@ export function MosqueRadiusChips({
   variant?: 'chips' | 'slider' | 'bar'
   fullWidth?: boolean
 }) {
-  if (variant === 'bar') return <RadiusBar value={value} onChange={onChange} fullWidth={fullWidth} />
+  if (variant === 'bar') return <RadiusBar value={value} onChange={onChange} fullWidth={fullWidth} compact={compact} />
   if (variant === 'chips') {
     return <RadiusChipRow value={value} onChange={onChange} compact={compact} fullWidth={fullWidth} />
   }
@@ -459,6 +463,8 @@ const useStyles = makeStyles(({ mode }) => {
     alignItems: 'center',
     justifyContent: 'center',
   },
+  barItemCompact: { minHeight: 28, paddingHorizontal: 9 },
+  barTextCompact: { fontSize: 12 },
   barPressed: { opacity: 0.6 },
   chipFullRow: {
     flexDirection: 'row',
