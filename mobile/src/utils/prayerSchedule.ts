@@ -275,21 +275,6 @@ export function hasMosqueAzanStarted(
  * Jamat (Namaz) time. Outside this window the Live badge should be grey.
  * Handles windows that wrap past midnight.
  */
-export function isMosqueAzanLive(
-  mosque: { timings: Record<PrayerName, { azan: string; jamat: string }>; jumaTimings?: { khutba: string; namaz: string } },
-  prayerName: PrayerName,
-  now = new Date(),
-) {
-  const nowMin = now.getHours() * 60 + now.getMinutes()
-  const isJuma = prayerName === 'Dhuhr' && isFriday(now)
-  const slot = mosque.timings[prayerName]
-  const azanStr = isJuma && mosque.jumaTimings?.khutba ? mosque.jumaTimings.khutba : slot.azan
-  const jamatStr = isJuma && mosque.jumaTimings?.namaz ? mosque.jumaTimings.namaz : slot.jamat
-  const azanMin = parseTime(azanStr)
-  const jamatMin = parseTime(jamatStr)
-  return isInWindow(nowMin, azanMin, jamatMin)
-}
-
 export function getMinutesUntilMosqueDeadline(
   mosque: { timings: Record<PrayerName, { jamat: string }> },
   prayerName: PrayerName,

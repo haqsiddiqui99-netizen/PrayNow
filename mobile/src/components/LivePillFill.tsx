@@ -1,5 +1,4 @@
 import type { ComponentProps } from 'react'
-import { Platform } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { GradientFill } from '@/src/components/GradientFill'
 
@@ -12,10 +11,11 @@ const SHEEN = ['rgba(255,255,255,0)', 'rgba(255,255,255,0.28)', 'rgba(255,255,25
 export const LIVE_PILL_BASE = '#FF4D3D'
 
 /**
- * Phones draw the live button in the plainest way: nothing moves, nothing is clipped to the rounded
- * shape, and nothing is raised. Any of those could leave the button blank when an azan restarted.
+ * The live button looks the same in the browser and on phones: a turning rainbow, clipped to the
+ * rounded shape, with a glow. If phones ever show the button blank after an azan restarts, set this
+ * to `Platform.OS === 'web'` to draw it plainly on phones again (still rainbow, no movement or glow).
  */
-export const LIVE_PILL_MOVES = Platform.OS === 'web'
+export const LIVE_PILL_MOVES: boolean = true
 export const LIVE_PILL_OVERFLOW = LIVE_PILL_MOVES ? 'hidden' : 'visible'
 /** Raised shadow for the button and its round icon: none on phones. */
 export const livePillElevation = (value: number) => (LIVE_PILL_MOVES ? value : 0)

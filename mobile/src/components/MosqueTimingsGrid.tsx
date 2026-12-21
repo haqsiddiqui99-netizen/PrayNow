@@ -6,9 +6,8 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { useTimingGridStyles } from '@/src/constants/timingGridStyles'
 import type { Mosque, PrayerName } from '@/src/types'
-import { getPrayerDisplayName, isMosqueAzanLive, isFriday } from '@/src/utils/prayerSchedule'
+import { getPrayerDisplayName, isFriday } from '@/src/utils/prayerSchedule'
 import { getAzanState, subscribeAzan, toggleLiveAzan } from '@/src/utils/azanAudio'
-import { useSharedNow } from '@/src/hooks/useSharedNow'
 import { useMosqueLive } from '@/src/hooks/useLiveAzanSession'
 
 const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
@@ -59,8 +58,6 @@ export function MosqueCurrentNextTimings({
 }) {
   const styles = useStyles()
   const { t, prayerName, digits } = useLanguage()
-  // Re-render periodically so the "Live" state flips on automatically at azan time.
-  const now = useSharedNow()
   // Real broadcast session (mosque admin is streaming azan right now).
   const broadcastLive = useMosqueLive(mosque.id)
   // Show only the current prayer. If no prayer is active, fall back to the upcoming one.
@@ -68,8 +65,8 @@ export function MosqueCurrentNextTimings({
   const name = currentPrayer ?? nextPrayer
   const azan = getAzanTime(mosque, name)
   const namaz = getJamatTime(mosque, name)
-  // Live when a real broadcast is on air, or (fallback) during the azan→jamat window.
-  const azanStarted = broadcastLive || (isActive && isMosqueAzanLive(mosque, name, now))
+  // Live only while a real broadcast is on air.
+  const azanStarted = broadcastLive
   const azanId = `${mosque.id}-${name}`
 
   return (
@@ -118,10 +115,9 @@ export function MosqueLiveButton({
   currentPrayer?: PrayerName | null
   nextPrayer: PrayerName
 }) {
-  const now = useSharedNow()
   const broadcastLive = useMosqueLive(mosque.id)
   const name = currentPrayer ?? nextPrayer
-  const live = broadcastLive || (Boolean(currentPrayer) && isMosqueAzanLive(mosque, name, now))
+  const live = broadcastLive
 
   return (
     <AzanControls

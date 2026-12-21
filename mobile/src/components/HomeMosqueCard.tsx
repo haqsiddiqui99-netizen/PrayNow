@@ -20,7 +20,6 @@ import {
   getLivePrayerInfo,
   getMinutesUntilTime,
   isFriday,
-  isMosqueAzanLive,
 } from '@/src/utils/prayerSchedule'
 
 const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
@@ -71,8 +70,7 @@ export function HomeMosqueCard({
   const next = getLivePrayerInfo(now).next.name
   const focus: PrayerName = current?.name ?? next
   const { azan, jamat } = slotTimes(mosque, focus, now)
-  const azanLive = Boolean(current && isMosqueAzanLive(mosque, current.name, now))
-  const phase: Phase = broadcast || azanLive ? 'live' : current ? 'after' : 'before'
+  const phase: Phase = broadcast ? 'live' : current ? 'after' : 'before'
   const minsToAzan = getMinutesUntilTime(azan, now)
   const minsToJamat = getMinutesUntilTime(jamat, now)
   const subscribed = isSubscribed(mosque.id)

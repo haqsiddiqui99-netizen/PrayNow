@@ -52,7 +52,6 @@ import {
   formatMinutesAsTime,
   getCurrentPrayerForMosques,
   isFriday,
-  isMosqueAzanLive,
   parseTime,
 } from '@/src/utils/prayerSchedule'
 
@@ -121,10 +120,9 @@ function focusSlot(mosque: Mosque, now: Date) {
   }
 }
 
-function mosqueOnAir(mosque: Mosque, now: Date) {
-  if (isMosqueLive(mosque.id)) return true
-  const current = getCurrentPrayerForMosques(now)
-  return Boolean(current && isMosqueAzanLive(mosque, current.name, now))
+/** On air only while the mosque's admin is broadcasting. */
+function mosqueOnAir(mosque: Mosque, _now: Date) {
+  return isMosqueLive(mosque.id)
 }
 
 const BlinkDot = memo(function BlinkDot({ color, size = 7 }: { color: string; size?: number }) {

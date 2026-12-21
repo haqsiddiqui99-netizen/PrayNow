@@ -55,7 +55,6 @@ import {
   getCurrentPrayerForMosques,
   getLivePrayerInfo,
   isFriday,
-  isMosqueAzanLive,
   parseTime,
 } from '@/src/utils/prayerSchedule'
 
@@ -656,7 +655,8 @@ export function MosqueTabCard({
   const next = getLivePrayerInfo(now).next.name
   const focus: PrayerName = current?.name ?? next
   const { azan, jamat } = slotTimes(mosque, focus, now)
-  const isLive = broadcast || Boolean(current && isMosqueAzanLive(mosque, current.name, now))
+  // Live only while the mosque's admin is actually broadcasting, never just because it is azan time.
+  const isLive = broadcast
   const azanClock = clockParts(azan)
   const jamatClock = clockParts(jamat)
   const focusEnd = endClock(cityPrayer, focus)
