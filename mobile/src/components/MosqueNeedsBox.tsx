@@ -13,7 +13,7 @@ import type { MosqueNeed } from '@/src/services/api'
  * What the mosque needs, under the Janaza notice on the Home card. Shows the newest need; a tap opens
  * the box with every need and its details. Renders nothing when the mosque has no open needs.
  */
-export function MosqueNeedsBox({ mosqueId, mosqueName }: { mosqueId: string; mosqueName: string }) {
+export function MosqueNeedsBox({ mosqueId, mosqueName, inset = true }: { mosqueId: string; mosqueName: string; inset?: boolean }) {
   const styles = useStyles()
   const { mode } = useTheme()
   const { t, digits } = useLanguage()
@@ -47,7 +47,7 @@ export function MosqueNeedsBox({ mosqueId, mosqueName }: { mosqueId: string; mos
   )
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, inset && styles.inset]}>
       {(open ? needs : needs.slice(0, 1)).map((need, index) => {
         const kind = needKind(need.kind)
         return (
@@ -103,7 +103,8 @@ const useStyles = makeStyles(({ mode }) => {
   const ink = dark ? '#EEF1FA' : '#0F1F2E'
   const gold = dark ? '#F2C36B' : '#7A4B00'
   return {
-    wrap: { gap: 12, padding: 12, marginHorizontal: 12, marginTop: 10, borderRadius: 18, backgroundColor: dark ? '#2B2618' : '#FBF2DF' },
+    inset: { marginHorizontal: 12, marginTop: 10 },
+    wrap: { gap: 12, padding: 12, borderRadius: 18, backgroundColor: dark ? '#2B2618' : '#FBF2DF' },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     main: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
     icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: dark ? '#3D3420' : '#FFFFFF' },

@@ -11,6 +11,7 @@ export function PanelRow({
   leading,
   title,
   sub,
+  badge,
   open = false,
   onToggle,
   children,
@@ -18,6 +19,8 @@ export function PanelRow({
   leading: ReactNode
   title: string
   sub: string
+  /** Small red count beside the title, e.g. how many notices there are. */
+  badge?: string
   open?: boolean
   onToggle?: () => void
   children?: ReactNode
@@ -28,9 +31,12 @@ export function PanelRow({
     <>
       {leading}
       <View style={styles.copy}>
-        <Text style={[styles.title, !onToggle && styles.titleQuiet]} numberOfLines={1}>
-          {title}
-        </Text>
+        <View style={styles.titleRow}>
+          <Text style={[styles.title, !onToggle && styles.titleQuiet]} numberOfLines={1}>
+            {title}
+          </Text>
+          {badge ? <Text style={styles.badge}>{badge}</Text> : null}
+        </View>
         <Text style={styles.sub} numberOfLines={1}>
           {sub}
         </Text>
@@ -48,7 +54,7 @@ export function PanelRow({
           style={({ pressed }) => [styles.row, pressed && styles.pressed]}
           accessibilityRole="button"
           aria-expanded={open}
-          accessibilityLabel={`${title}, ${sub}`}>
+          accessibilityLabel={badge ? `${title} (${badge}), ${sub}` : `${title}, ${sub}`}>
           {copy}
           <View style={styles.chevron}>
             <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textPrimary} />
@@ -97,6 +103,7 @@ const useStyles = makeStyles(({ mode, colors }) => {
     },
     copy: { flex: 1, minWidth: 0, gap: 1 },
     title: {
+      flexShrink: 1,
       fontFamily: 'Figtree_700Bold',
       fontSize: 15,
       color: colors.textPrimary,
@@ -104,6 +111,19 @@ const useStyles = makeStyles(({ mode, colors }) => {
       textAlign: 'left',
     },
     titleQuiet: { color: colors.textSecondary },
+    titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+    badge: {
+      overflow: 'hidden',
+      minWidth: 20,
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+      borderRadius: 999,
+      textAlign: 'center',
+      fontFamily: 'Figtree_700Bold',
+      fontSize: 11.5,
+      color: '#FFFFFF',
+      backgroundColor: dark ? '#E0533F' : '#D93A2B',
+    },
     sub: {
       fontFamily: 'Figtree_500Medium',
       fontSize: 12.5,

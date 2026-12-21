@@ -20,10 +20,13 @@ const columnsFor = (width: number) => (width >= 900 ? 4 : width >= 600 ? 3 : 2)
 export const FacilityChecklist = memo(function FacilityChecklist({
   facilities,
   capacity,
+  bare = false,
 }: {
   facilities: string[] | undefined
   /** Already written for the reader, e.g. "150 capacity". Empty when unknown. */
   capacity: string
+  /** Inside a drop-down row that already says "Facilities": no heading and no outer padding. */
+  bare?: boolean
 }) {
   const styles = useStyles()
   const { mode } = useTheme()
@@ -49,9 +52,9 @@ export const FacilityChecklist = memo(function FacilityChecklist({
   }
 
   return (
-    <View style={styles.wrap} onLayout={(event) => setColumns(columnsFor(event.nativeEvent.layout.width))}>
-      <View style={styles.head}>
-        <Text style={styles.title}>{t('filter.facilities')}</Text>
+    <View style={bare ? styles.bare : styles.wrap} onLayout={(event) => setColumns(columnsFor(event.nativeEvent.layout.width))}>
+      <View style={[styles.head, bare && !capacity && styles.hidden]}>
+        {bare ? <View /> : <Text style={styles.title}>{t('filter.facilities')}</Text>}
         {capacity ? (
           <View style={styles.capacity}>
             <Text style={styles.capacityText}>{capacity}</Text>
@@ -90,6 +93,8 @@ const useStyles = makeStyles(({ mode }) => {
   const paper = paperColors(mode)
   return {
     wrap: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12 },
+    bare: { marginHorizontal: -6 },
+    hidden: { display: 'none' },
     head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 6, marginBottom: 2 },
     title: { fontFamily: 'Figtree_700Bold', fontSize: 14, lineHeight: 19, color: paper.ink },
     capacity: { flexShrink: 0 },

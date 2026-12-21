@@ -30,13 +30,13 @@ import { FacilityChecklist } from '@/src/components/FacilityChecklist'
 import { MosqueEventsList } from '@/src/components/MosqueEventsList'
 import { ScriptText } from '@/src/components/ScriptText'
 import { JanazaBanner } from '@/src/components/JanazaBanner'
-import { MosqueNeedsBox } from '@/src/components/MosqueNeedsBox'
 import { MosqueCorrectionSheet } from '@/src/components/MosqueCorrectionSheet'
 import { MosqueReminderSheet } from '@/src/components/MosqueReminderSheet'
 import type { CityPrayerConfig } from '@/src/config/cityPrayerConfig'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { hasActiveReminders, useMosqueNotify } from '@/src/context/MosqueNotifyContext'
+import { MosqueFacilitiesRow, MosqueNoticesRow } from '@/src/components/MosqueNoticesRows'
 import { MosqueStaffAccordion } from '@/src/components/MosqueStaffAccordion'
 import { PanelRow, PanelRowIcon } from '@/src/components/PanelRow'
 import { SchoolLabel } from '@/src/components/SchoolLabel'
@@ -656,6 +656,7 @@ export function MosqueTabCard({
   const focus: PrayerName = current?.name ?? next
   const { azan, jamat } = slotTimes(mosque, focus, now)
   // Live only while the mosque's admin is actually broadcasting, never just because it is azan time.
+  const capacityLabel = mosque.capacity > 0 ? `${digits(formatIN(mosque.capacity))} ${t('mosque.capacity')}` : ''
   const isLive = broadcast
   const azanClock = clockParts(azan)
   const jamatClock = clockParts(jamat)
@@ -904,13 +905,13 @@ export function MosqueTabCard({
         onClose={() => setSheetOpen(false)}
         onFailed={() => showToast(t('mosque.updateFailBody'), 'cloud-offline-outline')}
       />
-      <JanazaBanner mosque={mosque} />
-      {showAllPrayers || hideNeeds ? null : <MosqueNeedsBox mosqueId={mosque.id} mosqueName={mosqueName(mosque)} />}
-
-      <FacilityChecklist
-        facilities={mosque.facilities}
-        capacity={mosque.capacity > 0 ? `${digits(formatIN(mosque.capacity))} ${t('mosque.capacity')}` : ''}
-      />
+      {/* The mosque page shows these open; Home keeps them in drop-down rows in the prayer box. */}
+      {showAllPrayers ? (
+        <>
+          <JanazaBanner mosque={mosque} />
+          <FacilityChecklist facilities={mosque.facilities} capacity={capacityLabel} />
+        </>
+      ) : null}
 
       <MosqueEventsList mosque={mosque} />
 
@@ -982,6 +983,8 @@ export function MosqueTabCard({
               onToggle={toggleAll}>
               {showAll ? schedule : null}
             </PanelRow>
+            <MosqueNoticesRow mosque={mosque} showNeeds={!hideNeeds} />
+            <MosqueFacilitiesRow mosque={mosque} capacity={capacityLabel} />
             <MosqueStaffAccordion mosque={mosque} />
           </View>
         )}
