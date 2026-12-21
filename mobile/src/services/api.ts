@@ -1309,6 +1309,8 @@ export type MosqueJanaza = {
   createdAt: string
   /** When followers were last reminded. */
   remindedAt?: string | null
+  /** How many reminders were sent. */
+  reminderCount?: number
 }
 
 export async function fetchActiveJanaza(): Promise<MosqueJanaza[]> {
@@ -1342,7 +1344,7 @@ export async function postJanaza(
   return (await res.json()) as { janaza: MosqueJanaza; notified: number }
 }
 
-/** Notifies the followers again. The server allows it once an hour per janaza. */
+/** Notifies the followers again. The server allows one every 10 minutes per janaza. */
 export async function remindJanaza(mosqueId: string, janazaId: string, body: { clock: string; tomorrow: boolean }): Promise<{ notified: number }> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/janaza/${janazaId}/remind`, {
     method: 'POST',

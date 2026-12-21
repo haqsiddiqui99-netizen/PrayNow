@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { showToast } from '@/src/components/AppToast'
 import { TimePickerField } from '@/src/components/TimePickerField'
@@ -29,8 +29,12 @@ const BEFORE_JAMAAT_MIN = 15
 /** Without a jamaat time at this mosque, guess the jamaat this long after the city's prayer time starts. */
 const JAMAAT_AFTER_START_MIN = 20
 
-/** The server allows one reminder per janaza in this time. */
-const REMIND_EVERY_MS = 60 * 60 * 1000
+/** The server allows one reminder per janaza in this time, so followers aren't bothered. */
+const REMIND_EVERY_MS = 10 * 60 * 1000
+
+/** Time left before the next reminder can be sent; 0 when it can be sent now. */
+const remindWaitMs = (j: MosqueJanaza) =>
+  j.remindedAt ? Math.max(0, new Date(j.remindedAt).getTime() + REMIND_EVERY_MS - Date.now()) : 0
 
 type Mode = 'after' | 'before' | 'exact'
 const MODES: Mode[] = ['after', 'before', 'exact']
@@ -98,6 +102,14 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
   const [message, setMessage] = useState('')
   /** The janaza a reminder is being sent for. */
   const [reminding, setReminding] = useState<string | null>(null)
+  // Counts the minutes down, and turns the button back on when the wait is over.
+  const [, tick] = useState(0)
+  const waiting = active.some((j) => remindWaitMs(j) > 0)
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(() => tick((n) => n + 1), 15000)
+    return () => clearInterval(timer)
+  }, [waiting])
 
   const prayerAt = (): Date | null => {
     const minutes = minutesOf(time)
@@ -187,7 +199,8 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
   const remindButton = (j: MosqueJanaza) => {
     // The prayer has started; a reminder would come too late.
     if (new Date(j.prayerAt).getTime() <= Date.now()) return null
-    const done = Boolean(j.remindedAt && Date.now() - new Date(j.remindedAt).getTime() < REMIND_EVERY_MS)
+    const wait = remindWaitMs(j)
+    const done = wait > 0
     const sending = reminding === j.id
     return (
       <Pressable
@@ -196,8 +209,10 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
         accessibilityRole="button"
         accessibilityState={{ disabled: done || sending }}
         style={({ pressed }) => [styles.remind, (done || sending || pressed) && styles.dim]}>
-        <Ionicons name={done ? 'checkmark' : 'notifications-outline'} size={14} color={ink} />
-        <Text style={styles.remindText}>{t(done ? 'janaza.reminded' : 'janaza.remind')}</Text>
+        <Ionicons name={done ? 'time-outline' : 'notifications-outline'} size={14} color={ink} />
+        <Text style={styles.remindText}>
+          {done ? t('janaza.remindWait', { min: digits(Math.ceil(wait / 60000)) }) : t('janaza.remind')}
+        </Text>
       </Pressable>
     )
   }
@@ -221,6 +236,11 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
                 {timeLine(j)}
                 {j.prayerPlace ? ` · ${j.prayerPlace}` : ''}
               </Text>
+              {j.reminderCount ? (
+                <Text style={styles.count} numberOfLines={1}>
+                  {t('janaza.remindCount', { count: digits(j.reminderCount) })}
+                </Text>
+              ) : null}
             </View>
             {remindButton(j)}
           </View>
@@ -389,6 +409,7 @@ const useStyles = makeStyles(({ mode }) => {
     main: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
     copy: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0 },
     remind: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: chip },
+    count: { fontFamily: F.semi, fontSize: 12, color: ink, marginTop: 2 },
     remindText: { fontFamily: F.bold, fontSize: 12.5, color: ink },
     name: { fontFamily: F.bold, fontSize: 14, color: ink },
     when: { fontFamily: F.semi, fontSize: 12, color: muted, marginTop: 1 },

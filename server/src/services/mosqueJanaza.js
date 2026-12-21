@@ -4,12 +4,12 @@ const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 const SHOW_AFTER_MS = 30 * 60 * 1000
 
 /** Followers get at most one reminder per janaza in this time. */
-const REMIND_EVERY_MS = 60 * 60 * 1000
+const REMIND_EVERY_MS = 10 * 60 * 1000
 
 export const janazaEndsAt = (prayerAt) => new Date(new Date(prayerAt).getTime() + SHOW_AFTER_MS)
 
 const SELECT_JANAZA = `
-  SELECT j.id, j.deceased_name, j.after_prayer, j.before_prayer, j.prayer_place, j.prayer_at, j.burial, j.note, j.community, j.created_at, j.reminded_at,
+  SELECT j.id, j.deceased_name, j.after_prayer, j.before_prayer, j.prayer_place, j.prayer_at, j.burial, j.note, j.community, j.created_at, j.reminded_at, j.reminder_count,
          COALESCE(m.legacy_id::text, m.id::text) AS public_id, m.name AS mosque_name
   FROM mosque_janaza j
   INNER JOIN mosques m ON m.id = j.mosque_id`
@@ -29,6 +29,7 @@ export function janazaFromRow(row) {
     note: row.note || '',
     createdAt: new Date(row.created_at).toISOString(),
     remindedAt: row.reminded_at ? new Date(row.reminded_at).toISOString() : null,
+    reminderCount: Number(row.reminder_count) || 0,
   }
 }
 
@@ -89,10 +90,10 @@ export function noticeTimeFromBody(body) {
  */
 export async function claimJanazaReminder(client, id, mosqueDbId) {
   const now = new Date()
-  const { rows } = await client.query('SELECT reminded_at FROM mosque_janaza WHERE id = $1 AND mosque_id = $2', [id, mosqueDbId])
+  const { rows } = await client.query('SELECT reminded_at, reminder_count FROM mosque_janaza WHERE id = $1 AND mosque_id = $2', [id, mosqueDbId])
   if (!rows[0]) return { error: 'Janaza not found', status: 404 }
   const { rows: claimed } = await client.query(
-    `UPDATE mosque_janaza SET reminded_at = $1
+    `UPDATE mosque_janaza SET reminded_at = $1, reminder_count = reminder_count + 1
      WHERE id = $2 AND prayer_at > $1 AND (reminded_at IS NULL OR reminded_at <= $3)
      RETURNING id`,
     [now, id, new Date(now.getTime() - REMIND_EVERY_MS)],
@@ -102,9 +103,9 @@ export async function claimJanazaReminder(client, id, mosqueDbId) {
   if (!claimed.length) {
     return new Date(janaza.prayerAt) <= now
       ? { error: 'The janaza time has passed', status: 409 }
-      : { error: 'Followers were reminded less than an hour ago', status: 429 }
+      : { error: 'Followers were reminded less than 10 minutes ago', status: 429 }
   }
-  const undo = () => client.query('UPDATE mosque_janaza SET reminded_at = $1 WHERE id = $2', [rows[0].reminded_at, id])
+  const undo = () => client.query('UPDATE mosque_janaza SET reminded_at = $1, reminder_count = $2 WHERE id = $3', [rows[0].reminded_at, rows[0].reminder_count, id])
   return { janaza, undo }
 }
 

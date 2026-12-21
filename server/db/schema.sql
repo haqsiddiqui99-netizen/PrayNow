@@ -459,6 +459,7 @@ ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS prayer_place VARCHAR(255) NOT
 ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS community VARCHAR(160) NOT NULL DEFAULT '';
 -- When the mosque admin last sent followers a reminder.
 ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ;
+ALTER TABLE mosque_janaza ADD COLUMN IF NOT EXISTS reminder_count INTEGER NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_mosque_janaza_time ON mosque_janaza(prayer_at);
 
