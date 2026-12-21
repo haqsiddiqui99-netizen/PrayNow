@@ -399,6 +399,31 @@ export async function fetchLastAzan(mosqueId: string): Promise<LastAzanRecording
   }
 }
 
+/** Each mosque's last saved azan, for many mosques in one request. Mosques without one are left out. */
+export async function fetchLastAzans(mosqueIds: string[]): Promise<Record<string, LastAzanRecording>> {
+  const ids = [...new Set(mosqueIds.filter(Boolean))].slice(0, 200)
+  if (!ids.length) return {}
+  try {
+    const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/azan/recordings?ids=${ids.map(encodeURIComponent).join(',')}`)
+    if (!res.ok) return {}
+    const data = (await res.json()) as {
+      recordings?: { mosqueId: string; prayerName?: string | null; recordedAt?: string; url?: string }[]
+    }
+    const out: Record<string, LastAzanRecording> = {}
+    for (const rec of data.recordings ?? []) {
+      if (!rec.url || !rec.mosqueId) continue
+      out[rec.mosqueId] = {
+        prayerName: rec.prayerName ?? null,
+        recordedAt: rec.recordedAt || '',
+        url: rec.url.startsWith('http') ? rec.url : `${getApiBaseUrl()}${rec.url}`,
+      }
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
 /** Upload the file captured on the broadcasting phone. Replaces that mosque's previous azan. */
 export async function uploadMosqueAzanRecording(
   mosqueId: string,

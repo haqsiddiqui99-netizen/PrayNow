@@ -10,7 +10,7 @@ import { buildLiveAzanFeeds } from '../services/liveAzan.js'
 import { listUpcomingEvents } from '../services/mosqueEvents.js'
 import { listActiveJanaza } from '../services/mosqueJanaza.js'
 import { listNeeds, listOpenNeeds } from '../services/mosqueNeeds.js'
-import { getLiveSessionForMosque, getLatestRecording, getMosqueAzanRecording, getMosqueAzanAudio, joinLiveListener, leaveLiveListener, sessionSecondsLeft } from '../services/liveAzanSessions.js'
+import { getLiveSessionForMosque, getLatestRecording, getMosqueAzanRecording, listMosqueAzanRecordings, getMosqueAzanAudio, joinLiveListener, leaveLiveListener, sessionSecondsLeft } from '../services/liveAzanSessions.js'
 import { waitForLiveChange } from '../services/liveWatch.js'
 import { buildAgoraCredentials } from '../services/agora.js'
 import { askOpenAiIslamicQuestion, transcribeOpenAiAudio } from '../services/islamicChat.js'
@@ -376,6 +376,35 @@ router.get('/live-azan/sessions', async (req, res) => {
   } catch (err) {
     console.error('live azan list failed', err)
     res.status(500).json({ error: 'Could not load live azans' })
+  }
+})
+
+// Saved azans for many mosques at once (metadata only): ?ids=a,b,c (up to 200).
+// The Azan tab uses it to show a play button on every mosque that has one.
+router.get('/azan/recordings', async (req, res) => {
+  const ids = String(req.query.ids || '').split(',').filter(Boolean)
+  if (!ids.length) return res.json({ recordings: [] })
+  const client = await pool.connect()
+  try {
+    await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
+    const found = await listMosqueAzanRecordings(client, ids)
+    const asked = new Set(ids)
+    res.json({
+      recordings: found.map((rec) => {
+        const mosqueId = asked.has(rec.id) || !rec.legacyId || !asked.has(rec.legacyId) ? rec.id : rec.legacyId
+        return {
+          mosqueId,
+          prayerName: rec.prayerName,
+          recordedAt: rec.recordedAt,
+          url: `/api/mosques/${encodeURIComponent(mosqueId)}/azan/latest/audio`,
+        }
+      }),
+    })
+  } catch (err) {
+    console.error('azan recordings list failed', err)
+    res.status(500).json({ error: 'Could not load saved azans' })
+  } finally {
+    client.release()
   }
 })
 

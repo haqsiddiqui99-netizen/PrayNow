@@ -47,7 +47,8 @@ import { mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 import { scriptTextStyle } from '@/src/utils/scriptText'
 import { getLiveSession, isMosqueLive, subscribeLiveSessions } from '@/src/store/liveAzanSessions'
 import type { Mosque, PrayerName } from '@/src/types'
-import { getAzanState, subscribeAzan, toggleLiveAzan } from '@/src/utils/azanAudio'
+import { fetchLastAzans, type LastAzanRecording } from '@/src/services/api'
+import { getAzanState, subscribeAzan, toggleLastAzan, toggleLiveAzan } from '@/src/utils/azanAudio'
 import {
   formatMinutesAsTime,
   getCurrentPrayerForMosques,
@@ -407,6 +408,9 @@ export function LiveAzanFeed({
   const [now, setNow] = useState(() => new Date())
   const [sessionTick, setSessionTick] = useState(0)
   const [playingId, setPlayingId] = useState<string | null>(null)
+  /** True while the player is on a mosque's saved (last) azan rather than a live one. */
+  const [playingLast, setPlayingLast] = useState(false)
+  const [lastAzans, setLastAzans] = useState<Record<string, LastAzanRecording>>({})
   const [playStart, setPlayStart] = useState(0)
   const [playSec, setPlaySec] = useState(0)
   const [toast, setToast] = useState<string | null>(null)
@@ -421,6 +425,7 @@ export function LiveAzanFeed({
       subscribeAzan(() => {
         const state = getAzanState()
         setPlayingId(state.playing ? state.mosqueId : null)
+        setPlayingLast(Boolean(state.playing && state.id?.endsWith('-last')))
         if (state.playing) setPlayStart((start) => start || Date.now())
         else setPlayStart(0)
       }),
@@ -472,12 +477,33 @@ export function LiveAzanFeed({
   )
 
   const onPlay = useCallback((mosque: Mosque) => {
-    const starting = !(getAzanState().playing && getAzanState().mosqueId === mosque.id)
+    const state = getAzanState()
+    // The bottom bar's pause stops whatever is playing, live or saved.
+    if (state.playing && state.mosqueId === mosque.id && state.id?.endsWith('-last')) {
+      const saved = lastAzans[mosque.id]
+      if (saved) void toggleLastAzan(mosque.id, saved.url)
+      return
+    }
+    const starting = !(state.playing && state.mosqueId === mosque.id)
     if (starting) setPlayStart(Date.now())
     void toggleLiveAzan(mosque.id, `${mosque.id}-live`).catch((error) => {
       Alert.alert(t('mosque.liveTitle'), error instanceof Error ? error.message : t('mosque.liveFail'))
     })
-  }, [t])
+  }, [t, lastAzans])
+
+  const onPlayLast = useCallback(
+    (mosque: Mosque) => {
+      const saved = lastAzans[mosque.id]
+      if (!saved) return
+      const state = getAzanState()
+      const starting = !(state.playing && state.id === `${mosque.id}-last`)
+      if (starting) setPlayStart(Date.now())
+      void toggleLastAzan(mosque.id, saved.url).catch((error) => {
+        Alert.alert(t('mosque.liveTitle'), error instanceof Error ? error.message : t('mosque.liveFail'))
+      })
+    },
+    [lastAzans, t],
+  )
 
   const words = useMemo(() => searchWords(query), [query])
   const results = useMemo(() => {
@@ -494,6 +520,26 @@ export function LiveAzanFeed({
       .sort((a, b) => starts(a) - starts(b) || a.distance - b.distance)
   }, [words, catalog, placeName, mosqueName])
   useEffect(() => setRowsShown(ROW_PAGE), [query, radiusKm, city])
+
+  // Saved azans for the rows on screen, fetched together. A live azan that just ended saves a new one,
+  // so the list is fetched again when the live sessions change.
+  const shownIds = useMemo(
+    () =>
+      [...new Set([...lists.mine, ...lists.near.slice(0, rowsShown), ...results.slice(0, rowsShown)].map((m) => String(m.id)))]
+        .sort()
+        .join(','),
+    [lists.mine, lists.near, results, rowsShown],
+  )
+  useEffect(() => {
+    if (!shownIds) return
+    let cancelled = false
+    void fetchLastAzans(shownIds.split(',')).then((found) => {
+      if (!cancelled) setLastAzans((prev) => ({ ...prev, ...found }))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [shownIds, sessionTick])
 
   const searching = words.length > 0
   const rangeLabel =
@@ -515,6 +561,10 @@ export function LiveAzanFeed({
             subscribed={isSubscribed(mosque.id)}
             onOpen={openMosque}
             onToggle={onToggleSub}
+            lastAzan={searching && mosqueOnAir(mosque, now) ? undefined : lastAzans[mosque.id]}
+            lastPlaying={playingLast && playingId === mosque.id}
+            lastSeconds={playSec}
+            onPlayLast={onPlayLast}
           />
         </View>
       ))}
@@ -661,6 +711,7 @@ export function LiveAzanFeed({
           bottom={8 + bottomInset}
           onStop={() => onPlay(playing)}
           placeName={placeName}
+          saved={playingLast ? lastAzans[playing.id] ?? null : null}
         />
       ) : null}
 
@@ -769,6 +820,10 @@ const MosqueRow = memo(function MosqueRow({
   subscribed,
   onOpen,
   onToggle,
+  lastAzan,
+  lastPlaying = false,
+  lastSeconds = 0,
+  onPlayLast,
 }: {
   mosque: Mosque
   now: Date
@@ -777,6 +832,11 @@ const MosqueRow = memo(function MosqueRow({
   subscribed: boolean
   onOpen: (mosque: Mosque) => void
   onToggle: (mosque: Mosque) => void
+  /** The mosque's last saved azan; without one the row shows no play button. */
+  lastAzan?: LastAzanRecording
+  lastPlaying?: boolean
+  lastSeconds?: number
+  onPlayLast?: (mosque: Mosque) => void
 }) {
   const styles = useStyles()
   const paper = paperColors(useTheme().mode)
@@ -808,6 +868,28 @@ const MosqueRow = memo(function MosqueRow({
           </ScriptText>
         </View>
       </Pressable>
+      {lastAzan && onPlayLast ? (
+        <Pressable
+          onPress={() => onPlayLast(mosque)}
+          hitSlop={4}
+          accessibilityRole="button"
+          accessibilityState={{ selected: lastPlaying }}
+          accessibilityLabel={
+            lastPlaying
+              ? t('feed.pause')
+              : `${lastAzan.prayerName ? t('live.playLastNamed', { name: prayerName(lastAzan.prayerName) }) : t('live.playLast')}, ${mosqueName(mosque)}`
+          }
+          style={({ pressed }) => [styles.lastBtn, lastPlaying && styles.subOn, pressed && styles.pressed]}>
+          <Ionicons name={lastPlaying ? 'pause' : 'play'} size={14} color={lastPlaying ? paper.onInk : paper.ink} />
+          <ScriptText style={[styles.lastText, lastPlaying && { color: paper.onInk }]} numberOfLines={1}>
+            {lastPlaying
+              ? clockText(lastSeconds)
+              : lastAzan.prayerName
+                ? t('feed.lastNamed', { name: prayerName(lastAzan.prayerName) })
+                : t('feed.lastPlain')}
+          </ScriptText>
+        </Pressable>
+      ) : null}
       <Pressable
         onPress={() => onToggle(mosque)}
         hitSlop={6}
@@ -870,15 +952,18 @@ function MiniPlayer({
   bottom,
   onStop,
   placeName,
+  saved = null,
 }: {
   mosque: Mosque
   seconds: number
   bottom: number
   onStop: () => void
   placeName: (value: string) => string
+  /** Set while a saved azan plays instead of a live one. */
+  saved?: LastAzanRecording | null
 }) {
   const mini = useMiniStyles()
-  const { t, mosqueName } = useLanguage()
+  const { t, mosqueName, prayerName } = useLanguage()
   const reduce = useReducedMotion() || !LIVE_PILL_MOVES
   const spin = useSharedValue(0)
   useEffect(() => {
@@ -902,8 +987,15 @@ function MiniPlayer({
           {mosqueName(mosque)}
         </ScriptText>
         <View style={mini.sub}>
-          <BlinkDot color="#FF4D3D" size={6} />
-          <Text style={mini.time}>{t('feed.miniLive', { time: clockText(seconds) })}</Text>
+          {saved ? null : <BlinkDot color="#FF4D3D" size={6} />}
+          <Text style={mini.time}>
+            {saved
+              ? t('feed.miniLast', {
+                  name: saved.prayerName ? t('feed.lastNamed', { name: prayerName(saved.prayerName) }) : t('feed.lastPlain'),
+                  time: clockText(seconds),
+                })
+              : t('feed.miniLive', { time: clockText(seconds) })}
+          </Text>
         </View>
       </View>
       <Pressable onPress={onStop} accessibilityRole="button" accessibilityLabel={t('feed.pause')} style={mini.stop}>
@@ -1124,6 +1216,8 @@ const useStyles = makeStyles(({ mode }) => {
     rowName: { fontFamily: F.bold, fontSize: 15, lineHeight: 22, color: ink, overflow: 'visible' },
     rowSub: { fontFamily: F.medium, fontSize: 12.5, color: muted, marginTop: 1 },
     bell: { width: 40, height: 40, borderRadius: 20, backgroundColor: tile, alignItems: 'center', justifyContent: 'center' },
+    lastBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, maxWidth: 120, paddingHorizontal: 12, borderRadius: 17, backgroundColor: tile },
+    lastText: { flexShrink: 1, fontFamily: F.bold, fontSize: 12.5, color: ink },
     pressed: { opacity: 0.65 },
     more: {
       alignSelf: 'center',

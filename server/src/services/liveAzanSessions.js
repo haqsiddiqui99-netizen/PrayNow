@@ -211,6 +211,31 @@ export async function getMosqueAzanRecording(client, mosqueDbId) {
   return rows[0] || null
 }
 
+/**
+ * Saved azans (metadata only) for many mosques at once, by app id or legacy id.
+ * Returns { id, legacyId, prayerName, recordedAt } for each mosque that has one.
+ */
+export async function listMosqueAzanRecordings(client, ids) {
+  const clean = [...new Set(ids.map((id) => String(id).trim()).filter(Boolean))].slice(0, 200)
+  if (!clean.length) return []
+  const marks = clean.map((_, index) => `$${index + 1}`).join(', ')
+  const { rows: mosques } = await client.query(
+    `SELECT id, legacy_id FROM mosques WHERE id::text IN (${marks}) OR legacy_id IN (${marks})`,
+    clean,
+  )
+  if (!mosques.length) return []
+  const dbMarks = mosques.map((_, index) => `$${index + 1}`).join(', ')
+  const { rows } = await client.query(
+    `SELECT mosque_id, prayer_name, created_at FROM mosque_azan_recordings WHERE mosque_id IN (${dbMarks})`,
+    mosques.map((m) => m.id),
+  )
+  const byId = new Map(mosques.map((m) => [String(m.id), m]))
+  return rows.flatMap((row) => {
+    const mosque = byId.get(String(row.mosque_id))
+    return mosque ? [{ id: String(mosque.id), legacyId: mosque.legacy_id || null, prayerName: row.prayer_name, recordedAt: row.created_at }] : []
+  })
+}
+
 /** Audio bytes (base64 text) for the mosque's saved azan. */
 export async function getMosqueAzanAudio(client, mosqueDbId) {
   const { rows } = await client.query(
