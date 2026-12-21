@@ -876,9 +876,8 @@ export function MosqueTabCard({
             accessibilityRole="button"
             accessibilityLabel={t('share.whatsapp')}
             hitSlop={4}
-            style={({ pressed }) => [styles.btn, pressed && styles.pressed]}>
-            <Ionicons name="logo-whatsapp" size={15} color={chipInk} />
-            <Text style={styles.btnText}>{t('common.share')}</Text>
+            style={({ pressed }) => [styles.btn, styles.btnIcon, pressed && styles.pressed]}>
+            <Ionicons name="logo-whatsapp" size={16} color={chipInk} />
           </Pressable>
           <Pressable
             onPress={onOpenAlerts}
@@ -892,7 +891,6 @@ export function MosqueTabCard({
               size={15}
               color={subscribed ? accent : chipInk}
             />
-            <Text style={styles.btnText}>{t('mosque.alertsBtn')}</Text>
             <View style={[styles.sw, subscribed && styles.swOn]}>
               <View style={[styles.swKnob, subscribed && styles.swKnobOn]} />
             </View>
@@ -1022,7 +1020,8 @@ const useStyles = makeStyles(({ mode }) => {
     buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
     btn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, paddingHorizontal: 13, borderRadius: 999, backgroundColor: chip },
     btnMain: { flexShrink: 1, backgroundColor: dark ? '#EEF1FA' : '#0F1F2E' },
-    btnAlerts: { paddingRight: 6 },
+    btnIcon: { paddingHorizontal: 10 },
+    btnAlerts: { paddingLeft: 10, paddingRight: 6 },
     btnText: { fontFamily: F.bold, fontSize: 13, color: ink },
     btnMainText: { flexShrink: 1, color: dark ? '#0F1F2E' : '#FFFFFF' },
     pressed: { opacity: 0.75 },
