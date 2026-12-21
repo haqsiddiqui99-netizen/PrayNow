@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Alert,
   LayoutChangeEvent,
+  Linking,
   Platform,
   Pressable,
   RefreshControl,
@@ -672,6 +673,8 @@ export function LiveAzanFeed({
             ))}
             {liveCount > liveShown ? <ShowMore onPress={() => setLiveShown((n) => n + LIVE_PAGE)} /> : null}
 
+            <HaramainLive />
+
             {/* When every mosque you follow is live, they are all in the cards above. */}
             {lists.mine.length === 0 || lists.mineOff.length > 0 ? (
               <>
@@ -932,6 +935,48 @@ function SubPill({ on, name, onPress }: { on: boolean; name: string; onPress: ()
       <Ionicons name={on ? 'notifications' : 'notifications-outline'} size={14} color={on ? paper.onInk : paper.muted} />
       <Text style={[styles.subText, on && { color: paper.onInk }]}>{on ? t('feed.subscribed') : t('feed.subscribe')}</Text>
     </Pressable>
+  )
+}
+
+// The official 24-hour streams of the Saudi broadcaster. They open in YouTube or the
+// browser: playing only their sound inside the app would break YouTube's rules.
+const HARAMAIN = [
+  { key: 'makkah', url: 'https://www.youtube.com/@SaudiQuranTv/live' },
+  { key: 'madinah', url: 'https://www.youtube.com/@SaudiSunnahTv/live' },
+] as const
+
+function HaramainLive() {
+  const styles = useStyles()
+  const { t } = useLanguage()
+  return (
+    <>
+      <SectionTitle title={t('feed.haramainTitle')} count={t('feed.haramainAllDay')} />
+      <View style={styles.list}>
+        {HARAMAIN.map((place, index) => {
+          const name = t(place.key === 'makkah' ? 'feed.makkahName' : 'feed.madinahName')
+          return (
+            <View key={place.key} style={[styles.row, index > 0 && styles.rowBorder]}>
+              <View style={[styles.rowMain, styles.haramMain]}>
+                <View style={styles.haramText}>
+                  <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
+                  <Text style={styles.rowSub} numberOfLines={1}>
+                    {t(place.key === 'makkah' ? 'feed.makkahPlace' : 'feed.madinahPlace')}
+                  </Text>
+                </View>
+              </View>
+              <Pressable
+                onPress={() => void Linking.openURL(place.url).catch(() => {})}
+                accessibilityRole="link"
+                accessibilityLabel={t('feed.haramainA11y', { name })}
+                style={({ pressed }) => [styles.haramBtn, pressed && styles.pressed]}>
+                <View style={styles.statusDot} />
+                <Text style={styles.haramBtnText} numberOfLines={1}>{t('feed.watchLive')}</Text>
+              </Pressable>
+            </View>
+          )
+        })}
+      </View>
+    </>
   )
 }
 
@@ -1218,6 +1263,10 @@ const useStyles = makeStyles(({ mode }) => {
     bell: { width: 40, height: 40, borderRadius: 20, backgroundColor: tile, alignItems: 'center', justifyContent: 'center' },
     lastBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, maxWidth: 120, paddingHorizontal: 12, borderRadius: 17, backgroundColor: tile },
     lastText: { flexShrink: 1, fontFamily: F.bold, fontSize: 12.5, color: ink },
+    haramMain: { paddingVertical: 13 },
+    haramText: { flex: 1, minWidth: 0 },
+    haramBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 13, borderRadius: 17, backgroundColor: ink },
+    haramBtnText: { fontFamily: F.bold, fontSize: 12.5, color: paper.onHero },
     pressed: { opacity: 0.65 },
     more: {
       alignSelf: 'center',
