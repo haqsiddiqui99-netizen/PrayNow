@@ -604,7 +604,9 @@ export default function MyMosqueTab() {
               const active = name === focus
               return (
                 <View key={name} style={styles.row}>
-                  <Text style={[styles.rowName, active && styles.rowNow]}>{prayerName(name)}</Text>
+                  <Text style={[styles.rowName, editing && styles.rowNameEdit, active && styles.rowNow]} numberOfLines={1}>
+                    {prayerName(name)}
+                  </Text>
                   {editing ? (
                     <View style={styles.editCells}>
                       <TimePickerField
@@ -640,11 +642,11 @@ export default function MyMosqueTab() {
             </View>
             {jumaSessions.map((session, index) => (
               <View key={`juma-${index}`} style={styles.row}>
-                <Text style={styles.rowName} numberOfLines={1}>
+                <Text style={[styles.rowName, editing && styles.rowNameEdit]} numberOfLines={1}>
                   {jumaSessions.length > 1 ? `Juma ${index + 1}` : 'Juma'}
                 </Text>
                 {editing ? (
-                  <View style={styles.editCells}>
+                  <View style={[styles.editCells, styles.editCellsJuma]}>
                     {(['azan', 'khutba', 'namaz'] as const).map((field) => (
                       <TimePickerField
                         key={field}
@@ -702,7 +704,9 @@ export default function MyMosqueTab() {
             ) : taraweeh.enabled ? (
               <View style={styles.taraweehEdit}>
                 <View style={styles.row}>
-                  <Text style={styles.rowName}>{t('admin.starts')}</Text>
+                  <Text style={[styles.rowName, styles.rowNameEdit]} numberOfLines={1}>
+                    {t('admin.starts')}
+                  </Text>
                   <View style={styles.editCells}>
                     <TimePickerField
                       label={t('admin.taraweehStart')}
@@ -1045,7 +1049,10 @@ const useStyles = makeStyles(({ mode }) => {
     rowTime: { width: 88, textAlign: 'right', fontFamily: F.medium, fontSize: 14, color: muted },
     rowNow: { color: '#9A5B00', fontFamily: F.bold },
     jumaTime: { width: 72, textAlign: 'right', fontFamily: F.medium, fontSize: 12, color: muted },
-    editCells: { flexDirection: 'row', gap: 6, flexShrink: 1 },
+    // The time boxes share what the name leaves, so the name is never pushed out on a phone.
+    editCells: { flex: 1, maxWidth: 260, minWidth: 0, flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginLeft: 'auto' },
+    editCellsJuma: { maxWidth: 380 },
+    rowNameEdit: { flex: 0, flexShrink: 0, minWidth: 64, maxWidth: '40%', marginRight: 8 },
     inlineActions: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, paddingHorizontal: 4 },
     link: { fontFamily: F.bold, fontSize: 13, color: ink },
     removeText: { fontFamily: F.semi, fontSize: 13, color: '#C2321F' },

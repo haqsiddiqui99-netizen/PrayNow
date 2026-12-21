@@ -156,8 +156,6 @@ const en = {
 
   'detail.title': 'Mosque details',
   'detail.notFound': 'Mosque not found',
-  'detail.allTimes': 'All prayer times',
-  'detail.allTimesHint': 'Azan and Jamat for all five daily prayers',
   'detail.events': 'Events',
 
   'map.title': 'Map view',
@@ -1880,8 +1878,6 @@ const hi: Record<TranslationKey, string> = {
 
   'detail.title': 'मस्जिद का विवरण',
   'detail.notFound': 'मस्जिद नहीं मिली',
-  'detail.allTimes': 'सभी नमाज़ों का समय',
-  'detail.allTimesHint': 'पाँचों वक़्त की अज़ान और जमात',
   'detail.events': 'कार्यक्रम',
 
   'map.title': 'नक़्शा',
@@ -3602,8 +3598,6 @@ const ur: Record<TranslationKey, string> = {
 
   'detail.title': 'مسجد کی تفصیل',
   'detail.notFound': 'مسجد نہیں ملی',
-  'detail.allTimes': 'تمام نمازوں کے اوقات',
-  'detail.allTimesHint': 'پانچوں وقت کی اذان اور جماعت',
   'detail.events': 'پروگرام',
 
   'map.title': 'نقشہ',
@@ -5324,8 +5318,6 @@ const ar: Record<TranslationKey, string> = {
 
   'detail.title': 'تفاصيل المسجد',
   'detail.notFound': 'المسجد غير موجود',
-  'detail.allTimes': 'جميع أوقات الصلاة',
-  'detail.allTimesHint': 'الأذان والجماعة للصلوات الخمس',
   'detail.events': 'الفعاليات',
 
   'map.title': 'الخريطة',

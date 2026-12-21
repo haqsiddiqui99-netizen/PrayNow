@@ -7,16 +7,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MosqueCard } from '@/src/components/MosqueCard'
 import { MosqueNeedsSection } from '@/src/components/MosqueNeeds'
 import { MosqueCorrectionSheet } from '@/src/components/MosqueCorrectionSheet'
-import { getOtherMosqueEvents, MosqueFridaySection } from '@/src/components/MosqueFridaySection'
+import { getOtherMosqueEvents } from '@/src/components/MosqueFridaySection'
 import { MosqueStaffSection } from '@/src/components/MosqueStaffSection'
-import { MosqueTimingsGrid } from '@/src/components/MosqueTimingsGrid'
 import { radius } from '@/src/constants/theme'
-import { hasDailyPrayers } from '@/src/utils/venue'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { fetchMosques } from '@/src/services/api'
 import type { Mosque } from '@/src/types'
-import { getCurrentPrayerForMosques } from '@/src/utils/prayerSchedule'
 export default function MosqueDetailScreen() {
   const styles = useStyles()
   const { colors } = useTheme()
@@ -27,7 +24,6 @@ export default function MosqueDetailScreen() {
   const [mosque, setMosque] = useState<Mosque | null>(null)
   const [loading, setLoading] = useState(true)
   const [correctionOpen, setCorrectionOpen] = useState(false)
-  const currentPrayer = getCurrentPrayerForMosques()
   const otherEvents = mosque ? getOtherMosqueEvents(mosque.events) : []
 
   useEffect(() => {
@@ -77,23 +73,16 @@ export default function MosqueDetailScreen() {
 
         <MosqueStaffSection mosque={mosque} />
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t('detail.allTimes')}</Text>
-          <Text style={styles.sectionHint}>{t('detail.allTimesHint')}</Text>
-          {mosque.taraweeh?.enabled || mosque.venueType === 'taraweeh_only' ? (
-            <View style={styles.card}>
-              <Text style={styles.sectionLabel}>Taraweeh</Text>
-              <Text style={styles.eventItem}>
-                Night {mosque.taraweeh?.night} of {mosque.taraweeh?.nights} · starts {mosque.taraweeh?.startTime} ·{' '}
-                {mosque.taraweeh?.rakahs} rak‘ahs
-              </Text>
-            </View>
-          ) : null}
-          {hasDailyPrayers(mosque) ? (
-            <MosqueTimingsGrid mosque={mosque} currentPrayer={currentPrayer?.name ?? null} compact />
-          ) : null}
-          {mosque.venueType === 'taraweeh_only' ? null : <MosqueFridaySection mosque={mosque} />}
-        </View>
+        {/* The card above has the prayer times; Taraweeh is the one thing it doesn't show. */}
+        {mosque.taraweeh?.enabled || mosque.venueType === 'taraweeh_only' ? (
+          <View style={styles.card}>
+            <Text style={styles.sectionLabel}>Taraweeh</Text>
+            <Text style={styles.eventItem}>
+              Night {mosque.taraweeh?.night} of {mosque.taraweeh?.nights} · starts {mosque.taraweeh?.startTime} ·{' '}
+              {mosque.taraweeh?.rakahs} rak‘ahs
+            </Text>
+          </View>
+        ) : null}
 
         {otherEvents.length > 0 ? (
           <View style={styles.card}>
