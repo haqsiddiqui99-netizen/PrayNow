@@ -1,5 +1,4 @@
 import { useLocalSearchParams } from 'expo-router'
-import { useGoBack } from '@/src/hooks/useGoBack'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
@@ -9,6 +8,7 @@ import { MosqueNeedsSection } from '@/src/components/MosqueNeeds'
 import { MosqueCorrectionSheet } from '@/src/components/MosqueCorrectionSheet'
 import { getOtherMosqueEvents } from '@/src/components/MosqueFridaySection'
 import { MosqueStaffSection } from '@/src/components/MosqueStaffSection'
+import { PageHeader, pageBackground } from '@/src/components/PageHeader'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
@@ -18,7 +18,6 @@ export default function MosqueDetailScreen() {
   const styles = useStyles()
   const { colors } = useTheme()
   const { id } = useLocalSearchParams<{ id: string }>()
-  const goBack = useGoBack()
   const insets = useSafeAreaInsets()
   const { t, mosqueName } = useLanguage()
   const [mosque, setMosque] = useState<Mosque | null>(null)
@@ -52,14 +51,7 @@ export default function MosqueDetailScreen() {
 
   return (
     <View style={styles.page}>
-      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
-        <Pressable style={styles.backRow} onPress={goBack} hitSlop={8}>
-          <Ionicons name="chevron-back" size={22} color="#fff" />
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {t('detail.title')}
-          </Text>
-        </Pressable>
-      </View>
+      <PageHeader title={t('detail.title')} topInset={insets.top} />
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         <MosqueCard
@@ -116,35 +108,15 @@ export default function MosqueDetailScreen() {
   )
 }
 
-const useStyles = makeStyles(({ colors, shadows }) => ({
-  page: { flex: 1, backgroundColor: colors.surface0 },
+const useStyles = makeStyles(({ colors, shadows, mode }) => ({
+  page: { flex: 1, backgroundColor: pageBackground(mode) },
   scroll: { flex: 1 },
   content: { padding: 16, paddingBottom: 32, gap: 14 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface0 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: pageBackground(mode) },
   notFound: { color: colors.textSecondary, fontWeight: '600' },
-  header: {
-    backgroundColor: colors.headerBg,
-    paddingHorizontal: 16,
-    paddingBottom: 14,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
-  },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   actionText: { flex: 1, minWidth: 0, gap: 2 },
   actionTitle: { fontSize: 14, fontWeight: '700', color: colors.textPrimary },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    minHeight: 40,
-  },
-  headerTitle: {
-    flex: 1,
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#fff',
-    letterSpacing: -0.3,
-  },
   section: {
     gap: 6,
   },
