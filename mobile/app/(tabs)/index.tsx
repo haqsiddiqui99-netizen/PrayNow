@@ -24,6 +24,7 @@ import { CityPickerSheet } from '@/src/components/CityPickerSheet'
 import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { MosqueCard } from '@/src/components/MosqueCard'
+import { ScrollbarInset } from '@/src/components/ScrollbarInset'
 import { MosqueFilterChip } from '@/src/components/MosqueFilterSheet'
 import { showToast } from '@/src/components/AppToast'
 import { MosqueMadhabChip } from '@/src/components/MosqueMadhabChip'
@@ -334,8 +335,11 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.page}>
+      <ScrollbarInset id="home-scroll" top={headerHeight} bottom={tabBarHeight} />
       <AnimatedScrollView
         ref={scrollRef}
+        id="home-scroll"
+        scrollIndicatorInsets={{ top: headerHeight - insets.top }}
         style={styles.scroll}
         contentContainerStyle={{ paddingBottom: tabBarHeight + 12 }}
         scrollEventThrottle={16}
