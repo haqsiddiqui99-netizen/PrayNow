@@ -22,9 +22,13 @@ function isExpoGo() {
 
 /**
  * Calls `onOpen` when the user taps a push, including the tap that launched the app.
+ * `only` picks which notifications this listener takes; the rest are left for the others.
  * Returns a cleanup function.
  */
-export function listenForPushOpens(onOpen: (opened: ArrivedNotification) => void): () => void {
+export function listenForPushOpens(
+  onOpen: (opened: ArrivedNotification) => void,
+  only: (opened: ArrivedNotification) => boolean = () => true,
+): () => void {
   if (isExpoGo() || Platform.OS === 'web') return () => {}
 
   let removed = false
@@ -33,10 +37,13 @@ export function listenForPushOpens(onOpen: (opened: ArrivedNotification) => void
   void import('expo-notifications')
     .then(async (Notifications) => {
       if (removed) return
-      const sub = Notifications.addNotificationResponseReceivedListener((response) => onOpen(fromRequest(response.notification.request)))
+      const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+        const opened = fromRequest(response.notification.request)
+        if (only(opened)) onOpen(opened)
+      })
       remove = () => sub.remove()
       const launch = await Notifications.getLastNotificationResponseAsync()
-      if (launch && !removed) {
+      if (launch && !removed && only(fromRequest(launch.notification.request))) {
         onOpen(fromRequest(launch.notification.request))
         await Notifications.clearLastNotificationResponseAsync?.()
       }

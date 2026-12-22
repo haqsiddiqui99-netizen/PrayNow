@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
@@ -14,6 +14,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native'
 import Animated, {
   Easing,
@@ -33,6 +34,9 @@ import { ScriptText } from '@/src/components/ScriptText'
 import { hasDailyPrayers } from '@/src/utils/venue'
 import { GradientFill } from '@/src/components/GradientFill'
 import { LIVE_PILL_BASE, LIVE_PILL_MOVES, LIVE_PILL_OVERFLOW, LivePillFill, livePillElevation } from '@/src/components/LivePillFill'
+import { showToast } from '@/src/components/AppToast'
+import { useHaramainAlertText } from '@/src/components/HaramainAlertSync'
+import { HARAMAIN_PLAYS_HERE, HaramainPlayer } from '@/src/components/HaramainPlayer'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { LocationPill } from '@/src/components/AppHeader'
 import { UserMenu } from '@/src/components/UserMenu'
@@ -49,7 +53,9 @@ import { scriptTextStyle } from '@/src/utils/scriptText'
 import { getLiveSession, isMosqueLive, subscribeLiveSessions } from '@/src/store/liveAzanSessions'
 import type { Mosque, PrayerName } from '@/src/types'
 import { fetchLastAzans, type LastAzanRecording } from '@/src/services/api'
-import { getAzanState, subscribeAzan, toggleLastAzan, toggleLiveAzan } from '@/src/utils/azanAudio'
+import { setHaramainAlert, useHaramainAlerts } from '@/src/services/haramainAlerts'
+import { HARAMAIN, haramainStatus, saudiMinutes, type HaramainKey, type HaramainPlace } from '@/src/utils/haramainTimes'
+import { getAzanState, stopAzan, subscribeAzan, toggleLastAzan, toggleLiveAzan } from '@/src/utils/azanAudio'
 import {
   formatMinutesAsTime,
   getCurrentPrayerForMosques,
@@ -673,7 +679,7 @@ export function LiveAzanFeed({
             ))}
             {liveCount > liveShown ? <ShowMore onPress={() => setLiveShown((n) => n + LIVE_PAGE)} /> : null}
 
-            <HaramainLive />
+            <HaramainLive now={now} />
 
             {/* When every mosque you follow is live, they are all in the cards above. */}
             {lists.mine.length === 0 || lists.mineOff.length > 0 ? (
@@ -940,40 +946,138 @@ function SubPill({ on, name, onPress }: { on: boolean; name: string; onPress: ()
   )
 }
 
-// The official 24-hour streams of the Saudi broadcaster. They open in YouTube or the
-// browser: playing only their sound inside the app would break YouTube's rules.
-const HARAMAIN = [
-  { key: 'makkah', url: 'https://www.youtube.com/@SaudiQuranTv/live' },
-  { key: 'madinah', url: 'https://www.youtube.com/@SaudiSunnahTv/live' },
-] as const
-
-function HaramainLive() {
+/**
+ * Makkah and Madinah. Their official streams run all day and nobody there tells PrayNow when an
+ * azan starts, so the rows and the bell go by the Umm al-Qura timetable.
+ */
+function HaramainLive({ now }: { now: Date }) {
   const styles = useStyles()
-  const { t } = useLanguage()
+  const paper = paperColors(useTheme().mode)
+  const { t, formatClock, prayerName } = useLanguage()
+  const narrow = useWindowDimensions().width < 480
+  const alerts = useHaramainAlerts()
+  const alertText = useHaramainAlertText()
+  const [open, setOpen] = useState<HaramainKey | null>(null)
+
+  // One sound at a time: a mosque's azan closes the video, and so does leaving the tab.
+  useEffect(
+    () =>
+      subscribeAzan(() => {
+        if (getAzanState().playing) setOpen(null)
+      }),
+    [],
+  )
+  useFocusEffect(useCallback(() => () => setOpen(null), []))
+
+  const rows = HARAMAIN.map((place) => ({ place, ...haramainStatus(place, now) }))
+  // The one with its azan now goes first, but never while a video is open: moving it would restart it.
+  if (!open) rows.sort((a, b) => Number(Boolean(b.current)) - Number(Boolean(a.current)))
+
+  const onPlay = (place: HaramainPlace) => {
+    if (!HARAMAIN_PLAYS_HERE) {
+      void stopAzan()
+      void Linking.openURL(place.url).catch(() => {})
+      return
+    }
+    if (open !== place.key) void stopAzan()
+    setOpen(open === place.key ? null : place.key)
+  }
+
+  const onBell = async (key: HaramainKey, name: string) => {
+    const turnOn = !alerts.includes(key)
+    const result = await setHaramainAlert(key, turnOn, alertText).catch(() => 'unsupported' as const)
+    if (turnOn && result === 'denied') showToast(t('home.allowNotifications'), 'notifications-off-outline')
+    else if (turnOn && result !== 'scheduled') showToast(t('mosque.updateFailTitle'), 'notifications-off-outline')
+    else showToast(t(turnOn ? 'feed.haramainOn' : 'feed.haramainOff', { name }), turnOn ? 'checkmark-circle' : 'notifications-off-outline')
+  }
+
   return (
     <>
       <SectionTitle title={t('feed.haramainTitle')} count={t('feed.haramainAllDay')} />
       <View style={styles.list}>
-        {HARAMAIN.map((place, index) => {
+        {rows.map(({ place, current, next }, index) => {
           const name = t(place.key === 'makkah' ? 'feed.makkahName' : 'feed.madinahName')
+          const city = t(place.key === 'makkah' ? 'feed.makkahPlace' : 'feed.madinahPlace')
+          const isOpen = open === place.key
+          const belled = alerts.includes(place.key)
+          const shown = current ?? next
+          const here = shown.at.getHours() * 60 + shown.at.getMinutes()
+          const there = saudiMinutes(shown.at)
+          const label = isOpen
+            ? t('common.close')
+            : current
+              ? t('feed.listenLive')
+              : t(HARAMAIN_PLAYS_HERE ? 'feed.playLive' : 'feed.watchLive')
+          const onDark = isOpen ? paper.ink : current ? '#FFFFFF' : paper.onInk
           return (
-            <View key={place.key} style={[styles.row, index > 0 && styles.rowBorder]}>
-              <View style={[styles.rowMain, styles.haramMain]}>
-                <View style={styles.haramText}>
-                  <Text style={styles.rowName} numberOfLines={1}>{name}</Text>
-                  <Text style={styles.rowSub} numberOfLines={1}>
-                    {t(place.key === 'makkah' ? 'feed.makkahPlace' : 'feed.madinahPlace')}
-                  </Text>
+            <View key={place.key} style={index > 0 && styles.rowBorder}>
+              <View style={styles.row}>
+                <View style={styles.rowMain}>
+                  <View style={styles.rowTime}>
+                    {current ? (
+                      <Text style={[styles.rowClock, styles.haramNow]} numberOfLines={1}>{t('feed.haramainNow')}</Text>
+                    ) : (
+                      <Text style={styles.rowClock} numberOfLines={1}>{formatClock(formatMinutesAsTime(here))}</Text>
+                    )}
+                    <ScriptText style={styles.rowSub} numberOfLines={1}>{prayerName(shown.prayer)}</ScriptText>
+                  </View>
+                  <View style={styles.cardTitle}>
+                    <ScriptText style={styles.rowName} numberOfLines={2}>{name}</ScriptText>
+                    <ScriptText style={[styles.rowSub, current && styles.haramNow]} numberOfLines={2}>
+                      {current
+                        ? `${city} · ${t('feed.haramainAzanTime')}`
+                        : here === there
+                          ? city
+                          : `${city} · ${t('feed.haramainThere', { time: formatClock(formatMinutesAsTime(there)) })}`}
+                    </ScriptText>
+                  </View>
                 </View>
+                <Pressable
+                  onPress={() => onPlay(place)}
+                  hitSlop={4}
+                  accessibilityRole={HARAMAIN_PLAYS_HERE ? 'button' : 'link'}
+                  accessibilityLabel={isOpen ? label : t('feed.haramainA11y', { name })}
+                  style={({ pressed }) => [
+                    styles.haramBtn,
+                    narrow && styles.haramBtnRound,
+                    current && styles.haramBtnNow,
+                    isOpen && styles.haramBtnOpen,
+                    pressed && styles.pressed,
+                  ]}>
+                  <Ionicons name={isOpen ? 'close' : 'play'} size={narrow ? 18 : 14} color={onDark} />
+                  {narrow ? null : (
+                    <Text style={[styles.haramBtnText, { color: onDark }]} numberOfLines={1}>{label}</Text>
+                  )}
+                </Pressable>
+                {/* A browser can't ring once the page is closed, so only phones have the bell. */}
+                {Platform.OS === 'web' ? null : (
+                  <Pressable
+                    onPress={() => void onBell(place.key, name)}
+                    hitSlop={4}
+                    accessibilityRole="switch"
+                    aria-checked={belled}
+                    accessibilityLabel={t(belled ? 'feed.unsubA11y' : 'feed.subA11y', { name })}
+                    style={({ pressed }) => [styles.bell, belled && styles.subOn, pressed && styles.pressed]}>
+                    <Ionicons
+                      name={belled ? 'notifications' : 'notifications-outline'}
+                      size={18}
+                      color={belled ? paper.onInk : paper.ink}
+                    />
+                  </Pressable>
+                )}
               </View>
-              <Pressable
-                onPress={() => void Linking.openURL(place.url).catch(() => {})}
-                accessibilityRole="link"
-                accessibilityLabel={t('feed.haramainA11y', { name })}
-                style={({ pressed }) => [styles.haramBtn, pressed && styles.pressed]}>
-                <View style={styles.statusDot} />
-                <Text style={styles.haramBtnText} numberOfLines={1}>{t('feed.watchLive')}</Text>
-              </Pressable>
+              {isOpen ? (
+                <View style={styles.haramVideo}>
+                  <HaramainPlayer channelId={place.channelId} title={t('feed.haramainA11y', { name })} />
+                  <Pressable
+                    onPress={() => void Linking.openURL(place.url).catch(() => {})}
+                    hitSlop={8}
+                    accessibilityRole="link"
+                    style={({ pressed }) => [styles.haramLink, pressed && styles.pressed]}>
+                    <Text style={styles.haramLinkText}>{t('feed.openYoutube')}</Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
           )
         })}
@@ -1287,10 +1391,15 @@ const useStyles = makeStyles(({ mode }) => {
     bell: { width: 40, height: 40, borderRadius: 20, backgroundColor: tile, alignItems: 'center', justifyContent: 'center' },
     lastBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, maxWidth: 120, paddingHorizontal: 12, borderRadius: 17, backgroundColor: tile },
     lastText: { flexShrink: 1, fontFamily: F.bold, fontSize: 12.5, color: ink },
-    haramMain: { paddingVertical: 13 },
-    haramText: { flex: 1, minWidth: 0 },
-    haramBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 13, borderRadius: 17, backgroundColor: ink },
-    haramBtnText: { fontFamily: F.bold, fontSize: 12.5, color: paper.onHero },
+    haramNow: { color: dark ? '#FF8A7A' : '#D93A2B' },
+    haramBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 34, paddingHorizontal: 13, borderRadius: 17, backgroundColor: ink },
+    haramBtnRound: { width: 40, height: 40, borderRadius: 20, paddingHorizontal: 0 },
+    haramBtnNow: { backgroundColor: '#C62F22' },
+    haramBtnOpen: { backgroundColor: tile },
+    haramBtnText: { fontFamily: F.bold, fontSize: 12.5 },
+    haramVideo: { paddingHorizontal: 10, paddingBottom: 6 },
+    haramLink: { alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 10 },
+    haramLinkText: { fontFamily: F.semi, fontSize: 12.5, color: muted, textDecorationLine: 'underline' },
     pressed: { opacity: 0.65 },
     more: {
       alignSelf: 'center',

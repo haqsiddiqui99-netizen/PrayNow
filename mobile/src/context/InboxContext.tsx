@@ -14,6 +14,7 @@ import { KeepAnnouncementBar } from '@/src/components/KeepAnnouncementBar'
 import { NotificationPopup } from '@/src/components/NotificationPopup'
 import { NotificationWindow } from '@/src/components/NotificationWindow'
 import { useAuth } from '@/src/context/AuthContext'
+import { HARAMAIN_ALERTS } from '@/src/services/haramainAlerts'
 import {
   fetchMyNotifications,
   markAllNotificationsRead,
@@ -107,6 +108,11 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   }, [user, reload])
 
   const openWindow = useCallback((item: BarItem) => {
+    // The azan is on now, so go straight to where it can be heard.
+    if (item.refId === HARAMAIN_ALERTS) {
+      router.navigate('/(tabs)/live-azan')
+      return
+    }
     setViewing(item)
     if (item.reminder) return
     if (item.inboxId) {
@@ -130,11 +136,15 @@ export function InboxProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!user) return
-    return listenForPushOpens((opened) => {
-      const item = barItemFromPush(opened)
-      if (item) openWindow(item)
-      else router.push('/notifications')
-    })
+    return listenForPushOpens(
+      (opened) => {
+        const item = barItemFromPush(opened)
+        if (item) openWindow(item)
+        else router.push('/notifications')
+      },
+      // HaramainAlertSync opens these, signed in or not.
+      (opened) => opened.data.group !== HARAMAIN_ALERTS,
+    )
   }, [user, openWindow])
 
   useEffect(() => {

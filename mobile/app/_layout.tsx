@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { AppToastHost } from '@/src/components/AppToast'
 import { AuthProvider } from '@/src/context/AuthContext'
 import { CityPrayerProvider } from '@/src/context/CityPrayerContext'
+import { HaramainAlertSync } from '@/src/components/HaramainAlertSync'
 import { LocationProvider } from '@/src/context/LocationContext'
 import { MosqueNotifyProvider } from '@/src/context/MosqueNotifyContext'
 import { InboxProvider } from '@/src/context/InboxContext'
@@ -76,6 +77,7 @@ export default function RootLayout() {
                     <AppStatusBar />
                     <RootStack />
                     <AppToastHost />
+                    <HaramainAlertSync />
                   </InboxProvider>
                 </MosqueNotifyProvider>
               </LocationProvider>

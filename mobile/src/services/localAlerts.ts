@@ -1,4 +1,5 @@
 import { Platform } from 'react-native'
+import { notificationBehavior } from '@/src/services/notificationDisplay'
 
 const CHANNEL_ID = 'event-reminders'
 
@@ -10,6 +11,7 @@ async function notifications() {
   if (Platform.OS === 'web') return null
   try {
     const Notifications = await import('expo-notifications')
+    Notifications.setNotificationHandler({ handleNotification: notificationBehavior })
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
         name: 'Event reminders',
@@ -71,7 +73,7 @@ async function runSync(group: string, alerts: OneShotAlert[], askPermission: boo
         sound: 'default',
         interruptionLevel: 'timeSensitive',
         priority: Notifications.AndroidNotificationPriority.HIGH,
-        data: { type: 'event_reminder', group, id: alert.id },
+        data: { type: 'event_reminder', group, id: alert.id, refId: group },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
