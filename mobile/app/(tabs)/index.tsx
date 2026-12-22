@@ -1,6 +1,6 @@
-import { Ionicons } from '@expo/vector-icons'
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
@@ -484,8 +484,20 @@ export default function HomeScreen() {
           ) : failed ? (
             <LoadFailed message={t('mosques.loadFail')} onRetry={() => void reload()} />
           ) : (
-            nearby.map((m) => (
-              <MosqueCard key={m.id} mosque={m} travelMode={DEFAULT_TRAVEL_MODE} homeCompact />
+            nearby.map((m, i) => (
+              <Fragment key={m.id}>
+                {i > 0 ? (
+                  <View style={styles.divider}>
+                    <View style={styles.dividerLine} />
+                    <MaterialCommunityIcons name="mosque" size={15} color={paper.muted} />
+                    <Text style={[styles.dividerText, scriptTextStyle(12.5, language)]} numberOfLines={1}>
+                      {digits(t('home.mosqueOf', { n: i + 1, total: nearbyTotal }))}
+                    </Text>
+                    <View style={styles.dividerLine} />
+                  </View>
+                ) : null}
+                <MosqueCard mosque={m} travelMode={DEFAULT_TRAVEL_MODE} homeCompact listed />
+              </Fragment>
             ))
           )}
         </View>
@@ -653,6 +665,9 @@ const useStyles = makeStyles(({ mode }) => {
     paddingHorizontal: 8,
   },
   mosqueList: { paddingTop: 0, marginTop: 0 },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 14, paddingHorizontal: 20 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: mode === 'dark' ? paper.line : '#D3D8DF' },
+  dividerText: { fontFamily: 'Figtree_600SemiBold', fontSize: 12.5, color: paper.muted },
   loader: { marginTop: 16, alignSelf: 'center' },
   searchWrap: {
     flex: 1,

@@ -77,6 +77,7 @@ const en = {
   'prayer.chasht': 'Chasht',
 
   'home.now': 'Now',
+  'home.mosqueOf': "Mosque {n} of {total}",
   'home.next': 'Next',
   'home.endsIn': 'ends in {duration}',
   /** Sits under the countdown inside the ring, so it has to stay very short. */
@@ -1848,6 +1849,7 @@ const hi: Record<TranslationKey, string> = {
   'prayer.chasht': 'चाश्त',
 
   'home.now': 'अब',
+  'home.mosqueOf': "मस्जिद {n} / {total}",
   'home.next': 'अगली',
   'home.endsIn': '{duration} में खत्म',
   'home.left': 'शेष',
@@ -3616,6 +3618,7 @@ const ur: Record<TranslationKey, string> = {
   'prayer.chasht': 'چاشت',
 
   'home.now': 'ابھی',
+  'home.mosqueOf': "مسجد {n} / {total}",
   'home.next': 'اگلی',
   'home.endsIn': '{duration} میں ختم',
   'home.left': 'باقی',
@@ -5384,6 +5387,7 @@ const ar: Record<TranslationKey, string> = {
   'prayer.chasht': 'الضحى',
 
   'home.now': 'الآن',
+  'home.mosqueOf': "المسجد {n} من {total}",
   'home.next': 'التالية',
   'home.endsIn': 'تنتهي بعد {duration}',
   'home.left': 'متبقٍّ',

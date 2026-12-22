@@ -30,6 +30,7 @@ function MosqueCardImpl({
   showStaffContacts = false,
   hideStaff = false,
   homeCompact = false,
+  listed = false,
   explore = false,
   compact: compactProp,
   static: staticCard = false,
@@ -43,6 +44,8 @@ function MosqueCardImpl({
   showStaffContacts?: boolean
   hideStaff?: boolean
   homeCompact?: boolean
+  /** In the Home list, where a divider separates the cards instead of a gap and a shadow. */
+  listed?: boolean
   explore?: boolean
   compact?: boolean
   static?: boolean
@@ -66,6 +69,7 @@ function MosqueCardImpl({
     compact && styles.cardCompact,
     staticCard && styles.cardStatic,
     !staticCard && onPress && pressed && styles.cardPressed,
+    listed && styles.cardListed,
     isPeekActive && styles.cardPeekOrigin,
   ]
 
@@ -73,7 +77,7 @@ function MosqueCardImpl({
     <>
       {homeCompact || explore ? null : <View style={[styles.accentBar, { backgroundColor: accentColor }]} />}
 
-      <View style={[styles.body, compact && styles.bodyCompact, homeCompact && styles.bodyHome, (explore || homeCompact) && styles.bodyExplore]}>
+      <View style={[styles.body, compact && styles.bodyCompact, homeCompact && styles.bodyHome, (explore || homeCompact) && styles.bodyExplore, listed && styles.bodyListed]}>
         {(mosque.venueType === 'juma_only' || mosque.venueType === 'taraweeh_only') && (explore || homeCompact) ? (
           <JumaOnlyVenueCard mosque={mosque} travelMode={travelMode} />
         ) : explore ? (
@@ -259,6 +263,13 @@ const useStyles = makeStyles(({ colors, shadows, mode }) => ({
     elevation: 3,
   },
   bodyExplore: { padding: 0 },
+  cardListed: {
+    marginBottom: 0,
+    shadowOpacity: 0,
+    elevation: 0,
+    ...(Platform.OS === 'web' ? { boxShadow: '0 0 0 transparent' } : null),
+  },
+  bodyListed: { paddingTop: 10, paddingBottom: 12 },
   exploreFollow: { paddingHorizontal: 12, paddingBottom: 12, gap: 8 },
   cardCompact: { marginBottom: 8 },
   cardStatic: { marginBottom: 0 },
