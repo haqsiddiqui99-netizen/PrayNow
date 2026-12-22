@@ -14,7 +14,7 @@ export type ReminderItem = {
   /** Minutes from midnight; values past 1440 roll over to the next day. */
   start: number
   end: number
-  kind: 'prayer' | 'optional' | 'avoid' | 'sehri' | 'iftar'
+  kind: 'prayer' | 'optional' | 'avoid'
 }
 
 type Stored = Record<string, string | null>
@@ -33,19 +33,6 @@ async function readStore(): Promise<Stored> {
 
 async function writeStore(store: Stored) {
   await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(store)).catch(() => {})
-}
-
-const SEHRI_LEAD_KEY = 'praynow.sehriLead.v1'
-export const DEFAULT_SEHRI_LEAD = 30
-
-/** Minutes before sehri ends that the sehri alert rings. */
-export async function loadSehriLead(): Promise<number> {
-  const raw = Number(await AsyncStorage.getItem(SEHRI_LEAD_KEY).catch(() => null))
-  return Number.isFinite(raw) && raw >= 1 && raw <= 180 ? Math.round(raw) : DEFAULT_SEHRI_LEAD
-}
-
-export async function saveSehriLead(minutes: number) {
-  await AsyncStorage.setItem(SEHRI_LEAD_KEY, String(minutes)).catch(() => {})
 }
 
 export async function loadReminderKeys(): Promise<string[]> {
@@ -82,12 +69,6 @@ function clock(min: number) {
 export type ReminderMessage = (item: ReminderItem) => { title: string; body: string }
 
 function englishMessage(item: ReminderItem) {
-  if (item.kind === 'sehri') {
-    return { title: `Sehri ends at ${clock(item.end)}`, body: `${Math.round(item.end - item.start)} minutes left for sehri.` }
-  }
-  if (item.kind === 'iftar') {
-    return { title: 'Iftar time', body: `Time to break your fast · ${clock(item.start)}` }
-  }
   if (item.kind === 'avoid') {
     return {
       title: `${item.name} has started`,
@@ -126,12 +107,32 @@ async function schedule(
   })
 }
 
+/** One change at a time: two at once could lose track of an alarm, which would then still ring at its old time. */
+let queue: Promise<unknown> = Promise.resolve()
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const run = queue.then(job)
+  queue = run.catch(() => {})
+  return run
+}
+
+/** Remembers an alert that is planned elsewhere (sehri and iftar), and drops any daily alarm it had before. */
+export function rememberReminder(key: string, on: boolean) {
+  return inTurn(async () => {
+    const store = await readStore()
+    const previous = store[key]
+    if (previous) await (await notifications())?.cancelScheduledNotificationAsync(previous).catch(() => {})
+    if (on) store[key] = null
+    else delete store[key]
+    await writeStore(store)
+  })
+}
+
 /** Turn one reminder on or off. The choice is saved even where notifications can't be scheduled. */
-export async function setReminder(
-  item: ReminderItem,
-  on: boolean,
-  message: ReminderMessage = englishMessage,
-): Promise<ReminderResult> {
+export function setReminder(item: ReminderItem, on: boolean, message: ReminderMessage = englishMessage) {
+  return inTurn(() => applyReminder(item, on, message))
+}
+
+async function applyReminder(item: ReminderItem, on: boolean, message: ReminderMessage): Promise<ReminderResult> {
   const store = await readStore()
   const Notifications = await notifications()
   const previous = store[item.key]
@@ -163,9 +164,13 @@ export async function setReminder(
 
 /**
  * Prayer times drift a minute or two every few days, so re-schedule saved reminders
- * with today's times whenever the home screen loads.
+ * with today's times whenever the home screen loads or the app is opened again.
  */
-export async function syncReminders(items: ReminderItem[], message: ReminderMessage = englishMessage) {
+export function syncReminders(items: ReminderItem[], message: ReminderMessage = englishMessage) {
+  return inTurn(() => rescheduleAll(items, message))
+}
+
+async function rescheduleAll(items: ReminderItem[], message: ReminderMessage) {
   const store = await readStore()
   const keys = Object.keys(store)
   if (!keys.length) return
@@ -177,7 +182,7 @@ export async function syncReminders(items: ReminderItem[], message: ReminderMess
     const item = items.find((entry) => entry.key === key)
     const previous = store[key]
     if (previous) await Notifications.cancelScheduledNotificationAsync(previous).catch(() => {})
-    // Seasonal items (Sehri / Iftar) drop out after Ramadan: keep the choice, stop the alarm.
+    // Sehri and iftar are planned in fastAlerts: keep the choice, stop any daily alarm from before.
     store[key] = item ? await schedule(Notifications, item, message).catch(() => null) : null
   }
   await writeStore(store)

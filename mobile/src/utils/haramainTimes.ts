@@ -68,7 +68,7 @@ function sunAt(ms: number) {
 }
 
 /** When the sun is `altitude` degrees high on the day starting at `dayMs` (UTC). `side`: -1 morning, 0 noon, 1 afternoon. */
-function sunMoment(place: HaramainPlace, dayMs: number, side: -1 | 0 | 1, altitudeFor: (declination: number) => number) {
+function sunMoment(place: { lat: number; lng: number }, dayMs: number, side: -1 | 0 | 1, altitudeFor: (declination: number) => number) {
   let ms = dayMs + DAY_MS / 2 - place.lng * 4 * 60_000
   // The sun moves a little through the day, so use its position at the time just found.
   for (let i = 0; i < 3; i++) {
@@ -86,6 +86,16 @@ function sunMoment(place: HaramainPlace, dayMs: number, side: -1 | 0 | 1, altitu
 }
 
 const toMinute = (ms: number) => new Date(Math.round(ms / 60_000) * 60_000)
+
+/** How many milliseconds later (or earlier) than exactly `days` × 24 hours that day's Fajr or sunset comes, plus those days. */
+export function sunShift(place: { lat: number; lng: number }, from: Date, days: number, moment: 'fajr' | 'sunset'): number {
+  const today = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())
+  const side = moment === 'fajr' ? -1 : 1
+  const altitude = () => (moment === 'fajr' ? -18 : -SUNSET_ANGLE)
+  const shift = sunMoment(place, today + days * DAY_MS, side, altitude) - sunMoment(place, today, side, altitude)
+  // Far north or south the sun may not reach that angle; keep the same clock time there.
+  return Number.isFinite(shift) ? Math.round(shift / 60_000) * 60_000 : days * DAY_MS
+}
 
 /** The five azans of one Saudi day. `dayMs` is that date at 00:00 UTC. */
 function azansOfDay(place: HaramainPlace, dayMs: number): HaramainAzan[] {

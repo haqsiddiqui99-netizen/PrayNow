@@ -2,6 +2,7 @@ import { router } from 'expo-router'
 import { useCallback, useEffect, useRef } from 'react'
 import { AppState, Platform } from 'react-native'
 import { useLanguage } from '@/src/context/LanguageContext'
+import { exactAlarmsOpenedAt } from '@/src/services/exactAlarms'
 import { HARAMAIN_ALERTS, syncHaramainAlerts, type HaramainAlertText } from '@/src/services/haramainAlerts'
 import { listenForPushOpens } from '@/src/services/pushNotifications'
 
@@ -33,7 +34,8 @@ export function HaramainAlertSync() {
     }
     sync()
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && Date.now() - syncedAt.current > SYNC_AGAIN_MS) sync()
+      if (state !== 'active') return
+      if (Date.now() - syncedAt.current > SYNC_AGAIN_MS || exactAlarmsOpenedAt() > syncedAt.current) sync()
     })
     return () => sub.remove()
   }, [text])

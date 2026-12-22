@@ -33,15 +33,24 @@ import type { PrayerName } from '@/src/types';
 import { parseTime } from '@/src/utils/prayerSchedule';
 import { ramadanDayOf } from '@/src/utils/hijriCalendar';
 import {
-  DEFAULT_SEHRI_LEAD,
   loadReminderKeys,
-  loadSehriLead,
-  saveSehriLead,
+  rememberReminder,
   setReminder,
   syncReminders,
   type ReminderItem,
   type ReminderMessage,
 } from '@/src/services/prayerReminders';
+import {
+  DEFAULT_LEADS,
+  FAST_SPAN,
+  MAX_LEAD,
+  loadFastDays,
+  loadLeads,
+  saveFastChoice,
+  syncFastAlerts,
+} from '@/src/services/fastAlerts';
+import { RAMADAN_ONLY, planFastAlerts, type FastAlert, type FastDays, type FastMoment } from '@/src/utils/fastDays';
+import { explainExactAlarmsOnce, needsExactAlarmAccess, openExactAlarmSettings } from '@/src/services/exactAlarms';
 import { useLanguage } from '@/src/context/LanguageContext';
 import type { TranslationKey } from '@/src/i18n/translations';
 import { makeStyles, useTheme } from '@/src/context/ThemeContext';
@@ -454,7 +463,9 @@ function useClock() {
       return key ? t(key) : name;
     };
     const locale = language === 'hi' ? 'hi-IN' : language === 'ur' ? 'ur-PK' : language === 'ar' ? 'ar' : 'en-US';
-    return { t, formatDuration, locale, mer: merL, t12: t12L, range: rangeL, nameOf, noteOf, moonOf, hm: hmL, mmss: mmssL, digits };
+    // 1 January 2023 was a Sunday.
+    const weekday = (day: number) => new Date(2023, 0, 1 + day).toLocaleDateString(locale, { weekday: 'short' });
+    return { t, formatDuration, locale, weekday, mer: merL, t12: t12L, range: rangeL, nameOf, noteOf, moonOf, hm: hmL, mmss: mmssL, digits };
   }, [t, prayerName, formatDuration, language, digits]);
 }
 
@@ -788,11 +799,55 @@ function SfSide({ icon, label, time, end, tint }: { icon: IconName; label: strin
   );
 }
 
-const SunFasting = memo(function SunFasting({ sun, nowMin }: { sun: PrayerDay['sun']; nowMin: number }) {
+/** The chosen days in a few words, such as "Mon, Thu". */
+function fastDaysLabel(days: FastDays, clock: ReturnType<typeof useClock>) {
+  if (days.every) return clock.t('ramadan.everyDay');
+  if (!days.weekdays.length) return clock.t('ramadan.only');
+  return [...days.weekdays].sort((a, b) => a - b).map(clock.weekday).join(', ');
+}
+
+const SunFasting = memo(function SunFasting({
+  sun,
+  nowMin,
+  sehriOn,
+  iftarOn,
+  leads,
+  days,
+  onOpen,
+}: {
+  sun: PrayerDay['sun'];
+  nowMin: number;
+  sehriOn: boolean;
+  iftarOn: boolean;
+  leads: Record<FastAlert, number[]>;
+  days: FastDays;
+  onOpen: (which: FastAlert) => void;
+}) {
   const styles = useStyles();
   const colors = useColors();
   const clock = useClock();
   const prog = (a: number, b: number) => clamp01((nowMin - a) / (b - a));
+  const bell = (which: FastAlert, on: boolean) => {
+    const names = leads[which].map((lead) =>
+      lead > 0
+        ? clock.t('ramadan.before', { when: clock.formatDuration(lead) })
+        : clock.t(which === 'sehri' ? 'ramadan.timeOver' : 'ramadan.onTime'),
+    );
+    const more = names.length > 1 ? ` +${clock.digits(names.length - 1)}` : '';
+    const text = on ? names[0] + more : clock.t('home.remind');
+    return (
+      <Pressable
+        onPress={() => onOpen(which)}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityState={{ selected: on }}
+        accessibilityLabel={`${clock.t(which === 'sehri' ? 'timings.sehri' : 'timings.eftari')}: ${on ? names.join(', ') : text}`}
+        style={[styles.remBtn, styles.sfBell, on && styles.remBtnOn]}>
+        <MaterialCommunityIcons name={on ? 'bell-ring' : 'bell-outline'} size={14} color={on ? colors.onAccent : colors.muted} />
+        <Text style={[styles.remBtnText, on && { color: colors.onAccent }]} numberOfLines={1}>{text}</Text>
+      </Pressable>
+    );
+  };
   return (
     <View style={styles.sf}>
       <GradientFill colors={colors.sun} vertical />
@@ -812,6 +867,13 @@ const SunFasting = memo(function SunFasting({ sun, nowMin }: { sun: PrayerDay['s
         </View>
         <SfSide icon="coffee-outline" label={clock.t('timings.eftari')} time={sun.iftar} end tint={colors.sehri} />
       </View>
+      <View style={styles.sfBells}>
+        {bell('sehri', sehriOn)}
+        <Text style={styles.sfDays} numberOfLines={1}>
+          {sehriOn || iftarOn ? fastDaysLabel(days, clock) : ''}
+        </Text>
+        {bell('iftar', iftarOn)}
+      </View>
     </View>
   );
 });
@@ -819,42 +881,60 @@ const SunFasting = memo(function SunFasting({ sun, nowMin }: { sun: PrayerDay['s
 /* ========================================================================== */
 /*  Ramadan                                                                    */
 /* ========================================================================== */
-/** Shows the Ramadan strip outside Ramadan for testing. Set to false before release. */
-const SEHRI_LEADS = [60, 30, 15, 5];
-const MAX_SEHRI_LEAD = 180;
+/** Minutes before; 0 rings on time. */
+const LEADS: Record<FastAlert, number[]> = { sehri: [60, 30, 15, 5, 0], iftar: [15, 5, 0] };
 
-const SehriLeadSheet = memo(function SehriLeadSheet({
+const FastLeadSheet = memo(function FastLeadSheet({
+  which,
   visible,
-  lead,
+  leads,
+  days,
   on,
   onClose,
   onSave,
   onTurnOff,
 }: {
+  which: FastAlert;
   visible: boolean;
-  lead: number;
+  leads: number[];
+  days: FastDays;
   on: boolean;
   onClose: () => void;
-  onSave: (minutes: number) => void;
+  onSave: (leads: number[], days: FastDays) => void;
   onTurnOff: () => void;
 }) {
   const styles = useStyles();
   const colors = useColors();
   const clock = useClock();
-  const [pick, setPick] = useState<number | 'custom'>(lead);
+  const [picks, setPicks] = useState<(number | 'custom')[]>([]);
   const [custom, setCustom] = useState('');
+  const [chosen, setChosen] = useState(days);
 
   useEffect(() => {
     if (!visible) return;
-    setPick(SEHRI_LEADS.includes(lead) ? lead : 'custom');
-    setCustom(SEHRI_LEADS.includes(lead) ? '' : String(lead));
-  }, [visible, lead]);
+    const own = leads.find((lead) => !LEADS[which].includes(lead));
+    setPicks([...leads.filter((lead) => LEADS[which].includes(lead)), ...(own === undefined ? [] : ['custom' as const])]);
+    setCustom(own === undefined ? '' : String(own));
+    setChosen(days);
+  }, [which, visible, leads, days]);
+
+  const dayChip = (key: string, label: string, selected: boolean, onPress: () => void) => (
+    <Pressable
+      key={key}
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      style={[styles.slChip, selected && styles.slChipOn]}>
+      <Text style={[styles.slChipText, selected && styles.slChipTextOn]} numberOfLines={1}>{label}</Text>
+    </Pressable>
+  );
 
   const customMinutes = Math.round(Number(custom.replace(/[^0-9]/g, '')));
-  const valid = pick !== 'custom' || (customMinutes >= 1 && customMinutes <= MAX_SEHRI_LEAD);
+  const valid = picks.length > 0 && (!picks.includes('custom') || (customMinutes >= 1 && customMinutes <= MAX_LEAD));
   const save = () => {
     if (!valid) return;
-    onSave(pick === 'custom' ? customMinutes : pick);
+    const minutes = new Set(picks.map((pick) => (pick === 'custom' ? customMinutes : pick)));
+    onSave([...minutes].sort((a, b) => b - a), chosen);
   };
 
   return (
@@ -863,30 +943,31 @@ const SehriLeadSheet = memo(function SehriLeadSheet({
         <Pressable style={styles.slDismiss} onPress={onClose} />
         <View style={styles.slSheet}>
           <View style={styles.slHead}>
-            <MaterialCommunityIcons name="weather-night" size={18} color={colors.sehri} />
-            <Text style={styles.slTitle}>{clock.t('ramadan.sehriAsk')}</Text>
+            <MaterialCommunityIcons name={which === 'sehri' ? 'weather-night' : 'coffee-outline'} size={18} color={colors.sehri} />
+            <Text style={styles.slTitle}>{clock.t(which === 'sehri' ? 'ramadan.sehriAsk' : 'ramadan.iftarAsk')}</Text>
             <Pressable onPress={onClose} hitSlop={10} style={styles.slClose}>
               <MaterialCommunityIcons name="close" size={18} color={colors.ink} />
             </Pressable>
           </View>
+          <Text style={styles.slLabel}>{clock.t('ramadan.whichTimes')}</Text>
           <View style={styles.slChips}>
-            {[...SEHRI_LEADS, 'custom' as const].map((option) => {
-              const selected = pick === option;
+            {[...LEADS[which], 'custom' as const].map((option) => {
+              const selected = picks.includes(option);
               return (
                 <Pressable
                   key={String(option)}
-                  onPress={() => setPick(option)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  style={[styles.slChip, selected && styles.slChipOn]}>
+                  onPress={() => setPicks((prev) => (selected ? prev.filter((pick) => pick !== option) : [...prev, option]))}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: selected }}
+                  style={[styles.slChip, which === 'sehri' && styles.slChipThird, selected && styles.slChipOn]}>
                   <Text style={[styles.slChipText, selected && styles.slChipTextOn]} numberOfLines={1}>
-                    {option === 'custom' ? clock.t('ramadan.custom') : clock.formatDuration(option)}
+                    {option === 'custom' ? clock.t('ramadan.custom') : option === 0 ? clock.t(which === 'sehri' ? 'ramadan.timeOver' : 'ramadan.onTime') : clock.formatDuration(option)}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
-          {pick === 'custom' ? (
+          {picks.includes('custom') ? (
             <View style={styles.slCustom}>
               <TextInput
                 value={custom}
@@ -896,11 +977,52 @@ const SehriLeadSheet = memo(function SehriLeadSheet({
                 placeholder="45"
                 placeholderTextColor={colors.faint}
                 style={styles.slInput}
-                autoFocus
+                autoFocus={!custom}
                 onSubmitEditing={save}
               />
-              <Text style={styles.slInputHint}>{clock.t('ramadan.customHint', { max: MAX_SEHRI_LEAD })}</Text>
+              <Text style={styles.slInputHint}>{clock.t(which === 'sehri' ? 'ramadan.customHint' : 'ramadan.iftarCustomHint', { max: MAX_LEAD })}</Text>
             </View>
+          ) : null}
+          <View style={styles.slDays}>
+            <Text style={styles.slLabel}>{clock.t('ramadan.whichDays')}</Text>
+            <View style={styles.slChips}>
+              {dayChip('every', clock.t('ramadan.everyDay'), chosen.every, () => setChosen((prev) => ({ ...prev, every: true })))}
+              {dayChip('pick', clock.t('ramadan.pickDays'), !chosen.every, () => setChosen((prev) => ({ ...prev, every: false })))}
+            </View>
+            {!chosen.every ? (
+              <View style={styles.slWeek}>
+                {[0, 1, 2, 3, 4, 5, 6].map((day) => {
+                  const selected = chosen.weekdays.includes(day);
+                  return (
+                    <Pressable
+                      key={day}
+                      onPress={() =>
+                        setChosen((prev) => ({
+                          ...prev,
+                          weekdays: selected ? prev.weekdays.filter((other) => other !== day) : [...prev.weekdays, day],
+                        }))
+                      }
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: selected }}
+                      style={[styles.slWeekday, selected && styles.slChipOn]}>
+                      <Text style={[styles.slWeekdayText, selected && styles.slChipTextOn]} numberOfLines={1} adjustsFontSizeToFit>
+                        {clock.weekday(day)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+            <Text style={styles.slNote}>
+              {clock.t(chosen.every || chosen.weekdays.length ? 'ramadan.dailyInRamadan' : 'ramadan.onlyHint')}
+            </Text>
+          </View>
+          {needsExactAlarmAccess ? (
+            <Pressable onPress={() => void openExactAlarmSettings()} accessibilityRole="link" style={styles.slExact}>
+              <MaterialCommunityIcons name="alarm" size={15} color={colors.ink} />
+              <Text style={styles.slExactText}>{clock.t('reminder.exactHint')}</Text>
+              <MaterialCommunityIcons name="chevron-right" size={16} color={colors.muted} />
+            </Pressable>
           ) : null}
           <View style={styles.slActions}>
             {on ? (
@@ -926,18 +1048,10 @@ const RamadanStrip = memo(function RamadanStrip({
   sun,
   nowMin,
   day,
-  reminders,
-  sehriLead,
-  onSehri,
-  onToggle,
 }: {
   sun: PrayerDay['sun'];
   nowMin: number;
   day: number;
-  reminders: Set<string>;
-  sehriLead: number;
-  onSehri: () => void;
-  onToggle: (which: 'sehri' | 'iftar') => void;
 }) {
   const styles = useStyles();
   const colors = useColors();
@@ -954,28 +1068,6 @@ const RamadanStrip = memo(function RamadanStrip({
         <Text style={styles.ramCount} numberOfLines={1}>
           {clock.t(fasting ? 'ramadan.iftarIn' : 'ramadan.sehriIn', { duration: clock.formatDuration(left) })}
         </Text>
-      </View>
-      <View style={styles.ramBells}>
-        {(['sehri', 'iftar'] as const).map((which) => {
-          const on = reminders.has(`ramadan:${which}`);
-          return (
-            <Pressable
-              key={which}
-              onPress={() => (which === 'sehri' ? onSehri() : onToggle(which))}
-              accessibilityRole={which === 'sehri' ? 'button' : 'switch'}
-              accessibilityState={{ checked: on }}
-              style={[styles.remBtn, styles.ramBtn, on && styles.remBtnOn]}>
-              <MaterialCommunityIcons name={on ? 'bell-ring' : 'bell-outline'} size={15} color={on ? colors.onAccent : colors.muted} />
-              <Text style={[styles.remBtnText, on && { color: colors.onAccent }]} numberOfLines={1}>
-                {which === 'iftar'
-                  ? clock.t('ramadan.iftarAlert')
-                  : on
-                    ? clock.t('ramadan.sehriAlert', { when: clock.formatDuration(sehriLead) })
-                    : clock.t('ramadan.sehriOff')}
-              </Text>
-            </Pressable>
-          );
-        })}
       </View>
     </View>
   );
@@ -1067,6 +1159,10 @@ const MoreTimings = memo(function MoreTimings({
 /* ========================================================================== */
 /*  Main card                                                                  */
 /* ========================================================================== */
+const FAST_KEYS: Record<FastAlert, string> = { sehri: 'ramadan:sehri', iftar: 'ramadan:iftar' };
+const EVERY_DAY: FastDays = { ...RAMADAN_ONLY, every: true };
+const minutesOf = (at: Date) => at.getHours() * 60 + at.getMinutes();
+
 export type PrayerHomeCardProps = {
   data: PrayerDay;
   lat: number;
@@ -1108,10 +1204,20 @@ export function PrayerHomeCard({
   const [reminders, setReminders] = useState<Set<string>>(() => new Set(initialReminders));
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [sehriLead, setSehriLead] = useState(DEFAULT_SEHRI_LEAD);
-  const [sehriSheet, setSehriSheet] = useState(false);
+  const [leads, setLeads] = useState(DEFAULT_LEADS);
+  /** null until days are chosen. */
+  const [savedDays, setSavedDays] = useState<FastDays | null>(null);
+  const [fastReady, setFastReady] = useState(false);
+  const [sheet, setSheet] = useState<FastAlert | null>(null);
   useEffect(() => {
-    void loadSehriLead().then(setSehriLead);
+    void Promise.all([loadLeads('sehri'), loadLeads('iftar'), loadFastDays(), loadReminderKeys().catch(() => [])]).then(
+      ([sehri, iftar, days, keys]) => {
+        setLeads({ sehri, iftar });
+        setSavedDays(days);
+        if (keys.length) setReminders((prev) => new Set([...prev, ...keys]));
+        setFastReady(true);
+      },
+    );
   }, []);
   const ramadanDay = useMemo(() => {
     return ramadanDayOf(new Date());
@@ -1122,33 +1228,12 @@ export function PrayerHomeCard({
     () => [
       ...data.prayers.map((w) => ({ key: w.key, name: w.name, start: w.start, end: w.end, kind: 'prayer' as const })),
       ...data.extras.map((w) => ({ key: extraKey(w), name: w.name, start: w.start, end: w.end, kind: w.kind })),
-      ...(ramadanDay
-        ? [
-            { key: 'ramadan:sehri', name: clock.t('timings.sehri'), start: data.sun.sehri - sehriLead, end: data.sun.sehri, kind: 'sehri' as const },
-            { key: 'ramadan:iftar', name: clock.t('timings.eftari'), start: data.sun.iftar, end: data.sun.iftar, kind: 'iftar' as const },
-          ]
-        : []),
     ],
-    [data, ramadanDay, clock, sehriLead],
+    [data],
   );
-  useEffect(() => {
-    let alive = true;
-    void loadReminderKeys().then((keys) => {
-      if (alive && keys.length) setReminders((prev) => new Set([...prev, ...keys]));
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
   const reminderMessage = useCallback<ReminderMessage>(
     (item) => {
       const name = clock.nameOf(item.name);
-      if (item.kind === 'sehri') {
-        return { title: clock.t('ramadan.sehriTitle', { time: clock.t12(item.end) }), body: clock.t('ramadan.sehriBody', { when: clock.formatDuration(Math.round(item.end - item.start)) }) };
-      }
-      if (item.kind === 'iftar') {
-        return { title: clock.t('ramadan.iftarTitle'), body: clock.t('ramadan.iftarBody', { time: clock.t12(item.start) }) };
-      }
       if (item.kind === 'avoid') {
         return { title: clock.t('reminder.avoidTitle', { name }), body: clock.t('reminder.avoidBody', { time: clock.t12(item.end) }) };
       }
@@ -1160,8 +1245,58 @@ export function PrayerHomeCard({
     [clock],
   );
   useEffect(() => {
-    void syncReminders(reminderItems, reminderMessage);
+    const sync = () => void syncReminders(reminderItems, reminderMessage).catch(() => {});
+    sync();
+    // Again on return: the phone may only now allow on-the-minute alarms.
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') sync();
+    });
+    return () => sub.remove();
   }, [reminderItems, reminderMessage]);
+
+  const sehriOn = reminders.has(FAST_KEYS.sehri);
+  const iftarOn = reminders.has(FAST_KEYS.iftar);
+  // Anyone who had these on before days could be chosen keeps them for Ramadan only.
+  const fastDays = savedDays ?? RAMADAN_ONLY;
+  const planFast = useCallback(
+    (on: FastAlert[], withLeads: Record<FastAlert, number[]>, days: FastDays) =>
+      planFastAlerts({
+        now: new Date(),
+        span: FAST_SPAN,
+        place: { lat, lng: lon },
+        today: { sehri: data.sun.sehri, iftar: data.sun.iftar },
+        leads: withLeads,
+        on,
+        days,
+      }),
+    [lat, lon, data],
+  );
+  const fastAlert = useCallback(
+    ({ which, at, time }: FastMoment) => {
+      const before = Math.round((time.getTime() - at.getTime()) / 60_000);
+      const values = { time: clock.t12(minutesOf(time)), when: clock.formatDuration(before), duration: clock.formatDuration(before) };
+      const [title, body] =
+        which === 'sehri'
+          ? before > 0
+            ? (['ramadan.sehriTitle', 'ramadan.sehriBody'] as const)
+            : (['ramadan.sehriOver', 'ramadan.sehriOverBody'] as const)
+          : before > 0
+            ? (['ramadan.iftarIn', 'ramadan.iftarAt'] as const)
+            : (['ramadan.iftarTitle', 'ramadan.iftarBody'] as const);
+      return { id: `${which}-${at.getTime()}`, at, title: clock.t(title, values), body: clock.t(body, values) };
+    },
+    [clock],
+  );
+  useEffect(() => {
+    if (!fastReady) return;
+    const on = [sehriOn && ('sehri' as const), iftarOn && ('iftar' as const)].filter((which) => which !== false);
+    const sync = () => void syncFastAlerts(planFast(on, leads, fastDays).map(fastAlert)).catch(() => {});
+    sync();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') sync();
+    });
+    return () => sub.remove();
+  }, [fastReady, sehriOn, iftarOn, leads, fastDays, planFast, fastAlert]);
   useEffect(() => () => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
   }, []);
@@ -1173,6 +1308,16 @@ export function PrayerHomeCard({
       noticeTimer.current = setTimeout(() => setNotice(''), 3200);
     },
     [onToast],
+  );
+  const explainExactAlarms = useCallback(
+    () =>
+      void explainExactAlarmsOnce({
+        title: clock.t('reminder.exactTitle'),
+        body: clock.t('reminder.exactBody'),
+        open: clock.t('reminder.exactOpen'),
+        later: clock.t('reminder.exactLater'),
+      }),
+    [clock],
   );
   const applyItem = useCallback(
     async (item: ReminderItem, on: boolean) => {
@@ -1195,34 +1340,53 @@ export function PrayerHomeCard({
       if (!on) showNotice(clock.t('home.reminderOff', { name: clock.nameOf(item.name) }));
       else if (result === 'unsupported') showNotice(clock.t('home.reminderPhone', { name: clock.nameOf(item.name) }));
       else showNotice(clock.t('home.reminderDaily', { name: clock.nameOf(item.name), time: clock.t12(item.start) }));
+      if (on && result === 'scheduled') explainExactAlarms();
     },
-    [showNotice, clock, reminderMessage],
+    [showNotice, clock, reminderMessage, explainExactAlarms],
   );
   const toggleItem = useCallback(
     (item: ReminderItem) => applyItem(item, !reminders.has(item.key)),
     [applyItem, reminders],
   );
-  const toggleRamadan = useCallback(
-    (which: 'sehri' | 'iftar') => {
-      const item = reminderItems.find((entry) => entry.key === `ramadan:${which}`);
-      if (item) void toggleItem(item);
-    },
-    [reminderItems, toggleItem],
-  );
-  const sehriItem = reminderItems.find((entry) => entry.key === 'ramadan:sehri');
-  const saveSehri = useCallback(
-    (minutes: number) => {
-      setSehriSheet(false);
-      setSehriLead(minutes);
-      void saveSehriLead(minutes);
-      if (sehriItem) void applyItem({ ...sehriItem, start: sehriItem.end - minutes }, true);
-    },
-    [sehriItem, applyItem],
-  );
-  const turnOffSehri = useCallback(() => {
-    setSehriSheet(false);
-    if (sehriItem) void applyItem(sehriItem, false);
-  }, [sehriItem, applyItem]);
+  const markFast = (which: FastAlert, on: boolean) => {
+    setReminders((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(FAST_KEYS[which]);
+      else next.delete(FAST_KEYS[which]);
+      return next;
+    });
+    void rememberReminder(FAST_KEYS[which], on);
+  };
+  const fastName = (which: FastAlert) => clock.t(which === 'sehri' ? 'timings.sehri' : 'timings.eftari');
+  const saveFast = async (which: FastAlert, minutes: number[], days: FastDays) => {
+    setSheet(null);
+    const wasOn = { sehri: sehriOn, iftar: iftarOn };
+    const nextLeads = { ...leads, [which]: minutes };
+    const on = (['sehri', 'iftar'] as const).filter((key) => key === which || wasOn[key]);
+    const coming = planFast(on, nextLeads, days);
+    const result = await syncFastAlerts(coming.map(fastAlert), true);
+    if (result === 'denied') {
+      showNotice(clock.t('home.allowNotifications'));
+      return;
+    }
+    setLeads(nextLeads);
+    setSavedDays(days);
+    markFast(which, true);
+    void saveFastChoice(which, minutes, days);
+    const name = fastName(which);
+    const next = coming.find((moment) => moment.which === which);
+    if (result === 'unsupported') showNotice(clock.t('home.reminderPhone', { name }));
+    else if (next) showNotice(clock.t('ramadan.savedNext', { name, day: clock.weekday(next.at.getDay()), time: clock.t12(minutesOf(next.at)) }));
+    else showNotice(clock.t('ramadan.savedRamadan', { name }));
+    if (result !== 'unsupported') explainExactAlarms();
+  };
+  const turnOffFast = (which: FastAlert) => {
+    setSheet(null);
+    markFast(which, false);
+    showNotice(clock.t('home.reminderOff', { name: fastName(which) }));
+  };
+  // Someone turning on their first alert outside Ramadan most likely wants it now, so it starts on every day.
+  const sheetDays = savedDays ?? (sehriOn || iftarOn || ramadanDay ? RAMADAN_ONLY : EVERY_DAY);
   const toggleExtra = useCallback(
     (w: ExtraWindow) => {
       const item = reminderItems.find((entry) => entry.key === extraKey(w));
@@ -1331,27 +1495,30 @@ export function PrayerHomeCard({
       </View>
 
       {ramadanDay ? (
-        <>
-          <RamadanStrip
-            sun={data.sun}
-            nowMin={nowMin}
-            day={ramadanDay}
-            reminders={reminders}
-            sehriLead={sehriLead}
-            onSehri={() => setSehriSheet(true)}
-            onToggle={toggleRamadan}
-          />
-          <SehriLeadSheet
-            visible={sehriSheet}
-            lead={sehriLead}
-            on={reminders.has('ramadan:sehri')}
-            onClose={() => setSehriSheet(false)}
-            onSave={saveSehri}
-            onTurnOff={turnOffSehri}
-          />
-        </>
+        <RamadanStrip sun={data.sun} nowMin={nowMin} day={ramadanDay} />
       ) : null}
-      <SunFasting sun={data.sun} nowMin={nowMin} />
+      <SunFasting
+        sun={data.sun}
+        nowMin={nowMin}
+        sehriOn={sehriOn}
+        iftarOn={iftarOn}
+        leads={leads}
+        days={fastDays}
+        onOpen={setSheet}
+      />
+      {(['sehri', 'iftar'] as const).map((which) => (
+        <FastLeadSheet
+          key={which}
+          which={which}
+          visible={sheet === which}
+          leads={leads[which]}
+          days={sheetDays}
+          on={which === 'sehri' ? sehriOn : iftarOn}
+          onClose={() => setSheet(null)}
+          onSave={(minutes, days) => void saveFast(which, minutes, days)}
+          onTurnOff={() => turnOffFast(which)}
+        />
+      ))}
       {notice ? (
         <View style={styles.notice}>
           <MaterialCommunityIcons name="bell-check-outline" size={14} color={colors.accent} />
@@ -1436,15 +1603,14 @@ const useStyles = makeStyles(({ mode }) => {
   ramHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   ramTitle: { fontFamily: F.bold, fontSize: 14, color: C.ink },
   ramCount: { flex: 1, textAlign: 'right', fontFamily: F.semi, fontSize: 12.5, color: C.muted },
-  ramBells: { flexDirection: 'row', gap: 8 },
-  ramBtn: { flex: 1, justifyContent: 'center' },
   slBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(6,14,20,0.45)' },
   slDismiss: { flex: 1 },
   slSheet: { paddingTop: 18, paddingHorizontal: 18, paddingBottom: 28, gap: 14, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: C.card },
   slHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   slTitle: { flex: 1, fontFamily: F.display, fontSize: 21, lineHeight: 25, color: C.ink, letterSpacing: -0.3 },
   slClose: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.tile },
-  slChips: { flexDirection: 'row', gap: 8 },
+  slChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  slChipThird: { flexBasis: '30%' },
   slChip: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 999, backgroundColor: C.tile },
   slChipOn: { backgroundColor: C.ink },
   slChipText: { fontFamily: F.bold, fontSize: 13, color: C.ink },
@@ -1452,6 +1618,14 @@ const useStyles = makeStyles(({ mode }) => {
   slCustom: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   slInput: { width: 84, height: 44, borderRadius: 14, paddingHorizontal: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.tile, fontFamily: F.bold, fontSize: 18, color: C.ink, textAlign: 'center' },
   slInputHint: { flex: 1, fontFamily: F.semi, fontSize: 12.5, color: C.muted },
+  slDays: { gap: 10 },
+  slLabel: { fontFamily: F.bold, fontSize: 13.5, color: C.ink },
+  slWeek: { flexDirection: 'row', gap: 6 },
+  slWeekday: { flex: 1, height: 38, paddingHorizontal: 2, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: C.tile },
+  slWeekdayText: { fontFamily: F.bold, fontSize: 12, color: C.ink },
+  slNote: { fontFamily: F.semi, fontSize: 12.5, color: C.muted },
+  slExact: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  slExactText: { flex: 1, fontFamily: F.semi, fontSize: 12, lineHeight: 17, color: C.ink },
   slActions: { flexDirection: 'row', gap: 10 },
   slBtn: { flex: 1, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   slBtnGhost: { backgroundColor: C.tile },
@@ -1461,6 +1635,9 @@ const useStyles = makeStyles(({ mode }) => {
   sf: { marginHorizontal: 8, marginTop: 8, borderRadius: 22, borderWidth: 1, borderColor: C.line, overflow: 'hidden' },
   sfRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 11, paddingHorizontal: 14 },
   sfRowBorder: { borderTopWidth: 1, borderTopColor: C.line },
+  sfBells: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, paddingBottom: 12 },
+  sfBell: { flexShrink: 1 },
+  sfDays: { flex: 1, textAlign: 'center', fontFamily: F.semi, fontSize: 11.5, color: C.muted },
   sfSide: { flex: 1, gap: 3 },
   sfLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   sfLabel: { fontFamily: F.semi, fontSize: 12, color: C.muted },

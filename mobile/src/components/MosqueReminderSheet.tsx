@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Linking, Modal, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native'
+import { explainExactAlarmsOnce, needsExactAlarmAccess, openExactAlarmSettings } from '@/src/services/exactAlarms'
+import { ActivityIndicator, Modal, Pressable, ScrollView, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { showToast } from '@/src/components/AppToast'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -118,7 +119,15 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
       if (hasActiveReminders(next)) {
         if (scheduling === 'denied') showToast(t('home.allowNotifications'), 'notifications-off-outline')
         else if (scheduling === 'unsupported') showToast(t('reminder.phoneOnly'), 'phone-portrait-outline')
-        else showToast(t('reminder.saved', { name }), 'alarm-outline')
+        else {
+          showToast(t('reminder.saved', { name }), 'alarm-outline')
+          void explainExactAlarmsOnce({
+            title: t('reminder.exactTitle'),
+            body: t('reminder.exactBody'),
+            open: t('reminder.exactOpen'),
+            later: t('reminder.exactLater'),
+          })
+        }
       } else if (follow) {
         showToast(t('reminder.updatesOnly', { name }), 'checkmark-circle')
       } else if (wasFollowing) {
@@ -255,9 +264,9 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
               <Ionicons name="lock-closed-outline" size={14} color={muted} />
               <Text style={styles.tipText}>{t('reminder.lockHint')}</Text>
             </View>
-            {Platform.OS === 'android' ? (
+            {needsExactAlarmAccess ? (
               <Pressable
-                onPress={() => void Linking.openSettings()}
+                onPress={() => void openExactAlarmSettings()}
                 accessibilityRole="link"
                 style={styles.exact}>
                 <Ionicons name="alarm-outline" size={14} color={ink} />

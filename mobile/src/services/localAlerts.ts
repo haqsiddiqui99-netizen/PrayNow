@@ -56,14 +56,16 @@ async function runSync(group: string, alerts: OneShotAlert[], askPermission: boo
 
   const now = Date.now()
   const upcoming = alerts
-    .filter((alert) => alert.at.getTime() > now + 30_000)
+    .filter((alert) => alert.at.getTime() > now + 1_000)
     .sort((a, b) => a.at.getTime() - b.at.getTime())
     .slice(0, limit)
-  if (!upcoming.length) return 'off'
+  // Asked for even when nothing is due yet, so alerts that start later are not lost.
+  if (!upcoming.length && !askPermission) return 'off'
 
   let granted = (await Notifications.getPermissionsAsync().catch(() => null))?.granted ?? false
   if (!granted && askPermission) granted = (await Notifications.requestPermissionsAsync().catch(() => null))?.granted ?? false
   if (!granted) return 'denied'
+  if (!upcoming.length) return 'off'
 
   for (const alert of upcoming) {
     await Notifications.scheduleNotificationAsync({
