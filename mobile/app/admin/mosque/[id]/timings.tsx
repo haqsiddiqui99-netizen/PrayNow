@@ -85,11 +85,13 @@ export default function EditTimingsScreen() {
     setError('')
     setOk('')
     try {
-      const nights = taraweeh.nights
-      await updateMosqueTaraweeh(mosque.id, {
-        ...taraweeh,
-        night: Math.min(nights, Math.max(1, taraweeh.night)),
-      })
+      // Left alone when unchanged, so a gap in it never stops the prayer times from saving.
+      if (JSON.stringify(taraweeh) !== JSON.stringify({ ...DEFAULT_TARAWEH, ...mosque.taraweeh })) {
+        await updateMosqueTaraweeh(mosque.id, {
+          ...taraweeh,
+          night: Math.min(taraweeh.nights, Math.max(1, taraweeh.night)),
+        })
+      }
       await updateManagerMosqueTimings(mosque.id, {
         timings,
         jumaTimings: toJumaTimingsPayload(jumaSessions),

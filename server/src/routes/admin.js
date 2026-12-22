@@ -13,6 +13,7 @@ import {
   upsertNightTimings,
   saveMaghribOffset,
   mosqueFieldsFromBody,
+  withFirstStaff,
   userCanManageMosque,
   resolveMosqueDbId,
 } from '../services/mosques.js'
@@ -296,7 +297,10 @@ router.put('/admin/mosques/:id', authMiddleware, requireRole('admin'), async (re
     const dbId = await resolveMosqueDbId(client, req.params.id)
     if (!dbId) return res.status(404).json({ error: 'Not found' })
     const b = req.body || {}
+    // Only what the request carries is changed; anything left out keeps its saved value.
+    const has = (key) => b[key] !== undefined
     const f = mosqueFieldsFromBody(b)
+    const before = await fetchMosqueById(client, dbId)
     await client.query(
       `UPDATE mosques SET name=COALESCE($2,name),
        name_hi=COALESCE($3,name_hi), name_ur=COALESCE($4,name_ur), name_ar=COALESCE($5,name_ar),
@@ -304,26 +308,26 @@ router.put('/admin/mosques/:id', authMiddleware, requireRole('admin'), async (re
        address_hi=COALESCE($7,address_hi), address_ur=COALESCE($8,address_ur), address_ar=COALESCE($9,address_ar),
        area=COALESCE($10,area),
        city=COALESCE($11,city), phone=COALESCE($12,phone), lat=COALESCE($13,lat), lng=COALESCE($14,lng), sect=COALESCE($15,sect),
-       imam=COALESCE($16,imam), imam_mobile=COALESCE($17,imam_mobile), imam_photo=COALESCE($18,imam_photo),
-       moazzin_name=COALESCE($19,moazzin_name), moazzin_mobile=COALESCE($20,moazzin_mobile),
-       moazzin_photo=COALESCE($21,moazzin_photo), imams=COALESCE($22,imams), moazzins=COALESCE($23,moazzins),
-       juma_khutba=COALESCE($24,juma_khutba),
-       juma_namaz=COALESCE($25,juma_namaz), juma_sessions=COALESCE($26,juma_sessions),
-       sermon_language=COALESCE($27,sermon_language),
-       facilities=COALESCE($28,facilities), events=COALESCE($29,events), photos=COALESCE($30,photos),
-       capacity=COALESCE($31,capacity), is_active=COALESCE($32,is_active), updated_at=NOW() WHERE id=$1`,
+       juma_khutba=COALESCE($16,juma_khutba),
+       juma_namaz=COALESCE($17,juma_namaz), juma_sessions=COALESCE($18,juma_sessions),
+       sermon_language=COALESCE($19,sermon_language),
+       facilities=COALESCE($20,facilities), events=COALESCE($21,events), photos=COALESCE($22,photos),
+       capacity=COALESCE($23,capacity), is_active=COALESCE($24,is_active), updated_at=NOW() WHERE id=$1`,
       [
-        dbId, f.name, f.name_hi ?? null, f.name_ur ?? null, f.name_ar ?? null,
+        // A mosque always keeps a name.
+        dbId, String(f.name ?? '').trim() || null, f.name_hi ?? null, f.name_ur ?? null, f.name_ar ?? null,
         f.address, f.address_hi ?? null, f.address_ur ?? null, f.address_ar ?? null,
-        f.area, f.city, f.phone, f.lat, f.lng, f.sect,
-        f.imam, f.imam_mobile, f.imam_photo, f.moazzin_name, f.moazzin_mobile, f.moazzin_photo,
-        f.imams, f.moazzins, f.juma_khutba, f.juma_namaz, f.juma_sessions, f.sermon_language,
+        f.area, f.city, has('phone') ? String(b.phone ?? '') : null, f.lat, f.lng, f.sect,
+        has('jumaTimings') ? f.juma_khutba ?? '' : null,
+        has('jumaTimings') ? f.juma_namaz ?? '' : null,
+        has('jumaTimings') ? f.juma_sessions : null,
+        has('sermonLanguage') ? f.sermon_language ?? '' : null,
         // Left out means keep what is saved, so editing a mosque never wipes its photos or notices.
-        b.facilities ?? null, b.events ?? null, b.photos ?? null, f.capacity, b.isActive,
+        b.facilities ?? null, b.events ?? null, b.photos ?? null, has('capacity') ? f.capacity : null, b.isActive ?? null,
       ],
     )
     await saveVenueType(client, dbId, b.venueType)
-    await savePeople(client, dbId, b)
+    await savePeople(client, dbId, withFirstStaff(b, before))
     await saveTaraweehSettings(client, dbId, b.taraweeh)
     if (b.timings) await upsertMosqueTimings(client, dbId, b.timings)
     await upsertNightTimings(client, dbId, b.nightTimings)
@@ -331,7 +335,9 @@ router.put('/admin/mosques/:id', authMiddleware, requireRole('admin'), async (re
       await saveMaghribOffset(client, dbId, b.maghribOffsetMinutes)
     }
     const mosque = await fetchMosqueById(client, dbId)
-    if (b.timings) {
+    // Subscribers hear about it only when a time really changed, not when a phone number did.
+    const times = (m) => JSON.stringify([m?.timings, m?.jumaTimings])
+    if (times(before) !== times(mosque)) {
       try {
         await notifyMosqueSubscribers(client, dbId, {
           type: 'timings',

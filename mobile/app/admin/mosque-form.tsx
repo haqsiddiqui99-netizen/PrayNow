@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import * as Location from 'expo-location'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Linking,
@@ -39,6 +39,9 @@ const DEFAULT_TIMINGS: MosqueTimings = {
 const EMPTY_JUMA: JumaSession = { azan: '', khutba: '', namaz: '' }
 const DEFAULT_JUMA: JumaSession = { azan: '12:15 PM', khutba: '12:30 PM', namaz: '1:00 PM' }
 
+const isTime = (v: string) => /^(1[0-2]|[1-9]):[0-5]\d (AM|PM)$/.test(v.trim())
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
 export default function MosqueFormScreen() {
   const styles = useStyles()
   const { colors, mode } = useTheme()
@@ -75,6 +78,10 @@ export default function MosqueFormScreen() {
   const [venueType, setVenueType] = useState<VenueType>('mosque')
   const [taraweeh, setTaraweeh] = useState({ enabled: false, startTime: '8:45 PM', rakahs: 20, nights: 27, night: 1 })
 
+  /** The mosque as it was opened, to save only what was changed. */
+  const opened = useRef<{ mosque: Mosque; payload: ReturnType<typeof buildPayload> } | null>(null)
+  const loadedMosque = useRef<Mosque | null>(null)
+
   useEffect(() => {
     if (!user) return
     if (!isAppAdmin(user) && !id) {
@@ -90,6 +97,7 @@ export default function MosqueFormScreen() {
           setError(t('owner.notFound'))
           return
         }
+        loadedMosque.current = m
         fill(m)
       } catch (e) {
         setError(e instanceof Error ? e.message : t('owner.loadFail'))
@@ -114,7 +122,7 @@ export default function MosqueFormScreen() {
     setSect(m.sect || '')
     setLat(String(m.lat))
     setLng(String(m.lng))
-    setCapacity(String(m.capacity || 500))
+    setCapacity(m.capacity ? String(m.capacity) : '')
     setTimings(m.timings || DEFAULT_TIMINGS)
     setVenueType(m.venueType ?? 'mosque')
     setFacilities(m.facilities ?? [])
@@ -136,25 +144,12 @@ export default function MosqueFormScreen() {
   const setJumaField = (index: number, key: keyof JumaSession, value: string) =>
     setJuma((prev) => prev.map((row, i) => (i === index ? { ...row, [key]: value } : row)))
 
-  const save = async () => {
-    if (!name.trim() || !address.trim() || !area.trim()) {
-      setError(t('owner.formRequired'))
-      return
-    }
-    const showJuma = venueType !== 'taraweeh_only' && (hasJuma || venueType === 'juma_only')
-    const taraweehOn = venueType === 'taraweeh_only' || taraweeh.enabled
-    const valid = (v: string) => /^(1[0-2]|[1-9]):[0-5]\d (AM|PM)$/.test(v.trim())
-    const bad =
-      (venueType !== 'juma_only' && venueType !== 'taraweeh_only' && PRAYERS.some((p) => !valid(timings[p].azan) || !valid(timings[p].jamat))) ||
-      (taraweehOn && !valid(taraweeh.startTime)) ||
-      (showJuma && juma.some((j) => [j.azan, j.khutba, j.namaz].some((v) => v.trim() && !valid(v))))
-    if (bad) {
-      setError(t('owner.badTime'))
-      return
-    }
-    setSaving(true)
-    setError('')
-    const payload = {
+  const showJuma = venueType !== 'taraweeh_only' && (hasJuma || venueType === 'juma_only')
+  const taraweehOn = venueType === 'taraweeh_only' || taraweeh.enabled
+
+  /** Everything on the form. */
+  function buildPayload() {
+    return {
       name: name.trim(),
       nameHi: nameHi.trim(),
       nameUr: nameUr.trim(),
@@ -170,10 +165,6 @@ export default function MosqueFormScreen() {
       lng: Number(lng) || 77.2090,
       capacity: Number(capacity) || 500,
       timings,
-      nightTimings: {
-        tahajjud: { start: '12:30 AM', end: '4:40 AM' },
-        sehri: { start: '3:10 AM', end: '4:50 AM' },
-      },
       venueType,
       taraweeh: { ...taraweeh, enabled: taraweehOn },
       jumaTimings: {
@@ -186,30 +177,92 @@ export default function MosqueFormScreen() {
       ...fromEditorMembers(members),
       maghribOffsetMinutes: maghribOffset === '' ? null : Math.min(45, Number(maghribOffset)),
     }
+  }
+
+  useEffect(() => {
+    if (!loading && loadedMosque.current && !opened.current) {
+      opened.current = { mosque: loadedMosque.current, payload: buildPayload() }
+    }
+  })
+
+  /** Only the fields that differ from the opened mosque, with only the prayers whose times were changed. */
+  const changedFields = (payload: ReturnType<typeof buildPayload>, before: ReturnType<typeof buildPayload>) => {
+    const changes: Record<string, unknown> = {}
+    for (const key of Object.keys(payload) as Array<keyof typeof payload>) {
+      if (!same(payload[key], before[key])) changes[key] = payload[key]
+    }
+    if (changes.timings) {
+      changes.timings = Object.fromEntries(
+        PRAYERS.filter((p) => !same(payload.timings[p], before.timings[p])).map((p) => [p, payload.timings[p]]),
+      )
+    }
+    return changes
+  }
+
+  /** What stops this save. On an existing mosque only the changed fields are checked, so old gaps never block it. */
+  const problemWith = (payload: ReturnType<typeof buildPayload>, before: ReturnType<typeof buildPayload> | null) => {
+    const needed = ['name', 'address', 'area'] as const
+    if (needed.some((key) => !payload[key] && (!before || before[key]))) return t('owner.formRequired')
+
+    const badTime = (value: string | undefined, old: string | undefined, blankOk: boolean) =>
+      before && (value ?? '') === (old ?? '') ? false : value?.trim() ? !isTime(value) : !blankOk
+    const daily = venueType !== 'juma_only' && venueType !== 'taraweeh_only'
+    const bad =
+      (daily &&
+        PRAYERS.some((p) =>
+          (['azan', 'jamat'] as const).some((key) => badTime(timings[p]?.[key], before?.timings[p]?.[key], Boolean(before))),
+        )) ||
+      (taraweehOn && badTime(taraweeh.startTime, before?.taraweeh.startTime, false)) ||
+      (showJuma &&
+        juma.some((row, i) =>
+          (['azan', 'khutba', 'namaz'] as const).some((key) => badTime(row[key], before?.jumaTimings.sessions[i]?.[key], true)),
+        ))
+    return bad ? t('owner.badTime') : ''
+  }
+
+  const save = async () => {
+    const before = opened.current
+    if (editing && !before) {
+      setError(t('owner.notFound'))
+      return
+    }
+    const payload = buildPayload()
+    const problem = problemWith(payload, before?.payload ?? null)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    setSaving(true)
+    setError('')
     try {
-      if (editing && id) {
-        if (isAppAdmin(user)) await updateAdminMosque(id, payload)
-        else {
-          const saved = await updateAssignedMosque(id, {
-            name: payload.name,
-            nameHi: payload.nameHi,
-            nameUr: payload.nameUr,
-            nameAr: payload.nameAr,
-            address: payload.address,
-            addressHi: payload.addressHi,
-            addressUr: payload.addressUr,
-            addressAr: payload.addressAr,
-            area: payload.area,
-            phone: payload.phone,
-            sect: payload.sect,
-            lat: payload.lat,
-            lng: payload.lng,
-            capacity: payload.capacity,
-            timings: payload.timings,
+      if (before && id) {
+        const changes = changedFields(payload, before.payload)
+        if (Object.keys(changes).length === 0) {
+          // Nothing to save
+        } else if (isAppAdmin(user)) {
+          await updateAdminMosque(id, {
+            // A server from before partial updates blanks these when they are left out, so they always go along.
+            imams: payload.imams,
+            moazzins: payload.moazzins,
+            jumaTimings: before.mosque.jumaTimings ?? { azan: '', khutba: '', namaz: '', sessions: [EMPTY_JUMA] },
+            capacity: before.mosque.capacity ?? 0,
+            ...changes,
           })
+        } else {
+          const saved = await updateAssignedMosque(id, changes)
           if (saved.pendingReview?.length) showToast(t('owner.pendingReview'), 'information-circle-outline')
         }
-      } else await createAdminMosque({ ...payload, events: [], photos: [] })
+      } else {
+        await createAdminMosque({
+          ...payload,
+          nightTimings: {
+            tahajjud: { start: '12:30 AM', end: '4:40 AM' },
+            sehri: { start: '3:10 AM', end: '4:50 AM' },
+          },
+          events: [],
+          photos: [],
+        })
+      }
       if (router.canGoBack()) router.back()
       else router.replace('/admin')
     } catch (e) {

@@ -197,51 +197,73 @@ export function MosquesDesk() {
     setNightKey((key) => key + 1)
   }
 
-  const problems = form ? recordIssues({ ...form, nightTimings: night }, sessions) : []
+  /** The mosque as saved, or undefined for a new one. */
+  const savedMosque = form?.id ? mosques.find((mosque) => mosque.id === form.id) : undefined
+  const savedForm = savedMosque ? toForm(savedMosque) : null
+  // Gaps that were already in the record never block a small change; only new problems do.
+  const oldIssues = savedForm
+    ? recordIssues(
+        { ...savedForm, nightTimings: withDerivedNight(savedForm.nightTimings, derived) },
+        getJumaSessions(savedForm.jumaTimings),
+      )
+    : []
+  const problems = form
+    ? recordIssues({ ...form, nightTimings: night }, sessions).filter((issue) => !oldIssues.includes(issue))
+    : []
+
+  const payloadOf = (form: DeskMosque) => ({
+    name: form.name,
+    nameHi: form.nameHi || '',
+    nameUr: form.nameUr || '',
+    nameAr: form.nameAr || '',
+    address: form.address,
+    addressHi: form.addressHi || '',
+    addressUr: form.addressUr || '',
+    addressAr: form.addressAr || '',
+    area: form.area,
+    city: form.city,
+    phone: form.phone,
+    lat: Number(form.lat),
+    lng: Number(form.lng),
+    sect: form.sect,
+    capacity: Number(form.capacity) || 0,
+    imam: form.imamDetails?.name || form.imam,
+    imamDetails: form.imamDetails,
+    moazzinDetails: form.moazzinDetails,
+    jumaTimings: form.jumaTimings,
+    sermonLanguage: form.sermonLanguage,
+    facilities: form.facilities,
+    events: form.events,
+    photos: form.photos,
+    timings: form.timings,
+    nightTimings: night,
+    maghribOffsetMinutes: form.maghribOffsetMinutes ?? null,
+    isActive: form.isActive !== false,
+  })
 
   const save = async () => {
     if (!form) return
-    const blocking = recordIssues({ ...form, nightTimings: night }, sessions)
-    if (blocking.length) {
-      setError(blocking[0])
+    if (problems.length) {
+      setError(problems[0])
       return
     }
     setSaving(true)
     setError('')
     setNotice('')
-    const payload = {
-      name: form.name,
-      nameHi: form.nameHi || '',
-      nameUr: form.nameUr || '',
-      nameAr: form.nameAr || '',
-      address: form.address,
-      addressHi: form.addressHi || '',
-      addressUr: form.addressUr || '',
-      addressAr: form.addressAr || '',
-      area: form.area,
-      city: form.city,
-      phone: form.phone,
-      lat: Number(form.lat),
-      lng: Number(form.lng),
-      sect: form.sect,
-      capacity: Number(form.capacity) || 0,
-      imam: form.imamDetails?.name || form.imam,
-      imamDetails: form.imamDetails,
-      moazzinDetails: form.moazzinDetails,
-      jumaTimings: form.jumaTimings,
-      sermonLanguage: form.sermonLanguage,
-      facilities: form.facilities,
-      events: form.events,
-      photos: form.photos,
-      timings: form.timings,
-      nightTimings: night,
-      maghribOffsetMinutes: form.maghribOffsetMinutes ?? null,
-      isActive: form.isActive !== false,
-    }
+    const payload = payloadOf(form)
     try {
-      const exists = form.id && mosques.some((mosque) => mosque.id === form.id)
-      if (exists) await desk.updateMosque(String(form.id), payload)
-      else await desk.createMosque(payload)
+      if (savedForm) {
+        const before = payloadOf(savedForm)
+        // A server from before partial updates blanks these when they are left out, so they always go along.
+        const always = ['imam', 'imamDetails', 'moazzinDetails', 'jumaTimings', 'capacity', 'nightTimings']
+        const changes = Object.fromEntries(
+          Object.entries(payload).filter(
+            ([key, value]) =>
+              always.includes(key) || JSON.stringify(value) !== JSON.stringify(before[key as keyof typeof before]),
+          ),
+        ) as Partial<typeof payload>
+        await desk.updateMosque(String(form.id), changes)
+      } else await desk.createMosque(payload)
       setForm(null)
       await load()
       setNotice('Saved. The phone shows this after a refresh.')
@@ -312,7 +334,7 @@ export function MosquesDesk() {
                 </label>
                 <label className="c8">
                   Address (English)
-                  <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} required />
+                  <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} required={!savedMosque?.id || Boolean(savedMosque.address)} />
                 </label>
                 <label className="c4">
                   Phone

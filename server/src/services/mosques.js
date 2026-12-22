@@ -77,6 +77,24 @@ function parseStaffList(raw, fallback = null) {
   return []
 }
 
+/**
+ * The owner desk edits only the first imam and moazzin. This turns that into the full lists, so the
+ * mosque's other imams and moazzins stay. A blank name removes the first one.
+ */
+export function withFirstStaff(body, saved) {
+  const people = { ...body }
+  const lists = [
+    ['imams', body.imamDetails ?? (body.imam === undefined ? undefined : { name: body.imam })],
+    ['moazzins', body.moazzinDetails],
+  ]
+  for (const [key, first] of lists) {
+    if (body[key] !== undefined || first === undefined) continue
+    const [current, ...others] = parseStaffList(saved?.[key])
+    people[key] = first?.name ? [{ ...current, ...first }, ...others] : others
+  }
+  return people
+}
+
 export const COMMITTEE_ROLES = [
   'chairman', 'president', 'vice_president', 'secretary', 'joint_secretary',
   'treasurer', 'mutawalli', 'trustee', 'member',
