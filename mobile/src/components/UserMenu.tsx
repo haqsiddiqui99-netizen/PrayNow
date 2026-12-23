@@ -1,20 +1,28 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Modal, Pressable, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { userInitials } from '@/src/components/UserMenu.utils'
 import { HEADER_BUTTON_HEIGHT } from '@/src/constants/layout'
 import { paperColors } from '@/src/constants/theme'
 import { useAuth } from '@/src/context/AuthContext'
 import { useInbox } from '@/src/context/InboxContext'
-import { updateMyName } from '@/src/services/api'
+import { useEventWhen } from '@/src/hooks/useMosqueEvents'
+import { updateMyName, type AppNotification } from '@/src/services/api'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 
 export { userInitials } from '@/src/components/UserMenu.utils'
 
+const MENU_TOP = 96
+/** Room for the profile, the Notifications row, "mark all read" and Sign out around the list. */
+const MENU_REST = 230
+/** iOS can't show the message window until the menu has finished closing. */
+const IOS_CLOSE_MS = 400
+
 /**
- * Header account control: name, notifications, sign in and sign out. Appearance, language,
+ * Header account control: name, notifications (a list that opens inside the menu), sign in and sign out. Appearance, language,
  * changing the password and deleting the account are on the More page.
  */
 export function UserMenu() {
@@ -24,15 +32,21 @@ export function UserMenu() {
   const router = useRouter()
   const { user, isGuest, logout, adoptSession } = useAuth()
   const { t, digits } = useLanguage()
-  const { unreadCount } = useInbox()
+  const { unreadCount, notifications, loading, reload, markAllRead, openNotification } = useInbox()
+  const when = useEventWhen()
+  const insets = useSafeAreaInsets()
+  const { height } = useWindowDimensions()
+  const listHeight = Math.max(140, Math.min(380, height - MENU_TOP - MENU_REST - insets.bottom))
   const unread = user ? unreadCount : 0
   const [open, setOpen] = useState(false)
+  const [listOpen, setListOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [nameDraft, setNameDraft] = useState<string | null>(null)
   const [nameError, setNameError] = useState('')
 
   const close = () => {
     setOpen(false)
+    setListOpen(false)
     setNameDraft(null)
     setNameError('')
   }
@@ -63,8 +77,15 @@ export function UserMenu() {
   }
 
   const onNotifications = () => {
+    if (!listOpen) void reload()
+    setListOpen(!listOpen)
+  }
+
+  /** The message opens in its own window, as it does from a pop-up. */
+  const onMessage = (item: AppNotification) => {
     close()
-    router.push('/notifications')
+    if (Platform.OS === 'ios') setTimeout(() => openNotification(item), IOS_CLOSE_MS)
+    else openNotification(item)
   }
 
   const onSignIn = () => {
@@ -90,7 +111,7 @@ export function UserMenu() {
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
         <Pressable style={styles.backdrop} onPress={close}>
-          <Pressable style={styles.panel} onPress={(event) => event.stopPropagation()}>
+          <Pressable style={[styles.panel, listOpen && styles.panelWide]} onPress={(event) => event.stopPropagation()}>
             <View style={styles.profile}>
               <View style={styles.avatar}>
                 {user ? (
@@ -166,6 +187,7 @@ export function UserMenu() {
               style={({ pressed }) => [styles.menuRow, nameDraft !== null && styles.menuRowTop, pressed && styles.rowPressed]}
               onPress={onNotifications}
               accessibilityRole="button"
+              accessibilityState={{ expanded: listOpen }}
               accessibilityLabel={unread > 0 ? `${t('more.notifications')}, ${t('inbox.unread', { count: unread })}` : t('more.notifications')}>
               <Ionicons name="notifications-outline" size={18} color={paper.ink} />
               <Text style={styles.menuText}>{t('more.notifications')}</Text>
@@ -174,8 +196,48 @@ export function UserMenu() {
                   <Text style={styles.badgeText}>{unread > 99 ? `${digits(99)}+` : digits(unread)}</Text>
                 </View>
               ) : null}
-              <Ionicons name="chevron-forward" size={16} color={paper.muted} />
+              <Ionicons name={listOpen ? 'chevron-up' : 'chevron-down'} size={16} color={paper.muted} />
             </Pressable>
+
+            {listOpen ? (
+              <View style={styles.listBox}>
+                {user && unread > 0 ? (
+                  <Pressable onPress={() => void markAllRead()} hitSlop={6} accessibilityRole="button" style={styles.markAll}>
+                    <Text style={styles.markAllText}>{t('inbox.markAll')}</Text>
+                  </Pressable>
+                ) : null}
+                {user && notifications.length ? (
+                  <ScrollView style={{ maxHeight: listHeight }} nestedScrollEnabled>
+                    {notifications.map((item, index) => (
+                      <Pressable
+                        key={item.id}
+                        onPress={() => onMessage(item)}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [styles.message, index > 0 && styles.messageLine, pressed && styles.rowPressed]}>
+                        <View style={[styles.messageDot, item.read && styles.messageDotRead]} />
+                        <View style={styles.messageText}>
+                          <Text style={[styles.messageTitle, item.read && styles.messageTitleRead]} numberOfLines={2}>
+                            {item.announcement ? t(item.read || !item.voiceNotePath ? 'ann.title' : 'ann.missed') : item.title}
+                          </Text>
+                          {item.body && !item.announcement && !(item.voiceNotePath && item.body === 'Voice note') ? (
+                            <Text style={styles.messageSub} numberOfLines={1}>
+                              {item.body.replace(/\s*\n\s*/g, ' · ')}
+                            </Text>
+                          ) : null}
+                          <Text style={styles.messageMeta} numberOfLines={1}>
+                            {[when(new Date(item.createdAt)), item.mosqueName].filter(Boolean).join(' · ')}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                ) : user && loading ? (
+                  <ActivityIndicator color={paper.ink} style={styles.listLoading} />
+                ) : (
+                  <Text style={styles.listEmpty}>{t(user ? 'inbox.empty' : 'inbox.signInTitle')}</Text>
+                )}
+              </View>
+            ) : null}
 
             <Pressable
               style={({ pressed }) => [styles.authBtn, pressed && styles.rowPressed]}
@@ -243,7 +305,7 @@ const useStyles = makeStyles(({ mode }) => {
     backgroundColor: 'rgba(15,23,42,0.35)',
     justifyContent: 'flex-start',
     alignItems: 'flex-end',
-    paddingTop: 96,
+    paddingTop: MENU_TOP,
     paddingRight: 16,
   },
   panel: {
@@ -255,6 +317,21 @@ const useStyles = makeStyles(({ mode }) => {
     borderColor: paper.line,
     overflow: 'hidden',
   },
+  panelWide: { width: 330 },
+  listBox: { borderBottomWidth: 1, borderBottomColor: paper.line },
+  markAll: { alignSelf: 'flex-end', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4 },
+  markAllText: { fontFamily: 'Figtree_700Bold', fontSize: 12, color: paper.ink },
+  message: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 11, paddingHorizontal: 14 },
+  messageLine: { borderTopWidth: 1, borderTopColor: paper.line },
+  messageDot: { width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: '#D93A2B' },
+  messageDotRead: { backgroundColor: 'transparent' },
+  messageText: { flex: 1, minWidth: 0, gap: 2 },
+  messageTitle: { fontFamily: 'Figtree_700Bold', fontSize: 13.5, lineHeight: 18, color: paper.ink },
+  messageTitleRead: { fontFamily: 'Figtree_600SemiBold' },
+  messageSub: { fontFamily: 'Figtree_500Medium', fontSize: 12.5, lineHeight: 17, color: paper.ink },
+  messageMeta: { fontFamily: 'Figtree_500Medium', fontSize: 11.5, lineHeight: 15, color: paper.muted },
+  listLoading: { marginVertical: 22 },
+  listEmpty: { padding: 16, fontFamily: 'Figtree_500Medium', fontSize: 12.5, lineHeight: 18, color: paper.muted },
   profile: {
     flexDirection: 'row',
     alignItems: 'center',
