@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { addMaghribToday } from './maghribSunset.js'
 
 const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 
@@ -24,14 +25,15 @@ export async function fetchMosqueRows(client, { activeOnly = true } = {}) {
     const { timingRows, night } = await loadMosqueExtras(client, row.id)
     result.push(mapMosqueRow(row, timingRows, night))
   }
-  return result
+  return addMaghribToday(client, result)
 }
 
 export async function fetchMosqueById(client, id) {
   const { rows } = await client.query(`SELECT * FROM mosques WHERE id = $1`, [id])
   if (!rows[0]) return null
   const { timingRows, night } = await loadMosqueExtras(client, rows[0].id)
-  return mapMosqueRow(rows[0], timingRows, night)
+  const [mosque] = await addMaghribToday(client, [mapMosqueRow(rows[0], timingRows, night)])
+  return mosque
 }
 
 /** Age 1-120 or null. */
@@ -324,7 +326,14 @@ export function mosqueFieldsFromBody(body) {
 export async function upsertMosqueTimings(client, mosqueId, timings) {
   for (const prayer of PRAYERS) {
     const slot = timings[prayer]
-    if (!slot?.azan && !slot?.jamat) continue
+    if (!slot) continue
+    if (!slot.azan && !slot.jamat) {
+      // Both boxes were emptied, so the prayer has no time any more.
+      if (slot.azan === '' && slot.jamat === '') {
+        await client.query(`DELETE FROM mosque_timings WHERE mosque_id = $1 AND prayer_name = $2`, [mosqueId, prayer])
+      }
+      continue
+    }
     await client.query(
       `INSERT INTO mosque_timings (id, mosque_id, prayer_name, prayer_start, azan, jamat, prayer_end)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -384,6 +393,20 @@ export async function saveMaghribOffset(client, mosqueId, value) {
     `UPDATE mosques SET maghrib_offset_minutes = $2, updated_at = NOW() WHERE id = $1`,
     [mosqueId, offset],
   )
+}
+
+/**
+ * The prayer-times pages have no "after sunset" box. When someone types a new Maghrib azan there,
+ * that clock time is what they want, so it replaces the sunset setting.
+ */
+export async function useTypedMaghrib(client, mosqueId, timings) {
+  const azan = String(timings?.Maghrib?.azan || '').trim()
+  if (!azan) return
+  const { rows } = await client.query(
+    `SELECT azan FROM mosque_timings WHERE mosque_id = $1 AND prayer_name = 'Maghrib'`,
+    [mosqueId],
+  )
+  if (azan !== String(rows[0]?.azan || '').trim()) await saveMaghribOffset(client, mosqueId, null)
 }
 
 export const VENUE_TYPES = ['mosque', 'juma_only', 'taraweeh_only', 'musalla']

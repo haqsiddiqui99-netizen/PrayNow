@@ -105,5 +105,7 @@ export interface Mosque {
   nightTimings: NightTimings
   /** Maghrib azan is sunset plus this many minutes. Null when the mosque prints a clock instead. */
   maghribOffsetMinutes?: number | null
+  /** Today's Maghrib worked out from sunset, sent only when the mosque follows sunset. */
+  maghribToday?: { azan: string; jamat: string }
   taraweeh?: TaraweehSettings
 }

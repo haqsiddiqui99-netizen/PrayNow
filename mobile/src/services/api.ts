@@ -294,6 +294,8 @@ export async function updateManagerMosqueTimings(
   mosqueId: string,
   body: {
     timings?: MosqueTimings
+    /** Minutes after sunset for Maghrib azan. Null goes back to the saved clock time. */
+    maghribOffsetMinutes?: number | null
     nightTimings?: NightTimings
     jumaTimings?: {
       azan?: string

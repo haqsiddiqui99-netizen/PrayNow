@@ -4,12 +4,11 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native'
-import { TimePickerField } from '@/src/components/TimePickerField'
+import { CompactTime, JumaTimeFields, PrayerTimeFields, useSaveAfterTyping } from '@/src/components/PrayerTimeFields'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { useTheme } from '@/src/context/ThemeContext'
@@ -18,7 +17,6 @@ import { fetchManagerMosques, updateManagerMosqueTimings, updateMosqueTaraweeh }
 import type { JumaSession, Mosque, MosqueTimings, PrayerName, TaraweehSettings } from '@/src/types'
 import { getJumaSessions, toJumaTimingsPayload } from '@/src/utils/jumaTimings'
 
-const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 const TARAWEH_NIGHTS = [10, 15, 20, 27, 29] as const
 const TARAWEH_RAKAHS = [8, 20] as const
 const DEFAULT_TARAWEH: TaraweehSettings = {
@@ -32,7 +30,7 @@ const DEFAULT_TARAWEH: TaraweehSettings = {
 export default function EditTimingsScreen() {
   const styles = useStyles()
   const { colors } = useTheme()
-  const { t, prayerName, placeName, mosqueName, digits } = useLanguage()
+  const { t, mosqueName, digits } = useLanguage()
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   const [mosque, setMosque] = useState<Mosque | null>(null)
@@ -40,6 +38,7 @@ export default function EditTimingsScreen() {
   const [jumaSessions, setJumaSessions] = useState<JumaSession[]>([
     { azan: '', khutba: '', namaz: '' },
   ])
+  const [maghribOffset, setMaghribOffset] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -54,6 +53,7 @@ export default function EditTimingsScreen() {
         setMosque(found)
         if (found) {
           setTimings(found.timings)
+          setMaghribOffset(found.maghribOffsetMinutes == null ? '' : String(found.maghribOffsetMinutes))
           setJumaSessions(
             getJumaSessions(found.jumaTimings, found.timings?.Dhuhr?.azan || ''),
           )
@@ -67,17 +67,10 @@ export default function EditTimingsScreen() {
     })()
   }, [id, t])
 
-  const updateJuma = (index: number, field: keyof JumaSession, value: string) => {
-    setJumaSessions((prev) => prev.map((s, i) => (i === index ? { ...s, [field]: value } : s)))
-  }
-
-  const addJumaRow = () => {
-    setJumaSessions((prev) => [...prev, { azan: '', khutba: '', namaz: '' }])
-  }
-
-  const removeJumaRow = (index: number) => {
-    setJumaSessions((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)))
-  }
+  const setTime = (prayer: PrayerName, slot: 'azan' | 'jamat', next: string) =>
+    setTimings((prev) =>
+      prev && { ...prev, [prayer]: { ...prev[prayer], [slot]: next, ...(slot === 'azan' ? { start: next } : null) } },
+    )
 
   const save = async () => {
     if (!mosque || !timings) return
@@ -94,6 +87,7 @@ export default function EditTimingsScreen() {
       }
       await updateManagerMosqueTimings(mosque.id, {
         timings,
+        maghribOffsetMinutes: maghribOffset === '' ? null : Number(maghribOffset),
         jumaTimings: toJumaTimingsPayload(jumaSessions),
       })
       setOk(t('admin.saved'))
@@ -107,6 +101,8 @@ export default function EditTimingsScreen() {
       setSaving(false)
     }
   }
+
+  const saveTyped = useSaveAfterTyping(() => void save())
 
   if (loading) {
     return (
@@ -130,95 +126,18 @@ export default function EditTimingsScreen() {
         {mosqueName(mosque)}
       </Text>
 
-      <View style={styles.card}>
-        <View style={styles.colHead}>
-          <Text style={[styles.colLabel, styles.nameCol]}>{t('admin.prayer')}</Text>
-          <Text style={styles.colLabel}>{t('admin.azan')}</Text>
-          <Text style={styles.colLabel}>{t('mosque.jamat')}</Text>
-        </View>
-
-        {PRAYERS.map((p, index) => (
-          <View key={p} style={[styles.row, index % 2 === 1 && styles.rowAlt]}>
-            <Text style={[styles.prayerName, styles.nameCol]} numberOfLines={1}>
-              {prayerName(p)}
-            </Text>
-            <TimePickerField
-              label={t('admin.slotA11y', { name: prayerName(p), slot: t('admin.azan') })}
-              layout="inline"
-              hideLabel
-              value={timings[p].azan}
-              onChange={(v) =>
-                setTimings({
-                  ...timings,
-                  [p]: { ...timings[p], azan: v, start: v },
-                })
-              }
-            />
-            <TimePickerField
-              label={t('admin.slotA11y', { name: prayerName(p), slot: t('mosque.jamat') })}
-              layout="inline"
-              hideLabel
-              value={timings[p].jamat}
-              onChange={(v) =>
-                setTimings({
-                  ...timings,
-                  [p]: { ...timings[p], jamat: v },
-                })
-              }
-            />
-          </View>
-        ))}
+      <View style={[styles.card, styles.timesCard]}>
+        <Text style={styles.timesHint}>{t('addMosque.timingsHint')}</Text>
+        <PrayerTimeFields
+          timings={timings}
+          onTime={setTime}
+          maghribOffset={maghribOffset}
+          onMaghribOffset={setMaghribOffset}
+        />
       </View>
 
-      <Text style={styles.sectionTitle}>{t('admin.jumaFriday')}</Text>
-      <View style={[styles.card, styles.jumaCard]}>
-        <View style={styles.colHead}>
-          <Text style={[styles.colLabel, styles.nameCol]}>{t('admin.sitting')}</Text>
-          <Text style={styles.colLabel}>{t('admin.azan')}</Text>
-          <Text style={styles.colLabel}>{t('admin.khutba')}</Text>
-          <Text style={styles.colLabel}>{t('mosque.jamat')}</Text>
-          <View style={styles.removeSlot} />
-        </View>
-
-        {jumaSessions.map((session, index) => (
-          <View key={`juma-edit-${index}`} style={[styles.row, styles.jumaRow]}>
-            <Text style={[styles.prayerName, styles.nameCol]} numberOfLines={1}>
-              {jumaSessions.length > 1 ? digits(index + 1) : prayerName('juma')}
-            </Text>
-            <TimePickerField
-              label={t('admin.slotA11y', { name: prayerName('juma'), slot: t('admin.azan') })}
-              layout="inline"
-              hideLabel
-              value={session.azan}
-              onChange={(v) => updateJuma(index, 'azan', v)}
-            />
-            <TimePickerField
-              label={t('admin.slotA11y', { name: prayerName('juma'), slot: t('admin.khutba') })}
-              layout="inline"
-              hideLabel
-              value={session.khutba}
-              onChange={(v) => updateJuma(index, 'khutba', v)}
-            />
-            <TimePickerField
-              label={t('admin.slotA11y', { name: prayerName('juma'), slot: t('mosque.jamat') })}
-              layout="inline"
-              hideLabel
-              value={session.namaz}
-              onChange={(v) => updateJuma(index, 'namaz', v)}
-            />
-            {jumaSessions.length > 1 ? (
-              <Pressable style={styles.removeBtn} onPress={() => removeJumaRow(index)} hitSlop={6}>
-                <Text style={styles.removeText}>×</Text>
-              </Pressable>
-            ) : (
-              <View style={styles.removeSlot} />
-            )}
-          </View>
-        ))}
-
-        <Pressable style={styles.addJuma} onPress={addJumaRow}>
-          <Text style={styles.addJumaText}>{t('admin.addJuma')}</Text>
-        </Pressable>
+      <View style={[styles.card, styles.timesCard, styles.jumaCard]}>
+        <JumaTimeFields sessions={jumaSessions} onChange={setJumaSessions} />
       </View>
 
       <Text style={styles.sectionTitle}>{t('admin.taraweeh')}</Text>
@@ -233,7 +152,10 @@ export default function EditTimingsScreen() {
             {taraweeh.enabled ? t('admin.taraweehOn') : t('admin.taraweehOff')}
           </Text>
         </Pressable>
-        <TimePickerField
+        <Text style={styles.fieldLabel}>{t('admin.starts')}</Text>
+        <CompactTime
+          required
+          periodHint="PM"
           label={t('admin.starts')}
           value={taraweeh.startTime}
           onChange={(startTime) => setTaraweeh((prev) => ({ ...prev, startTime }))}
@@ -303,7 +225,7 @@ export default function EditTimingsScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {ok ? <Text style={styles.ok}>{ok}</Text> : null}
 
-      <Pressable style={styles.save} disabled={saving} onPress={() => void save()}>
+      <Pressable style={styles.save} disabled={saving} onPress={saveTyped}>
         <Text style={styles.saveText}>{saving ? t('admin.saving') : t('admin.saveTimings')}</Text>
       </Pressable>
     </ScrollView>
@@ -331,61 +253,9 @@ const useStyles = makeAdminStyles(({ colors }) => ({
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  jumaCard: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
-  },
-  colHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  colLabel: {flex: 1,
-    fontSize: 10,
-    fontWeight: '800',
-    color: colors.primary,
-    textTransform: 'uppercase',
-    textAlign: 'center',
-  },
-  nameCol: { flex: 0.85, textAlign: 'left' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 5,
-    paddingHorizontal: 2,
-  },
-  rowAlt: { backgroundColor: 'rgba(148,163,184,0.08)', borderRadius: 8 },
-  jumaRow: { backgroundColor: 'transparent' },
-  prayerName: {flex: 0.85,
-    fontWeight: '800',
-    color: colors.primary,
-    fontSize: 13,
-  },
-  removeSlot: { width: 22 },
-  removeBtn: {
-    width: 22,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  removeText: {color: colors.accent, fontWeight: '800', fontSize: 18, lineHeight: 20 },
-  addJuma: {
-    marginTop: 4,
-    marginBottom: 4,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.primary,
-    alignItems: 'center',
-    backgroundColor: colors.surface2,
-  },
-  addJumaText: {color: colors.primary, fontWeight: '800', fontSize: 12 },
+  timesCard: { paddingHorizontal: 12, paddingVertical: 10 },
+  timesHint: { fontSize: 12, lineHeight: 17, color: colors.textMuted, marginHorizontal: 4 },
+  jumaCard: { marginTop: 10 },
   save: {
     marginTop: 12,
     backgroundColor: colors.primary,

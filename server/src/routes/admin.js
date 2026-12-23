@@ -12,6 +12,7 @@ import {
   saveTaraweehSettings,
   upsertNightTimings,
   saveMaghribOffset,
+  useTypedMaghrib,
   mosqueFieldsFromBody,
   withFirstStaff,
   userCanManageMosque,
@@ -363,6 +364,7 @@ router.put('/admin/mosques/:id/timings', authMiddleware, requireRole('admin'), a
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
     const dbId = await resolveMosqueDbId(client, req.params.id)
     if (!dbId) return res.status(404).json({ error: 'Not found' })
+    await useTypedMaghrib(client, dbId, req.body.timings || req.body)
     await upsertMosqueTimings(client, dbId, req.body.timings || req.body)
     const mosque = await fetchMosqueById(client, dbId)
     try {
@@ -778,6 +780,16 @@ router.put('/manager/mosques/:id/timings', authMiddleware, requireRole('admin', 
     if (!dbId) return res.status(404).json({ error: 'Not found' })
     const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
     if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+    // The app sends the sunset setting with the times. Older versions only know the clock time.
+    if (Object.prototype.hasOwnProperty.call(req.body, 'maghribOffsetMinutes')) {
+      const minutes = req.body.maghribOffsetMinutes
+      if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 0 && minutes <= 45)) {
+        return res.status(400).json({ error: 'Maghrib minutes after sunset must be a whole number from 0 to 45' })
+      }
+      await saveMaghribOffset(client, dbId, minutes)
+    } else {
+      await useTypedMaghrib(client, dbId, req.body.timings || req.body)
+    }
     await upsertMosqueTimings(client, dbId, req.body.timings || req.body)
     await upsertNightTimings(client, dbId, req.body.nightTimings)
     const juma = req.body.jumaTimings

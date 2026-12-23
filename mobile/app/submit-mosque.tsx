@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { showToast } from '@/src/components/AppToast'
 import { PageHeader, pageBackground } from '@/src/components/PageHeader'
+import { CompactTime, JumaTimeFields } from '@/src/components/PrayerTimeFields'
 import { CONTACT_SELF, RequestPeople, contactPerson, type RequestPerson } from '@/src/components/RequestPeople'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -67,7 +68,6 @@ type JumaDraft = { azan: string; khutba: string; namaz: string }
 const blankJuma = (): JumaDraft => ({ azan: '', khutba: '', namaz: '' })
 /** Matches the server's limit. */
 const MAX_JUMA = 4
-const JUMA_PARTS = ['azan', 'khutba', 'namaz'] as const
 
 function previewClock(raw: string) {
   const digits = raw.replace(/\D/g, '').slice(0, 4)
@@ -89,132 +89,6 @@ function commitClock(raw: string, period: 'AM' | 'PM') {
   const minute = Number(minuteDigits)
   if (hour < 1 || hour > 12 || minute > 59) return ''
   return `${hour}:${String(minute).padStart(2, '0')} ${period}`
-}
-
-function partsOf(value: string) {
-  const match = value.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
-  if (!match) return null
-  const hour = Number(match[1])
-  const minute = Number(match[2])
-  if (hour < 1 || hour > 12 || minute > 59) return null
-  return { hour, minute, period: match[3].toUpperCase() as 'AM' | 'PM' }
-}
-
-function clockOf(hour: number, minute: number, period: 'AM' | 'PM') {
-  return `${hour}:${String(minute).padStart(2, '0')} ${period}`
-}
-
-/**
- * Hours are 1–12. Typing into a box that is already full starts it again from the new digit,
- * so a time can be changed without deleting it first.
- */
-function hourDigits(text: string) {
-  let digits = text.replace(/\D/g, '').replace(/^0+/, '')
-  if (digits.length > 2 || (digits.length === 2 && Number(digits) > 12)) digits = digits.slice(-1)
-  return digits === '0' ? '' : digits
-}
-
-/** Minutes are 00–59. Like the hour, a digit typed into a full box starts it again. */
-function minuteDigits(text: string) {
-  let digits = text.replace(/\D/g, '')
-  if (digits.length > 2 || (digits.length === 2 && Number(digits) > 59)) digits = digits.slice(-1)
-  return digits.length === 1 && Number(digits) > 5 ? `0${digits}` : digits
-}
-
-function CompactTime({
-  value,
-  onChange,
-  periodHint,
-}: {
-  value: string
-  onChange: (next: string) => void
-  periodHint: 'AM' | 'PM'
-}) {
-  const styles = useStyles()
-  const { mode } = useTheme()
-  const ink = inkColor(mode)
-  const parsed = partsOf(value)
-  const [hourText, setHourText] = useState(parsed ? String(parsed.hour) : '')
-  const [minuteText, setMinuteText] = useState(parsed ? String(parsed.minute).padStart(2, '0') : '')
-  const [period, setPeriod] = useState<'AM' | 'PM'>(parsed?.period ?? periodHint)
-  const placeholder = mode === 'dark' ? '#8F9BC0' : '#9AA3AE'
-
-  useEffect(() => {
-    const next = partsOf(value)
-    setHourText(next ? String(next.hour) : '')
-    setMinuteText(next ? String(next.minute).padStart(2, '0') : '')
-    if (next) setPeriod(next.period)
-  }, [value])
-
-  const revert = () => {
-    const saved = partsOf(value)
-    setHourText(saved ? String(saved.hour) : '')
-    setMinuteText(saved ? String(saved.minute).padStart(2, '0') : '')
-  }
-
-  const finish = (nextHour: string, nextMinute: string, nextPeriod: 'AM' | 'PM') => {
-    const hour = hourDigits(nextHour)
-    // An hour alone means on the hour: "5" is 5:00.
-    const minute = hour && !nextMinute ? '00' : minuteDigits(nextMinute)
-    setHourText(hour)
-    setMinuteText(minute)
-    if (!hour && !minute) {
-      onChange('')
-      return
-    }
-    const hourNumber = Number(hour)
-    const minuteNumber = minute === '' ? NaN : Number(minute)
-    if (hourNumber >= 1 && hourNumber <= 12 && minuteNumber >= 0 && minuteNumber <= 59) {
-      onChange(clockOf(hourNumber, minuteNumber, nextPeriod))
-      return
-    }
-    revert()
-  }
-
-  return (
-    <View style={styles.compact}>
-      <TextInput
-        value={hourText}
-        onChangeText={(text) => {
-          const next = hourDigits(text)
-          setHourText(next)
-          if (next && minuteText.length === 2) finish(next, minuteText, period)
-        }}
-        onBlur={() => finish(hourText, minuteText, period)}
-        selectTextOnFocus
-        keyboardType="number-pad"
-        placeholder="5"
-        placeholderTextColor={placeholder}
-        style={[styles.compactHour, { color: ink }]}
-      />
-      <Text style={[styles.compactColon, { color: ink }]}>:</Text>
-      <TextInput
-        value={minuteText}
-        onChangeText={(text) => {
-          const next = minuteDigits(text)
-          setMinuteText(next)
-          // Saved as soon as it is complete, so sending straight from this box keeps the time.
-          if (hourText && next.length === 2) finish(hourText, next, period)
-        }}
-        onBlur={() => finish(hourText, minuteText, period)}
-        selectTextOnFocus
-        keyboardType="number-pad"
-        placeholder="00"
-        placeholderTextColor={placeholder}
-        style={[styles.compactMinute, { color: ink }]}
-      />
-      <Pressable
-        hitSlop={6}
-        onPress={() => {
-          const next = period === 'AM' ? 'PM' : 'AM'
-          setPeriod(next)
-          if (hourText) finish(hourText, minuteText, next)
-        }}
-        style={styles.compactPeriod}>
-        <Text style={[styles.compactPeriodText, { color: ink }]}>{period}</Text>
-      </Pressable>
-    </View>
-  )
 }
 
 function TimeChip({
@@ -753,51 +627,7 @@ export default function SubmitMosqueScreen() {
               <Text style={styles.hint}>{t('addMosque.maghribHint')}</Text>
 
               <View style={styles.jumaWrap}>
-                {jumas.map((juma, index) => {
-                  const label = jumas.length > 1 ? `${prayerName('Juma')} ${index + 1}` : prayerName('Juma')
-                  return (
-                    <View key={index} style={[styles.jumaBlock, index > 0 && styles.jumaBlockBorder]}>
-                      <View style={styles.jumaHead}>
-                        <Text style={styles.timeName}>{label}</Text>
-                        {jumas.length > 1 ? (
-                          <Pressable
-                            onPress={() => setJumas((prev) => prev.filter((_, i) => i !== index))}
-                            hitSlop={8}
-                            accessibilityRole="button"
-                            accessibilityLabel={t('addMosque.removeJuma', { name: label })}
-                            style={styles.jumaRemove}>
-                            <Ionicons name="close" size={16} color={ink} />
-                          </Pressable>
-                        ) : null}
-                      </View>
-                      <View style={styles.jumaCells}>
-                        {JUMA_PARTS.map((part) => (
-                          <View key={part} style={styles.jumaCell}>
-                            <Text style={styles.jumaCellHead}>
-                              {part === 'azan' ? t('mosque.azan') : part === 'khutba' ? t('mosque.khutbah') : t('mosque.namaz')}
-                            </Text>
-                            <CompactTime
-                              value={juma[part]}
-                              periodHint="PM"
-                              onChange={(next) =>
-                                setJumas((prev) => prev.map((j, i) => (i === index ? { ...j, [part]: next } : j)))
-                              }
-                            />
-                          </View>
-                        ))}
-                      </View>
-                    </View>
-                  )
-                })}
-                {jumas.length < MAX_JUMA ? (
-                  <Pressable
-                    onPress={() => setJumas((prev) => [...prev, blankJuma()])}
-                    accessibilityRole="button"
-                    style={styles.jumaAdd}>
-                    <Ionicons name="add" size={16} color={ink} />
-                    <Text style={styles.jumaAddText}>{t('addMosque.addJuma')}</Text>
-                  </Pressable>
-                ) : null}
+                <JumaTimeFields sessions={jumas} onChange={setJumas} max={MAX_JUMA} />
                 <Text style={styles.hint}>{t('addMosque.jumaHint')}</Text>
               </View>
             </Section>
@@ -1148,48 +978,9 @@ const useStyles = makeStyles(({ mode }) => {
       textTransform: 'uppercase',
       color: muted,
     },
-    compact: {
-      alignSelf: 'flex-start',
-      flexDirection: 'row',
-      alignItems: 'center',
-      height: 36,
-      borderRadius: 10,
-      borderWidth: 1,
-      borderColor: line,
-      backgroundColor: dark ? '#0F152A' : '#F7F5F1',
-      paddingLeft: 6,
-    },
-    compactHour: { width: 26, padding: 0, textAlign: 'center', fontFamily: 'Figtree_700Bold', fontSize: 15 },
-    compactMinute: { width: 26, padding: 0, textAlign: 'center', fontFamily: 'Figtree_700Bold', fontSize: 15 },
-    compactColon: { fontFamily: 'Figtree_700Bold', fontSize: 15 },
-    compactPeriod: { paddingHorizontal: 7, paddingVertical: 8 },
-    compactPeriodText: { fontFamily: 'Figtree_700Bold', fontSize: 12 },
     timeRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 6 },
     maghribName: { width: 72, fontFamily: 'Figtree_700Bold', fontSize: 13, color: ink },
-    timeName: { fontFamily: 'Figtree_700Bold', fontSize: 14, color: ink },
     jumaWrap: { marginTop: 14, paddingTop: 6, borderTopWidth: 1, borderTopColor: line },
-    jumaBlock: { paddingVertical: 8 },
-    jumaBlockBorder: { borderTopWidth: 1, borderTopColor: line },
-    jumaHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 },
-    jumaRemove: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: dark ? '#1E2745' : '#EFECE6' },
-    // Three times in a row; on a narrow phone the last one moves to the next line.
-    jumaCells: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 8, marginTop: 6 },
-    jumaCell: { gap: 4 },
-    jumaCellHead: { fontFamily: 'Figtree_700Bold', fontSize: 10.5, letterSpacing: 0.6, textTransform: 'uppercase', color: muted },
-    jumaAdd: {
-      alignSelf: 'flex-start',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      marginTop: 6,
-      marginBottom: 8,
-      paddingVertical: 8,
-      paddingHorizontal: 14,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: line,
-    },
-    jumaAddText: { fontFamily: 'Figtree_700Bold', fontSize: 13, color: ink },
     timeChip: {
       flex: 1,
       flexDirection: 'row',

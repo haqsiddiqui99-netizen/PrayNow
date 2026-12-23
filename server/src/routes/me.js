@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { getPool } from '../db/pool.js'
 import { authMiddleware, optionalAuthMiddleware } from '../middleware/auth.js'
 import { fetchMosqueById, resolveMosqueDbId } from '../services/mosques.js'
+import { showMaghribToday } from '../services/maghribSunset.js'
 import {
   MAX_PHOTOS,
   MAX_PHOTO_BYTES,
@@ -80,7 +81,7 @@ function remindersFromRow(row) {
 
 function reminderMosque(mosque) {
   if (!mosque) return null
-  return { name: mosque.name, timings: mosque.timings, jumaTimings: mosque.jumaTimings, taraweeh: mosque.taraweeh, venueType: mosque.venueType }
+  return { name: mosque.name, timings: showMaghribToday(mosque).timings, jumaTimings: mosque.jumaTimings, taraweeh: mosque.taraweeh, venueType: mosque.venueType }
 }
 
 function normalizeReminders(body) {

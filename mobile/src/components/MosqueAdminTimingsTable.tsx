@@ -46,13 +46,16 @@ export function MosqueAdminTimingsTable({ mosque, showHeader = true }: Props) {
           <Text style={[styles.cell, styles.head]}>{t('mosque.jamat')}</Text>
         </View>
 
-        {PRAYERS.map((p, index) => (
+        {PRAYERS.map((p, index) => {
+          const slot = (p === 'Maghrib' && mosque.maghribToday) || mosque.timings?.[p]
+          return (
           <View key={p} style={[styles.row, index % 2 === 1 && styles.rowAlt]}>
             <Text style={[styles.cell, styles.prayerCol, styles.prayerName]}>{prayerName(p)}</Text>
-            <Text style={[styles.cell, styles.timeCell]}>{mosque.timings?.[p]?.azan ? formatClock(mosque.timings[p].azan) : '—'}</Text>
-            <Text style={[styles.cell, styles.timeCell]}>{mosque.timings?.[p]?.jamat ? formatClock(mosque.timings[p].jamat) : '—'}</Text>
+            <Text style={[styles.cell, styles.timeCell]}>{slot?.azan ? formatClock(slot.azan) : '—'}</Text>
+            <Text style={[styles.cell, styles.timeCell]}>{slot?.jamat ? formatClock(slot.jamat) : '—'}</Text>
           </View>
-        ))}
+          )
+        })}
       </View>
 
       <View style={[styles.card, styles.jumaCard]}>

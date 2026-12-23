@@ -20,7 +20,7 @@ import { MosqueDonationDetails, type DonationSetup } from '@/src/components/Mosq
 import { MosqueDonationsManager } from '@/src/components/MosqueDonationsManager'
 import { MosqueNeedsManager } from '@/src/components/MosqueNeeds'
 import { TabLiveButton } from '@/src/components/MosqueTabCard'
-import { TimePickerField } from '@/src/components/TimePickerField'
+import { CompactTime, JumaTimeFields, PrayerTimeFields, useSaveAfterTyping } from '@/src/components/PrayerTimeFields'
 import { VoiceNotePlayer } from '@/src/components/VoiceNotePlayer'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -153,6 +153,7 @@ export default function MyMosqueTab() {
   const [alertNote, setAlertNote] = useState('')
 
   const [timings, setTimings] = useState<MosqueTimings | null>(null)
+  const [maghribOffset, setMaghribOffset] = useState('')
   const [jumaSessions, setJumaSessions] = useState<JumaSession[]>([{ azan: '', khutba: '', namaz: '' }])
   const [taraweeh, setTaraweeh] = useState<TaraweehSettings>(DEFAULT_TARAWEH)
   const [editing, setEditing] = useState(false)
@@ -182,6 +183,7 @@ export default function MyMosqueTab() {
   const applyMosque = useCallback((next: Mosque) => {
     setMosque(next)
     setTimings(next.timings)
+    setMaghribOffset(next.maghribOffsetMinutes == null ? '' : String(next.maghribOffsetMinutes))
     setJumaSessions(getJumaSessions(next.jumaTimings, next.timings?.Dhuhr?.azan || ''))
     setTaraweeh({ ...DEFAULT_TARAWEH, ...next.taraweeh })
     setFeatures(featureRows(next))
@@ -345,6 +347,7 @@ export default function MyMosqueTab() {
       await updateMosqueTaraweeh(mosque.id, nextTaraweeh)
       const saved = await updateManagerMosqueTimings(mosque.id, {
         timings,
+        maghribOffsetMinutes: maghribOffset === '' ? null : Number(maghribOffset),
         jumaTimings: toJumaTimingsPayload(jumaSessions),
       })
       applyMosque({ ...saved, taraweeh: nextTaraweeh })
@@ -356,6 +359,13 @@ export default function MyMosqueTab() {
       setSavingTimes(false)
     }
   }
+
+  const saveTyped = useSaveAfterTyping(() => void saveTimes())
+
+  const setTime = (prayer: PrayerName, slot: 'azan' | 'jamat', next: string) =>
+    setTimings((prev) =>
+      prev && { ...prev, [prayer]: { ...prev[prayer], [slot]: next, ...(slot === 'azan' ? { start: next } : null) } },
+    )
 
   const saveFeatures = async (next: FeatureRow[], changeNote: string) => {
     if (!mosque) return
@@ -574,7 +584,7 @@ export default function MyMosqueTab() {
               <View style={styles.sectionTitleWrap}>
                 <Text style={styles.sectionTitle}>{t('admin.prayerTimes')}</Text>
                 <Text style={styles.sectionSub}>
-                  {editing ? t('admin.tapTime') : t('admin.todaySee')}
+                  {editing ? t('addMosque.timingsHint') : t('admin.todaySee')}
                 </Text>
               </View>
               {editing ? (
@@ -582,7 +592,7 @@ export default function MyMosqueTab() {
                   <Pressable onPress={cancelEdit} hitSlop={6}>
                     <Text style={styles.cancelText}>{t('admin.cancel')}</Text>
                   </Pressable>
-                  <Pressable style={styles.editBtn} disabled={savingTimes} onPress={() => void saveTimes()}>
+                  <Pressable style={styles.editBtn} disabled={savingTimes} onPress={saveTyped}>
                     <Ionicons name="checkmark" size={14} color={onInk} />
                     <Text style={styles.editBtnText}>{savingTimes ? t('admin.saving') : t('admin.save')}</Text>
                   </Pressable>
@@ -595,92 +605,58 @@ export default function MyMosqueTab() {
               )}
             </View>
 
-            <View style={styles.rowHead}>
-              <Text style={styles.rowHeadName}>{t('admin.prayer')}</Text>
-              <Text style={styles.rowHeadTime}>{t('admin.azan')}</Text>
-              <Text style={styles.rowHeadTime}>{t('admin.namaz')}</Text>
-            </View>
-            {PRAYERS.map((name) => {
-              const active = name === focus
-              return (
-                <View key={name} style={styles.row}>
-                  <Text style={[styles.rowName, editing && styles.rowNameEdit, active && styles.rowNow]} numberOfLines={1}>
-                    {prayerName(name)}
-                  </Text>
-                  {editing ? (
-                    <View style={styles.editCells}>
-                      <TimePickerField
-                        label={`${name} azan`}
-                        layout="inline"
-                        hideLabel
-                        value={timings[name].azan}
-                        onChange={(azan) => setTimings({ ...timings, [name]: { ...timings[name], azan, start: azan } })}
-                      />
-                      <TimePickerField
-                        label={`${name} namaz`}
-                        layout="inline"
-                        hideLabel
-                        value={timings[name].jamat}
-                        onChange={(jamat) => setTimings({ ...timings, [name]: { ...timings[name], jamat } })}
-                      />
-                    </View>
-                  ) : (
-                    <>
-                      <Text style={[styles.rowTime, active && styles.rowNow]}>{timings[name].azan || '—'}</Text>
-                      <Text style={[styles.rowTime, active && styles.rowNow]}>{timings[name].jamat || '—'}</Text>
-                    </>
-                  )}
+            {editing ? (
+              <View style={styles.timesEdit}>
+                <PrayerTimeFields
+                  timings={timings}
+                  onTime={setTime}
+                  maghribOffset={maghribOffset}
+                  onMaghribOffset={setMaghribOffset}
+                />
+                <View style={styles.jumaEdit}>
+                  <JumaTimeFields sessions={jumaSessions} onChange={setJumaSessions} />
                 </View>
-              )
-            })}
+              </View>
+            ) : (
+              <>
+                <View style={styles.rowHead}>
+                  <Text style={styles.rowHeadName}>{t('admin.prayer')}</Text>
+                  <Text style={styles.rowHeadTime}>{t('admin.azan')}</Text>
+                  <Text style={styles.rowHeadTime}>{t('admin.namaz')}</Text>
+                </View>
+                {PRAYERS.map((name) => {
+                  const active = name === focus
+                  // A mosque that follows sunset has no typed Maghrib time, so show today's.
+                  const today = name === 'Maghrib' ? mosque?.maghribToday : undefined
+                  return (
+                    <View key={name} style={styles.row}>
+                      <Text style={[styles.rowName, active && styles.rowNow]} numberOfLines={1}>
+                        {prayerName(name)}
+                      </Text>
+                      <Text style={[styles.rowTime, active && styles.rowNow]}>{today?.azan || timings[name].azan || '—'}</Text>
+                      <Text style={[styles.rowTime, active && styles.rowNow]}>{today?.jamat || timings[name].jamat || '—'}</Text>
+                    </View>
+                  )
+                })}
 
-            <View style={styles.subHead}>
-              <Text style={styles.rowHeadName}>{t('admin.friday')}</Text>
-              <Text style={styles.jumaHead}>{t('admin.azan')}</Text>
-              <Text style={styles.jumaHead}>{t('admin.khutba')}</Text>
-              <Text style={styles.jumaHead}>{t('admin.namaz')}</Text>
-            </View>
-            {jumaSessions.map((session, index) => (
-              <View key={`juma-${index}`} style={styles.row}>
-                <Text style={[styles.rowName, editing && styles.rowNameEdit]} numberOfLines={1}>
-                  {jumaSessions.length > 1 ? `Juma ${index + 1}` : 'Juma'}
-                </Text>
-                {editing ? (
-                  <View style={[styles.editCells, styles.editCellsJuma]}>
-                    {(['azan', 'khutba', 'namaz'] as const).map((field) => (
-                      <TimePickerField
-                        key={field}
-                        label={`Juma ${field}`}
-                        layout="inline"
-                        hideLabel
-                        value={session[field]}
-                        onChange={(value) =>
-                          setJumaSessions((prev) => prev.map((s, i) => (i === index ? { ...s, [field]: value } : s)))
-                        }
-                      />
-                    ))}
-                  </View>
-                ) : (
-                  <>
+                <View style={styles.subHead}>
+                  <Text style={styles.rowHeadName}>{t('admin.friday')}</Text>
+                  <Text style={styles.jumaHead}>{t('admin.azan')}</Text>
+                  <Text style={styles.jumaHead}>{t('admin.khutba')}</Text>
+                  <Text style={styles.jumaHead}>{t('admin.namaz')}</Text>
+                </View>
+                {jumaSessions.map((session, index) => (
+                  <View key={`juma-${index}`} style={styles.row}>
+                    <Text style={styles.rowName} numberOfLines={1}>
+                      {jumaSessions.length > 1 ? `Juma ${index + 1}` : 'Juma'}
+                    </Text>
                     <Text style={styles.jumaTime}>{session.azan || '—'}</Text>
                     <Text style={styles.jumaTime}>{session.khutba || '—'}</Text>
                     <Text style={styles.jumaTime}>{session.namaz || '—'}</Text>
-                  </>
-                )}
-              </View>
-            ))}
-            {editing ? (
-              <View style={styles.inlineActions}>
-                <Pressable onPress={() => setJumaSessions((prev) => [...prev, { azan: '', khutba: '', namaz: '' }])}>
-                  <Text style={styles.link}>{t('admin.addJuma')}</Text>
-                </Pressable>
-                {jumaSessions.length > 1 ? (
-                  <Pressable onPress={() => setJumaSessions((prev) => prev.slice(0, -1))}>
-                    <Text style={styles.removeText}>{t('admin.removeLast')}</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
+                  </View>
+                ))}
+              </>
+            )}
 
             <View style={styles.subHead}>
               <Text style={styles.rowHeadName}>{t('admin.taraweeh')}</Text>
@@ -708,10 +684,10 @@ export default function MyMosqueTab() {
                     {t('admin.starts')}
                   </Text>
                   <View style={styles.editCells}>
-                    <TimePickerField
+                    <CompactTime
+                      required
+                      periodHint="PM"
                       label={t('admin.taraweehStart')}
-                      layout="inline"
-                      hideLabel
                       value={taraweeh.startTime}
                       onChange={(startTime) => setTaraweeh((prev) => ({ ...prev, startTime }))}
                     />
@@ -1051,11 +1027,9 @@ const useStyles = makeStyles(({ mode }) => {
     jumaTime: { width: 72, textAlign: 'right', fontFamily: F.medium, fontSize: 12, color: muted },
     // The time boxes share what the name leaves, so the name is never pushed out on a phone.
     editCells: { flex: 1, maxWidth: 260, minWidth: 0, flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginLeft: 'auto' },
-    editCellsJuma: { maxWidth: 380 },
+    timesEdit: { paddingHorizontal: 4, paddingTop: 4 },
+    jumaEdit: { marginTop: 14, paddingTop: 6, borderTopWidth: 1, borderTopColor: line },
     rowNameEdit: { flex: 0, flexShrink: 0, minWidth: 64, maxWidth: '40%', marginRight: 8 },
-    inlineActions: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, paddingHorizontal: 4 },
-    link: { fontFamily: F.bold, fontSize: 13, color: ink },
-    removeText: { fontFamily: F.semi, fontSize: 13, color: '#C2321F' },
     taraweehEdit: { paddingBottom: 4 },
     fieldLabel: { fontFamily: F.semi, fontSize: 12, color: muted, marginTop: 10, marginBottom: 6, paddingHorizontal: 4 },
     stepRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, paddingHorizontal: 4 },

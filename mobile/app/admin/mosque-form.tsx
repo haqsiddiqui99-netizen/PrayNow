@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native'
 import { showToast } from '@/src/components/AppToast'
-import { TimePickerField } from '@/src/components/TimePickerField'
+import { CompactTime, JumaTimeFields, PrayerTimeFields, useSaveAfterTyping } from '@/src/components/PrayerTimeFields'
 import { FacilityToggles } from '@/src/components/FacilityToggles'
 import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MembersEditor } from '@/src/components/MembersEditor'
@@ -32,7 +32,8 @@ const DEFAULT_TIMINGS: MosqueTimings = {
   Fajr: { start: '4:55 AM', azan: '4:55 AM', jamat: '5:10 AM', end: '5:40 AM' },
   Dhuhr: { start: '12:15 PM', azan: '12:15 PM', jamat: '12:30 PM', end: '3:30 PM' },
   Asr: { start: '3:30 PM', azan: '3:30 PM', jamat: '3:45 PM', end: '6:45 PM' },
-  Maghrib: { start: '6:45 PM', azan: '6:45 PM', jamat: '6:50 PM', end: '8:00 PM' },
+  // Follows sunset, so it has no clock time of its own.
+  Maghrib: { start: '', azan: '', jamat: '', end: '' },
   Isha: { start: '8:00 PM', azan: '8:00 PM', jamat: '8:15 PM', end: '4:55 AM' },
 }
 
@@ -74,7 +75,7 @@ export default function MosqueFormScreen() {
   const [hasJuma, setHasJuma] = useState(true)
   const [facilities, setFacilities] = useState<string[]>([])
   const [members, setMembers] = useState<EditorMember[]>([])
-  const [maghribOffset, setMaghribOffset] = useState('')
+  const [maghribOffset, setMaghribOffset] = useState(editing ? '' : '5')
   const [venueType, setVenueType] = useState<VenueType>('mosque')
   const [taraweeh, setTaraweeh] = useState({ enabled: false, startTime: '8:45 PM', rakahs: 20, nights: 27, night: 1 })
 
@@ -141,8 +142,11 @@ export default function MosqueFormScreen() {
     setJuma(any ? rows : [DEFAULT_JUMA])
   }
 
-  const setJumaField = (index: number, key: keyof JumaSession, value: string) =>
-    setJuma((prev) => prev.map((row, i) => (i === index ? { ...row, [key]: value } : row)))
+  const setTime = (prayer: PrayerName, slot: 'azan' | 'jamat', next: string) =>
+    setTimings((prev) => ({
+      ...prev,
+      [prayer]: { ...prev[prayer], [slot]: next, ...(slot === 'azan' ? { start: next } : null) },
+    }))
 
   const showJuma = venueType !== 'taraweeh_only' && (hasJuma || venueType === 'juma_only')
   const taraweehOn = venueType === 'taraweeh_only' || taraweeh.enabled
@@ -210,7 +214,7 @@ export default function MosqueFormScreen() {
     const bad =
       (daily &&
         PRAYERS.some((p) =>
-          (['azan', 'jamat'] as const).some((key) => badTime(timings[p]?.[key], before?.timings[p]?.[key], Boolean(before))),
+          (['azan', 'jamat'] as const).some((key) => badTime(timings[p]?.[key], before?.timings[p]?.[key], Boolean(before) || (p === 'Maghrib' && maghribOffset !== ''))),
         )) ||
       (taraweehOn && badTime(taraweeh.startTime, before?.taraweeh.startTime, false)) ||
       (showJuma &&
@@ -271,6 +275,8 @@ export default function MosqueFormScreen() {
       setSaving(false)
     }
   }
+
+  const saveTyped = useSaveAfterTyping(() => void save())
 
   if (loading) {
     return (
@@ -360,46 +366,17 @@ export default function MosqueFormScreen() {
       <Field label={t('owner.capacity')} value={capacity} onChange={setCapacity} />
 
       {dailyHidden ? null : <Text style={styles.section}>{t('owner.quickTimes')}</Text>}
-      {!dailyHidden && PRAYERS.map((p) => (
-        <View key={p} style={styles.timingRow}>
-          <Text style={styles.prayer}>{prayerName(p)}</Text>
-          <TimePickerField
-            label={`${prayerName(p)} · ${t('admin.azan')}`}
-            layout="inline"
-            hideLabel
-            value={timings[p].azan}
-            placeholder={t('admin.azan')}
-            onChange={(v) => setTimings({ ...timings, [p]: { ...timings[p], azan: v, start: v } })}
-          />
-          <TimePickerField
-            label={`${prayerName(p)} · ${t('admin.namaz')}`}
-            layout="inline"
-            hideLabel
-            value={timings[p].jamat}
-            placeholder={t('admin.namaz')}
-            onChange={(v) => setTimings({ ...timings, [p]: { ...timings[p], jamat: v } })}
-          />
-        </View>
-      ))}
       {dailyHidden ? null : (
-        <View style={styles.offsetBox}>
-          <Text style={styles.offsetLabel}>{prayerName('Maghrib')}</Text>
-          <TextInput
-            style={styles.offsetInput}
-            value={maghribOffset}
-            placeholder="5"
-            placeholderTextColor={paper.faint}
-            keyboardType="number-pad"
-            maxLength={2}
-            onChangeText={(v) => {
-              const d = v.replace(/\D/g, '').slice(0, 2)
-              setMaghribOffset(d === '' ? '' : String(Math.min(45, Number(d))))
-            }}
+        <View style={styles.jumaCard}>
+          <Text style={styles.venueHint}>{t('addMosque.timingsHint')}</Text>
+          <PrayerTimeFields
+            timings={timings}
+            onTime={setTime}
+            maghribOffset={maghribOffset}
+            onMaghribOffset={setMaghribOffset}
           />
-          <Text style={styles.offsetUnit}>{t('addMosque.maghribAfter')}</Text>
         </View>
       )}
-      {dailyHidden ? null : <Text style={styles.venueHint}>{t('owner.maghribSunset')}</Text>}
 
       {venueType !== 'taraweeh_only' ? <Text style={styles.section}>{t('owner.juma')}</Text> : null}
       {venueType !== 'juma_only' && venueType !== 'taraweeh_only' ? (
@@ -408,27 +385,10 @@ export default function MosqueFormScreen() {
         <Switch value={hasJuma} onValueChange={setHasJuma} />
       </View>
       ) : null}
-      {venueType !== 'taraweeh_only' && (hasJuma || venueType === 'juma_only') && juma.map((row, index) => (
-        <View key={index} style={styles.jumaCard}>
-          <View style={styles.jumaHead}>
-            <Text style={styles.prayer}>{t('owner.jumaSitting', { n: index + 1 })}</Text>
-            {juma.length > 1 ? (
-              <Pressable onPress={() => setJuma((prev) => prev.filter((_, i) => i !== index))} hitSlop={8}>
-                <Text style={styles.remove}>{t('owner.jumaRemove')}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-          <View style={styles.jumaRow}>
-            <TimePickerField label={t('admin.azan')} layout="third" value={row.azan} placeholder="12:15 PM" onChange={(v) => setJumaField(index, 'azan', v)} />
-            <TimePickerField label={t('owner.jumaKhutba')} layout="third" value={row.khutba} placeholder="12:30 PM" onChange={(v) => setJumaField(index, 'khutba', v)} />
-            <TimePickerField label={t('admin.namaz')} layout="third" value={row.namaz} placeholder="1:00 PM" onChange={(v) => setJumaField(index, 'namaz', v)} />
-          </View>
+      {showJuma ? (
+        <View style={styles.jumaCard}>
+          <JumaTimeFields sessions={juma} onChange={setJuma} />
         </View>
-      ))}
-      {venueType !== 'taraweeh_only' && (hasJuma || venueType === 'juma_only') ? (
-      <Pressable style={styles.addJuma} onPress={() => setJuma((prev) => [...prev, { ...EMPTY_JUMA }])}>
-        <Text style={styles.addJumaText}>+ {t('owner.jumaAdd')}</Text>
-      </Pressable>
       ) : null}
 
       {venueType !== 'juma_only' ? (
@@ -443,7 +403,16 @@ export default function MosqueFormScreen() {
           {venueType === 'taraweeh_only' || taraweeh.enabled ? (
             <View style={styles.jumaCard}>
               <View style={styles.jumaRow}>
-                <TimePickerField label={t('venue.startTime')} layout="third" value={taraweeh.startTime} onChange={(v) => setTaraweeh((p) => ({ ...p, startTime: v }))} />
+                <View>
+                  <Text style={styles.label}>{t('venue.startTime')}</Text>
+                  <CompactTime
+                    required
+                    periodHint="PM"
+                    label={t('venue.startTime')}
+                    value={taraweeh.startTime}
+                    onChange={(v) => setTaraweeh((p) => ({ ...p, startTime: v }))}
+                  />
+                </View>
               </View>
               <Text style={[styles.label, styles.taraweehLabel]}>{t('venue.rakahs')}</Text>
               <View style={styles.venueRow}>
@@ -485,7 +454,7 @@ export default function MosqueFormScreen() {
       <MembersEditor members={members} onChange={setMembers} />
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Pressable style={styles.save} disabled={saving} onPress={() => void save()}>
+      <Pressable style={styles.save} disabled={saving} onPress={saveTyped}>
         <Text style={styles.saveText}>
           {saving ? t('owner.saving') : editing ? t('owner.update') : t('owner.create')}
         </Text>
@@ -554,8 +523,6 @@ const useStyles = makeStyles(({ mode }) => {
       marginBottom: 8,
       marginHorizontal: 4,
     },
-    timingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-    prayer: { color: paper.ink, width: 64, fontFamily: 'Figtree_700Bold', fontSize: 13 },
     jumaCard: {
       backgroundColor: paper.card,
       borderWidth: 1,
@@ -573,36 +540,9 @@ const useStyles = makeStyles(({ mode }) => {
     customNightsOn: { borderColor: paper.ink, borderWidth: 2 },
     taraweehLabel: { marginTop: 10 },
     venueHint: { fontFamily: 'Figtree_500Medium', fontSize: 12, color: paper.muted, lineHeight: 17, marginHorizontal: 4, marginBottom: 10 },
-    offsetBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginBottom: 6 },
-    offsetLabel: { color: paper.ink, width: 64, fontFamily: 'Figtree_700Bold', fontSize: 13 },
-    offsetInput: {
-      width: 52,
-      height: 40,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: paper.line,
-      backgroundColor: paper.chip,
-      textAlign: 'center',
-      color: paper.ink,
-      fontFamily: 'Figtree_700Bold',
-      fontSize: 15,
-      paddingVertical: 0,
-    },
-    offsetUnit: { flex: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 12, color: paper.muted },
     jumaSwitch: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
     jumaSwitchText: { flex: 1, color: paper.ink, fontFamily: 'Figtree_700Bold', fontSize: 13, paddingRight: 12 },
     jumaRow: { flexDirection: 'row', gap: 8 },
-    jumaHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-    remove: { color: paper.muted, fontFamily: 'Figtree_700Bold', fontSize: 12 },
-    addJuma: {
-      borderWidth: 1,
-      borderColor: paper.ink,
-      borderStyle: 'dashed',
-      borderRadius: 16,
-      paddingVertical: 12,
-      alignItems: 'center',
-    },
-    addJumaText: { color: paper.ink, fontFamily: 'Figtree_700Bold' },
     save: {
       marginTop: 20,
       backgroundColor: paper.ink,
