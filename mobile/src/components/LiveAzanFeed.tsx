@@ -110,8 +110,10 @@ function nextAzan(mosque: Mosque, now: Date) {
     const azanMin = safeMinutes(slotTimes(mosque, name, now).azan)
     if (azanMin > nowMin) return { prayer: name, azanMin, wait: azanMin - nowMin }
   }
-  const fajr = safeMinutes(slotTimes(mosque, 'Fajr', now).azan)
-  return { prayer: 'Fajr' as PrayerName, azanMin: fajr, wait: 1440 - nowMin + fajr }
+  // Nothing left today: the first azan tomorrow. azanMin stays 0 when the mosque has set no times.
+  const first = PRAYERS.find((name) => safeMinutes(slotTimes(mosque, name, now).azan) > 0) ?? 'Fajr'
+  const azanMin = safeMinutes(slotTimes(mosque, first, now).azan)
+  return { prayer: first, azanMin, wait: 1440 - nowMin + azanMin }
 }
 
 function focusSlot(mosque: Mosque, now: Date) {
@@ -770,7 +772,11 @@ const LiveCard = memo(function LiveCard({
   if (left < 0 && slot.jamatMin < slot.azanMin) left += 1440
   const session = getLiveSession(mosque.id)
   const status =
-    session?.kind === 'announcement' ? t('ann.liveNow') : left > 0 ? t('feed.began', { ago: formatDuration(ago), left: formatDuration(left) }) : t('feed.jamatTime')
+    session?.kind === 'announcement'
+      ? t('ann.liveNow')
+      : !slot.azanLabel || !slot.jamatLabel
+        ? t('feed.prayerAzan', { name: prayerName(slot.name) })
+        : left > 0 ? t('feed.began', { ago: formatDuration(ago), left: formatDuration(left) }) : t('feed.jamatTime')
   const listeners = session?.listeners ?? 0
 
   return (

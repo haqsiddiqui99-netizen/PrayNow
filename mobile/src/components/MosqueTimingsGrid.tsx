@@ -30,13 +30,13 @@ function getAzanTime(mosque: Mosque, name: PrayerName) {
   if (name === 'Maghrib' && !slot.azan && mosque.maghribOffsetMinutes != null) {
     return `+${mosque.maghribOffsetMinutes} min`
   }
-  return slot.azan
+  return slot.azan || '—'
 }
 
 function getJamatTime(mosque: Mosque, name: PrayerName) {
   const slot = mosque.timings[name]
   const isJuma = name === 'Dhuhr' && isFriday()
-  return isJuma && mosque.jumaTimings.namaz ? mosque.jumaTimings.namaz : slot.jamat
+  return isJuma && mosque.jumaTimings.namaz ? mosque.jumaTimings.namaz : slot.jamat || '—'
 }
 
 export function MosqueCurrentNextTimings({
@@ -375,7 +375,7 @@ export function MosqueTimingsTable({
             </Text>
             <Text style={styles.tableCell}>{digits(azan)}</Text>
             <Text style={styles.tableCell}>{digits(jamat)}</Text>
-            <Text style={styles.tableCell}>{digits(slot.end)}</Text>
+            <Text style={styles.tableCell}>{digits(slot.end || '—')}</Text>
           </View>
         )
       })}

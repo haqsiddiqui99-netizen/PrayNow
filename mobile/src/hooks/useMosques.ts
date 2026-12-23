@@ -1,25 +1,25 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mosqueBelongsToCity } from '@/src/constants/cities'
-import { DEFAULT_MOSQUE_TIMINGS } from '@/src/data/mockData'
 import { fetchMosques } from '@/src/services/api'
-import type { Mosque } from '@/src/types'
+import type { Mosque, MosqueTimings, PrayerName } from '@/src/types'
 import { applyUserDistances } from '@/src/utils/geo'
 import type { UserLocation } from '@/src/hooks/useLocation'
 
 const CACHE_KEY = 'praynow.mosques.v1'
 
+const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
+
+/** Gives every prayer a slot. A time the mosque has not set stays empty, and the screens show a dash. */
 function normalizeTimings(mosque: Mosque): Mosque {
-  const timings = { ...DEFAULT_MOSQUE_TIMINGS }
-  for (const prayer of Object.keys(timings) as Array<keyof typeof timings>) {
+  const timings = {} as MosqueTimings
+  for (const prayer of PRAYERS) {
     const slot = mosque.timings?.[prayer]
-    if (slot) {
-      timings[prayer] = {
-        start: slot.start || timings[prayer].start,
-        azan: slot.azan || timings[prayer].azan,
-        jamat: slot.jamat || timings[prayer].jamat,
-        end: slot.end || timings[prayer].end,
-      }
+    timings[prayer] = {
+      start: slot?.start || '',
+      azan: slot?.azan || '',
+      jamat: slot?.jamat || '',
+      end: slot?.end || '',
     }
   }
   return { ...mosque, timings, city: mosque.city || 'Delhi' }

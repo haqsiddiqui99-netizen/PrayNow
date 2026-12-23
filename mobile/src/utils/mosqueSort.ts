@@ -197,8 +197,16 @@ export function getEarliestJamatTime(
   return earliest?.time ?? null
 }
 
-function namazForSort(mosque: Mosque, prayerName: PrayerName, now: Date): string {
-  return getMosqueJamatTime(mosque, prayerName, now)
+/** Orders by namaz time, nearest first when equal. Mosques with no time set go last either way. */
+function byNamaz(prayerName: PrayerName, now: Date, direction: 1 | -1) {
+  const minutes = (mosque: Mosque) => parseTime(getMosqueJamatTime(mosque, prayerName, now))
+  return (a: Mosque, b: Mosque) => {
+    const x = minutes(a)
+    const y = minutes(b)
+    const known = Number(Number.isNaN(x)) - Number(Number.isNaN(y))
+    if (known !== 0) return known
+    return (Number.isNaN(x) ? 0 : (x - y) * direction) || a.distance - b.distance
+  }
 }
 
 export function sortMosques(mosques: Mosque[], mode: MosqueSortMode, now = new Date()): Mosque[] {
@@ -215,17 +223,11 @@ export function sortMosques(mosques: Mosque[], mode: MosqueSortMode, now = new D
       return list.sort((a, b) => a.capacity - b.capacity || a.distance - b.distance)
     case 'early-namaz': {
       const prayerName = getCurrentPrayerForMosques(now)?.name ?? 'Dhuhr'
-      return list.sort((a, b) => {
-        const diff = parseTime(namazForSort(a, prayerName, now)) - parseTime(namazForSort(b, prayerName, now))
-        return diff !== 0 ? diff : a.distance - b.distance
-      })
+      return list.sort(byNamaz(prayerName, now, 1))
     }
     case 'late-namaz': {
       const prayerName = getCurrentPrayerForMosques(now)?.name ?? 'Dhuhr'
-      return list.sort((a, b) => {
-        const diff = parseTime(namazForSort(b, prayerName, now)) - parseTime(namazForSort(a, prayerName, now))
-        return diff !== 0 ? diff : a.distance - b.distance
-      })
+      return list.sort(byNamaz(prayerName, now, -1))
     }
     default:
       return list
