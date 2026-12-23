@@ -1071,19 +1071,18 @@ const useStyles = makeStyles(({ mode }) => {
     pTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     pTitle: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 },
     pName: { fontFamily: F.display, fontSize: 23, lineHeight: 28, color: panelInk, letterSpacing: -0.3 },
-    // Equal cells (Azan | Namaz | Ends), centred and narrow enough for a 360 px phone, so the labels and times line up whatever the digits.
+    // Equal cells (Azan | Namaz | Ends), narrow enough for a 360 px phone. Each label starts where its time starts.
     pTimes: { flexDirection: 'row', alignItems: 'stretch', flexShrink: 0 },
     pSplit: { width: 1, alignSelf: 'stretch', backgroundColor: tileLine, marginVertical: 4 },
-    pTime: { alignItems: 'center', justifyContent: 'center', minWidth: 60, paddingHorizontal: 4 },
+    pTime: { alignItems: 'flex-start', justifyContent: 'center', minWidth: 60, paddingHorizontal: 4 },
     pTimeLabel: {
       fontFamily: F.semi,
       fontSize: 10,
       letterSpacing: 0.7,
       textTransform: 'uppercase',
       color: panelMuted,
-      textAlign: 'center',
     },
-    pTimeValue: { fontFamily: F.bold, fontSize: 14, lineHeight: 19, color: panelInk, marginTop: 2, letterSpacing: -0.2, textAlign: 'center' },
+    pTimeValue: { fontFamily: F.bold, fontSize: 14, lineHeight: 19, color: panelInk, marginTop: 2, letterSpacing: -0.2 },
     endText: { color: dark ? '#FF9E8F' : '#B23A2A' },
     pMer: { fontFamily: F.semi, fontSize: 10, color: panelMuted },
     badgeLive: {
