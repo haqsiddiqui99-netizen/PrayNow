@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useEffect, useState } from 'react'
-import { explainExactAlarmsOnce, needsExactAlarmAccess, openExactAlarmSettings } from '@/src/services/exactAlarms'
+import { explainExactAlarmsOnce, openExactAlarmSettings, useNeedsExactAlarmAccess } from '@/src/services/exactAlarms'
 import { ActivityIndicator, Modal, Pressable, ScrollView, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { showToast } from '@/src/components/AppToast'
@@ -45,6 +45,7 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
   const ink = dark ? '#EEF1FA' : '#0F1F2E'
   const muted = dark ? '#BDC7E3' : '#5A6676'
   const travel = Math.max(1, getTravelMinutes(mosque, travelMode))
+  const needsExactAlarms = useNeedsExactAlarmAccess()
 
   useEffect(() => {
     if (!visible) return
@@ -264,7 +265,7 @@ export function MosqueReminderSheet({ mosque, travelMode, visible, onClose, onFa
               <Ionicons name="lock-closed-outline" size={14} color={muted} />
               <Text style={styles.tipText}>{t('reminder.lockHint')}</Text>
             </View>
-            {needsExactAlarmAccess ? (
+            {needsExactAlarms ? (
               <Pressable
                 onPress={() => void openExactAlarmSettings()}
                 accessibilityRole="link"

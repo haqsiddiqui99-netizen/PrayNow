@@ -53,7 +53,7 @@ import {
   syncFastAlerts,
 } from '@/src/services/fastAlerts';
 import { RAMADAN_ONLY, planFastAlerts, type FastAlert, type FastDays, type FastMoment } from '@/src/utils/fastDays';
-import { explainExactAlarmsOnce, needsExactAlarmAccess, openExactAlarmSettings } from '@/src/services/exactAlarms';
+import { explainExactAlarmsOnce, openExactAlarmSettings, useNeedsExactAlarmAccess } from '@/src/services/exactAlarms';
 import { useLanguage } from '@/src/context/LanguageContext';
 import type { TranslationKey } from '@/src/i18n/translations';
 import { makeStyles, useTheme } from '@/src/context/ThemeContext';
@@ -910,6 +910,7 @@ const FastLeadSheet = memo(function FastLeadSheet({
   const colors = useColors();
   const clock = useClock();
   const insets = useSafeAreaInsets();
+  const needsExactAlarms = useNeedsExactAlarmAccess();
   const [picks, setPicks] = useState<(number | 'custom')[]>([]);
   const [custom, setCustom] = useState('');
   const [chosen, setChosen] = useState(days);
@@ -1024,7 +1025,7 @@ const FastLeadSheet = memo(function FastLeadSheet({
               {clock.t(chosen.every || chosen.weekdays.length ? 'ramadan.dailyInRamadan' : 'ramadan.onlyHint')}
             </Text>
           </View>
-          {needsExactAlarmAccess ? (
+          {needsExactAlarms ? (
             <Pressable onPress={() => void openExactAlarmSettings()} accessibilityRole="link" style={styles.slExact}>
               <MaterialCommunityIcons name="alarm" size={15} color={colors.ink} />
               <Text style={styles.slExactText}>{clock.t('reminder.exactHint')}</Text>
@@ -1326,6 +1327,13 @@ export function PrayerHomeCard({
       }),
     [clock],
   );
+  // Alerts turned on before this was explained would keep ringing late.
+  const anyReminder = reminders.size > 0;
+  useEffect(() => {
+    if (anyReminder) explainExactAlarms();
+    // Once per visit is enough; the text's language doesn't matter here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anyReminder]);
   const applyItem = useCallback(
     async (item: ReminderItem, on: boolean) => {
       setReminders((prev) => {
