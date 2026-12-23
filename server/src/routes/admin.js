@@ -1032,11 +1032,12 @@ router.post('/manager/mosques/:id/needs', authMiddleware, requireRole('admin', '
   return withManagedMosque(req, res, 'Need create', async (client, dbId) => {
     const id = randomUUID()
     await client.query(
-      `INSERT INTO mosque_needs (id, mosque_id, kind, title, details, link, created_by, target_amount)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      `INSERT INTO mosque_needs (id, mosque_id, kind, title, details, link, created_by, target_amount, ends_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
         id, dbId, fields.kind, fields.title, fields.details, fields.link, req.user.sub,
         fields.kind === 'fundraising' ? (fields.target_amount ?? null) : null,
+        fields.ends_at ?? null,
       ],
     )
     const need = await fetchNeedById(client, id)
@@ -1044,7 +1045,7 @@ router.post('/manager/mosques/:id/needs', authMiddleware, requireRole('admin', '
     if (req.body?.notify !== false) {
       try {
         const { rows } = await client.query(`SELECT name FROM mosques WHERE id = $1`, [dbId])
-        notified = (await notifyMosqueSubscribers(client, dbId, { ...needNotice(need, rows[0].name), refId: id })).notified
+        notified = (await notifyMosqueSubscribers(client, dbId, { ...needNotice(need, rows[0].name), refId: id, expiresAt: fields.ends_at })).notified
       } catch (err) {
         console.warn('[notify] need fan-out failed', err instanceof Error ? err.message : err)
       }
@@ -1066,6 +1067,13 @@ router.patch('/manager/mosques/:id/needs/:needId', authMiddleware, requireRole('
         [req.params.needId, dbId, ...columns.map((col) => fields[col])],
       )
       if (!rowCount) return res.status(404).json({ error: 'Need not found' })
+      // The notification about it leaves followers' lists at the same time.
+      if (fields.ends_at !== undefined) {
+        await client.query(`UPDATE notifications SET expires_at = $2 WHERE type = 'need' AND ref_id = $1`, [
+          req.params.needId,
+          fields.ends_at,
+        ])
+      }
     }
     res.json({ need: await fetchNeedById(client, req.params.needId) })
   })

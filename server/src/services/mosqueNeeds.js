@@ -1,9 +1,10 @@
 const MAX_TARGET = 1_000_000_000
+const MAX_AHEAD_MS = 367 * 24 * 60 * 60 * 1000
 export const NEED_KINDS = ['volunteers', 'fundraising', 'items', 'other']
 
 const SELECT_NEEDS = `
   SELECT n.id, n.kind, n.title, n.details, n.link, n.status, n.created_at, n.updated_at,
-         n.target_amount, n.mosque_id AS mosque_db_id,
+         n.target_amount, n.ends_at, n.mosque_id AS mosque_db_id,
          COALESCE(m.legacy_id::text, m.id::text) AS public_id
   FROM mosque_needs n
   INNER JOIN mosques m ON m.id = n.mosque_id`
@@ -19,6 +20,8 @@ export function needFromRow(row) {
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
+    /** When people stop seeing it, or null when the mosque closes it by hand. */
+    endsAt: row.ends_at ? new Date(row.ends_at).toISOString() : null,
     /** Whole rupees the mosque hopes to collect, or null. */
     targetAmount: row.target_amount ? Number(row.target_amount) : null,
     /** Whole rupees the mosque has confirmed for this need. */
@@ -53,15 +56,21 @@ async function withMoney(client, rows, mosqueDbId = null) {
 }
 
 export async function listNeeds(client, mosqueDbId, { includeClosed = false } = {}) {
-  const where = includeClosed ? 'WHERE n.mosque_id = $1' : `WHERE n.mosque_id = $1 AND n.status = 'open'`
-  const { rows } = await client.query(`${SELECT_NEEDS} ${where} ORDER BY n.updated_at DESC LIMIT 50`, [mosqueDbId])
+  const where = includeClosed
+    ? 'WHERE n.mosque_id = $1'
+    : `WHERE n.mosque_id = $1 AND n.status = 'open' AND (n.ends_at IS NULL OR n.ends_at > $2)`
+  const params = includeClosed ? [mosqueDbId] : [mosqueDbId, new Date()]
+  const { rows } = await client.query(`${SELECT_NEEDS} ${where} ORDER BY n.updated_at DESC LIMIT 50`, params)
   const needs = await withMoney(client, rows, mosqueDbId)
   return [...needs.filter((n) => n.status === 'open'), ...needs.filter((n) => n.status !== 'open')]
 }
 
 /** Open needs of every mosque, newest first, for the cards on Home. */
 export async function listOpenNeeds(client) {
-  const { rows } = await client.query(`${SELECT_NEEDS} WHERE n.status = 'open' ORDER BY n.updated_at DESC LIMIT 500`)
+  const { rows } = await client.query(
+    `${SELECT_NEEDS} WHERE n.status = 'open' AND (n.ends_at IS NULL OR n.ends_at > $1) ORDER BY n.updated_at DESC LIMIT 500`,
+    [new Date()],
+  )
   return withMoney(client, rows)
 }
 
@@ -122,6 +131,16 @@ export function needFieldsFromBody(body, { partial = false } = {}) {
       return { error: 'Enter the target in whole rupees' }
     }
     out.target_amount = amount
+  }
+  if (body?.endsAt !== undefined) {
+    const at = body.endsAt === null || body.endsAt === '' ? null : new Date(String(body.endsAt))
+    if (at) {
+      const ahead = at.getTime() - Date.now()
+      if (Number.isNaN(ahead)) return { error: 'Pick a valid end time' }
+      if (ahead <= 0) return { error: 'The end time has already passed' }
+      if (ahead > MAX_AHEAD_MS) return { error: 'The end time can be up to a year ahead' }
+    }
+    out.ends_at = at
   }
   if (body?.status !== undefined) {
     const status = String(body.status)

@@ -1403,6 +1403,8 @@ export type MosqueNeed = {
   /** Empty or an https link. */
   link: string
   status: 'open' | 'closed'
+  /** When people stop seeing it. Null, or missing from older servers, when it has no end. */
+  endsAt?: string | null
   /** Whole rupees. Missing from servers that do not have donations yet. */
   targetAmount?: number | null
   /** What the mosque confirmed for this need. */
@@ -1413,7 +1415,7 @@ export type MosqueNeed = {
   updatedAt: string
 }
 
-export type MosqueNeedInput = Pick<MosqueNeed, 'kind' | 'title' | 'details'> & { link?: string; targetAmount?: number | null }
+export type MosqueNeedInput = Pick<MosqueNeed, 'kind' | 'title' | 'details'> & { link?: string; targetAmount?: number | null; endsAt?: string | null }
 
 /** Open needs of every mosque, newest first. */
 export async function fetchOpenNeeds(): Promise<MosqueNeed[]> {

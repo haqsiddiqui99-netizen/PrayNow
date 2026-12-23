@@ -5,9 +5,12 @@ import { showToast } from '@/src/components/AppToast'
 import { DonateSheet } from '@/src/components/DonateSheet'
 import type { DonationSetup } from '@/src/components/MosqueDonationDetails'
 import { NeedProgress } from '@/src/components/NeedProgress'
+import { emptyUntil, NeedUntilField, readUntil, untilFrom, type NeedUntil } from '@/src/components/NeedUntilField'
+import { useSaveAfterTyping } from '@/src/components/PrayerTimeFields'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
-import { refreshOpenNeeds } from '@/src/hooks/useOpenNeeds'
+import { useEventWhen } from '@/src/hooks/useMosqueEvents'
+import { needEnded, refreshOpenNeeds, useLiveNeeds } from '@/src/hooks/useOpenNeeds'
 import type { TranslationKey } from '@/src/i18n/translations'
 import {
   createNeed,
@@ -46,21 +49,23 @@ export function MosqueNeedsSection({ mosqueId, mosqueName }: { mosqueId: string;
   const styles = useStyles()
   const { mode } = useTheme()
   const { t } = useLanguage()
-  const [needs, setNeeds] = useState<MosqueNeed[]>([])
+  const when = useEventWhen()
+  const [loaded, setLoaded] = useState<MosqueNeed[]>([])
+  const needs = useLiveNeeds(loaded)
   const [giving, setGiving] = useState<MosqueNeed | null>(null)
   const ink = mode === 'dark' ? '#EEF1FA' : '#0F1F2E'
 
   useEffect(() => {
     let alive = true
     fetchMosqueNeeds(mosqueId)
-      .then((list) => alive && setNeeds(list))
+      .then((list) => alive && setLoaded(list))
       .catch(() => {})
     return () => {
       alive = false
     }
   }, [mosqueId])
 
-  if (!needs.length) return null
+  if (!needs.length && !giving) return null
 
   return (
     <View style={styles.card}>
@@ -75,6 +80,7 @@ export function MosqueNeedsSection({ mosqueId, mosqueName }: { mosqueId: string;
             <View style={styles.copy}>
               <Text style={styles.kind}>{t(kind.label)}</Text>
               <Text style={styles.name}>{need.title}</Text>
+              {need.endsAt ? <Text style={styles.kind}>{t('needs.untilAt', { when: when(new Date(need.endsAt)) })}</Text> : null}
               {need.details ? <Text style={styles.details}>{need.details}</Text> : null}
               <NeedProgress need={need} />
               {need.canDonate ? (
@@ -99,20 +105,27 @@ export function MosqueNeedsSection({ mosqueId, mosqueName }: { mosqueId: string;
   )
 }
 
-/** Mosque admin panel: add, close, reopen and remove needs. */
+/** Mosque admin panel: add, close, reopen and remove needs, and set until when each one shows. */
 export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: string; donationSetup: DonationSetup }) {
   const styles = useStyles()
   const { mode } = useTheme()
   const { t, digits } = useLanguage()
+  const when = useEventWhen()
   const dark = mode === 'dark'
   const ink = dark ? '#EEF1FA' : '#0F1F2E'
   const muted = dark ? '#BDC7E3' : '#5A6676'
 
   const [needs, setNeeds] = useState<MosqueNeed[]>([])
+  // Redraws the list when one ends, so it shows as ended.
+  useLiveNeeds(needs)
   const [kind, setKind] = useState<NeedKind>('volunteers')
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState('')
   const [target, setTarget] = useState('')
+  const [until, setUntil] = useState<NeedUntil>(emptyUntil)
+  /** The need whose end time is being changed. */
+  const [editing, setEditing] = useState<{ id: string; until: NeedUntil } | null>(null)
+  const [editError, setEditError] = useState('')
   const [notify, setNotify] = useState(true)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -132,13 +145,19 @@ export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: stri
       setMessage(t('needs.needTitle'))
       return
     }
+    const end = readUntil(until)
+    if ('error' in end) {
+      setMessage(t(end.error))
+      return
+    }
     setBusy(true)
     setMessage('')
     try {
-      const { notified } = await createNeed(mosqueId, { notify, kind, title: title.trim(), details: details.trim(), targetAmount: kind === 'fundraising' ? Number(target) || null : null })
+      const { notified } = await createNeed(mosqueId, { notify, kind, title: title.trim(), details: details.trim(), targetAmount: kind === 'fundraising' ? Number(target) || null : null, endsAt: end.endsAt })
       setTitle('')
       setDetails('')
       setTarget('')
+      setUntil(emptyUntil())
       setNotify(true)
       showToast(notified ? digits(t('needs.addedTold', { count: notified })) : t('needs.added'), 'checkmark-circle')
       await refresh()
@@ -150,9 +169,40 @@ export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: stri
     }
   }
 
+  const saveUntil = async () => {
+    if (!editing || busy) return
+    const end = readUntil(editing.until)
+    if ('error' in end) {
+      setEditError(t(end.error))
+      return
+    }
+    setBusy(true)
+    setEditError('')
+    try {
+      await updateNeed(mosqueId, editing.id, { endsAt: end.endsAt, status: 'open' })
+      setEditing(null)
+      await refresh()
+      void refreshOpenNeeds(true)
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : t('needs.saveFail'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const editUntil = (need: MosqueNeed) => {
+    setEditError('')
+    setEditing((now) => (now?.id === need.id ? null : { id: need.id, until: untilFrom(need.endsAt) }))
+  }
+
+  // The time box hands over its time when it loses focus, so both buttons wait for that.
+  const onAdd = useSaveAfterTyping(() => void add())
+  const onSaveUntil = useSaveAfterTyping(() => void saveUntil())
+
   const setStatus = async (need: MosqueNeed, status: 'open' | 'closed') => {
     try {
       await updateNeed(mosqueId, need.id, { status })
+      setEditing(null)
       await refresh()
       void refreshOpenNeeds(true)
     } catch (e) {
@@ -176,9 +226,12 @@ export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: stri
       <Text style={styles.sub}>{t('needs.manageSub')}</Text>
 
       {needs.map((need) => {
-        const open = need.status === 'open'
+        const ended = needEnded(need)
+        const open = need.status === 'open' && !ended
+        const changing = editing?.id === need.id
         return (
-          <View key={need.id} style={[styles.row, !open && styles.dim]}>
+          <View key={need.id} style={styles.entry}>
+          <View style={[styles.row, !open && !changing && styles.dim]}>
             <View style={styles.icon}>
               <Ionicons name={needKind(need.kind).icon} size={15} color={ink} />
             </View>
@@ -186,11 +239,18 @@ export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: stri
               <Text style={styles.name} numberOfLines={1}>
                 {need.title}
               </Text>
-              <Text style={styles.kind}>{open ? t(needKind(need.kind).label) : t('needs.closed')}</Text>
+              <Text style={styles.kind}>{open ? t(needKind(need.kind).label) : t(ended ? 'needs.ended' : 'needs.closed')}</Text>
+              {open ? (
+                <Pressable onPress={() => editUntil(need)} hitSlop={6} accessibilityRole="button" accessibilityState={{ expanded: changing }} style={styles.untilBtn}>
+                  <Ionicons name="time-outline" size={13} color={ink} />
+                  <Text style={styles.untilText}>{need.endsAt ? t('needs.untilAt', { when: when(new Date(need.endsAt)) }) : t('needs.setUntil')}</Text>
+                  <Ionicons name="pencil" size={11} color={muted} />
+                </Pressable>
+              ) : null}
               <NeedProgress need={need} />
             </View>
             <Pressable
-              onPress={() => void setStatus(need, open ? 'closed' : 'open')}
+              onPress={() => (ended ? editUntil(need) : void setStatus(need, open ? 'closed' : 'open'))}
               accessibilityRole="button"
               style={styles.smallBtn}>
               <Text style={styles.smallText}>{open ? t('needs.close') : t('needs.reopen')}</Text>
@@ -198,6 +258,21 @@ export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: stri
             <Pressable hitSlop={8} onPress={() => void remove(need)} accessibilityRole="button" accessibilityLabel={t('common.delete')}>
               <Ionicons name="trash-outline" size={17} color="#C2321F" />
             </Pressable>
+          </View>
+          {editing && changing ? (
+            <View style={styles.editBox}>
+              <NeedUntilField value={editing.until} onChange={(next) => setEditing((now) => now && { ...now, until: next(now.until) })} />
+              <View style={styles.editRow}>
+                <Pressable onPress={onSaveUntil} disabled={busy} accessibilityRole="button" style={[styles.smallBtn, styles.giveBtn, busy && styles.dim]}>
+                  <Text style={[styles.smallText, styles.giveText]}>{t('needs.saveUntil')}</Text>
+                </Pressable>
+                <Pressable onPress={() => setEditing(null)} accessibilityRole="button" style={styles.smallBtn}>
+                  <Text style={styles.smallText}>{t('userMenu.deleteCancel')}</Text>
+                </Pressable>
+              </View>
+              {editError ? <Text style={styles.note}>{editError}</Text> : null}
+            </View>
+          ) : null}
           </View>
         )
       })}
@@ -251,6 +326,7 @@ export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: stri
           </View>
         </>
       ) : null}
+      <NeedUntilField value={until} onChange={(next) => setUntil(next)} />
       <View style={styles.notify}>
         <View style={styles.copy}>
           <Text style={styles.name}>{t('needs.notify')}</Text>
@@ -264,7 +340,7 @@ export function MosqueNeedsManager({ mosqueId, donationSetup }: { mosqueId: stri
           thumbColor={dark && notify ? '#141B31' : '#FFFFFF'}
         />
       </View>
-      <Pressable style={[styles.addBtn, busy && styles.dim]} disabled={busy} onPress={() => void add()}>
+      <Pressable style={[styles.addBtn, busy && styles.dim]} disabled={busy} onPress={onAdd}>
         {busy ? (
           <ActivityIndicator color={dark ? '#0F1F2E' : '#FFFFFF'} />
         ) : (
@@ -314,7 +390,12 @@ const useStyles = makeStyles(({ mode, colors }) => {
     footnote: { fontFamily: F.medium, fontSize: 11, lineHeight: 15, color: muted },
     title: { fontFamily: F.display, fontSize: 21, lineHeight: 25, color: ink, letterSpacing: -0.3 },
     sub: { fontFamily: F.medium, fontSize: 12, lineHeight: 16, color: muted, marginTop: 2, marginBottom: 6 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: line },
+    entry: { borderBottomWidth: 1, borderBottomColor: line },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+    untilBtn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, marginTop: 2 },
+    untilText: { flexShrink: 1, fontFamily: F.semi, fontSize: 12.5, color: ink },
+    editBox: { paddingBottom: 14 },
+    editRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
     smallBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: chip },
     smallText: { fontFamily: F.semi, fontSize: 12, color: ink },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

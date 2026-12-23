@@ -6,6 +6,7 @@ import { needKind, openNeedLink } from '@/src/components/MosqueNeeds'
 import { NeedProgress } from '@/src/components/NeedProgress'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useEventWhen } from '@/src/hooks/useMosqueEvents'
 import { useOpenNeeds } from '@/src/hooks/useOpenNeeds'
 import type { MosqueNeed } from '@/src/services/api'
 
@@ -17,6 +18,7 @@ export function MosqueNeedsBox({ mosqueId, mosqueName, inset = true }: { mosqueI
   const styles = useStyles()
   const { mode } = useTheme()
   const { t, digits } = useLanguage()
+  const when = useEventWhen()
   const needs = useOpenNeeds(mosqueId)
   const [open, setOpen] = useState(false)
   const [giving, setGiving] = useState<MosqueNeed | null>(null)
@@ -70,6 +72,7 @@ export function MosqueNeedsBox({ mosqueId, mosqueName, inset = true }: { mosqueI
                   {t(kind.label)}
                   {!open && more > 0 ? ` · ${digits(t('needs.more', { count: more }))}` : ''}
                 </Text>
+                {need.endsAt ? <Text style={styles.kind}>{t('needs.untilAt', { when: when(new Date(need.endsAt)) })}</Text> : null}
                 {open && need.details ? <Text style={styles.details}>{need.details}</Text> : null}
                 <NeedProgress need={need} />
               </View>
