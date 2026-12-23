@@ -38,13 +38,29 @@ function prayerKey(name, which) {
   return `${name.toLowerCase()}_${which}`
 }
 
+function clockMinutes(clock) {
+  const match = String(clock || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
+  if (!match) return null
+  return (Number(match[1]) % 12) * 60 + Number(match[2]) + (match[3].toUpperCase() === 'PM' ? 720 : 0)
+}
+
+/**
+ * Maghrib lasts until Isha starts. Days saved before this was fixed end it 5 minutes after sunset,
+ * so those are corrected here. Any other end was entered by the owner and is kept.
+ */
+function maghribEnd(row) {
+  const start = clockMinutes(row.maghrib_start)
+  const old = start != null && clockMinutes(row.maghrib_end) === start + 5
+  return (old && row.isha_start) || row.maghrib_end || ''
+}
+
 /** Map a DB day row into schedule-style objects used by the app. */
 export function dayRowToScheduleAndExtras(row) {
   if (!row) return null
   const schedule = PRAYERS.map((name) => ({
     prayer_name: name,
     start_time: row[prayerKey(name, 'start')] || '',
-    end_time: row[prayerKey(name, 'end')] || '',
+    end_time: name === 'Maghrib' ? maghribEnd(row) : row[prayerKey(name, 'end')] || '',
   }))
   return {
     date: row.prayer_date instanceof Date ? formatDateYmd(row.prayer_date) : String(row.prayer_date).slice(0, 10),

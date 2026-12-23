@@ -64,7 +64,7 @@ export function buildDayFromSunCalc({ city, lat, lng, ymd }) {
       asr_start: to12(today.asr),
       asr_end: to12(today.maghrib),
       maghrib_start: to12(today.maghrib),
-      maghrib_end: addMinutesParts(today.maghrib, 5),
+      maghrib_end: to12(today.isha),
       isha_start: to12(today.isha),
       isha_end: to12(tomorrow.fajr),
       sunrise: to12(today.sunrise),

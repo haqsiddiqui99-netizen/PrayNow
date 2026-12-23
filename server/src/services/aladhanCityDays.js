@@ -116,7 +116,7 @@ export function mapAladhanDaysToCityDays(aladhanDays, city) {
         asr_start: to12(asr),
         asr_end: to12(maghrib),
         maghrib_start: to12(maghrib),
-        maghrib_end: to12(addMinutes(maghrib, 5)),
+        maghrib_end: to12(isha),
         isha_start: to12(isha),
         isha_end: to12(nextFajr),
         sunrise: to12(sunrise),
