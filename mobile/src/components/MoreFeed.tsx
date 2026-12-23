@@ -122,7 +122,6 @@ export function MoreFeed({
   city,
   lat,
   lon,
-  unread,
   language,
   onLanguage,
   onSignIn,
@@ -130,7 +129,6 @@ export function MoreFeed({
   managePrompt,
   onQibla,
   onAddMosque,
-  onMessages,
   onCalendar,
   onTracker,
   onHalal,
@@ -145,7 +143,6 @@ export function MoreFeed({
   city: string
   lat: number
   lon: number
-  unread: number
   language: LanguageCode
   onLanguage: (code: LanguageCode) => void
   onSignIn: () => void
@@ -154,7 +151,6 @@ export function MoreFeed({
   managePrompt: boolean
   onQibla: () => void
   onAddMosque: () => void
-  onMessages: () => void
   onCalendar: () => void
   onTracker: () => void
   onHalal: () => void
@@ -272,18 +268,15 @@ export function MoreFeed({
               <Text style={styles.tileSub}>{t('more.addSub')}</Text>
             </View>
           </Pressable>
-          <Pressable onPress={onMessages} accessibilityRole="button" accessibilityLabel={t('inbox.unread', { count: unread })} style={[styles.card, styles.tile]}>
-            {unread > 0 ? (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{unread > 99 ? '99+' : unread}</Text>
+          {guest ? null : (
+            <Pressable onPress={() => router.push('/donations')} accessibilityRole="button" style={[styles.card, styles.tile]}>
+              <IconChip icon="hand-heart-outline" size={42} bg={paper.chip} fg={paper.ink} />
+              <View>
+                <Text style={styles.tileTitle}>{t('donate.mine')}</Text>
+                <Text style={styles.tileSub}>{t('donate.mineSub')}</Text>
               </View>
-            ) : null}
-            <IconChip icon="bell-outline" size={42} bg={paper.chip} fg={paper.ink} />
-            <View>
-              <Text style={styles.tileTitle}>{t('more.notifications')}</Text>
-              <Text style={styles.tileSub}>{t('more.noteSub')}</Text>
-            </View>
-          </Pressable>
+            </Pressable>
+          )}
         </Animated.View>
 
         <Animated.View entering={FadeInDown.duration(280).delay(160)} style={styles.explore}>
@@ -374,13 +367,6 @@ export function MoreFeed({
               })}
             </View>
           ) : null}
-          {guest ? null : (
-            <Pressable onPress={() => router.push('/donations')} accessibilityRole="button" style={[styles.settingRow, styles.rowBorder]}>
-              <IconChip icon="hand-heart-outline" size={36} bg={paper.chip} fg={paper.ink} />
-              <Text style={styles.settingTitle}>{t('donate.mine')}</Text>
-              <MaterialCommunityIcons name="chevron-right" size={20} color={paper.muted} />
-            </Pressable>
-          )}
           <AccountRows />
         </Animated.View>
 
@@ -472,24 +458,10 @@ const useStyles = makeStyles(({ mode }) => {
     qiblaTitle: { fontFamily: F.display, fontSize: 20, color: ink },
     qiblaSub: { fontFamily: F.body, fontSize: 13, lineHeight: 18, color: muted, marginTop: 3 },
     qiblaEm: { fontFamily: F.heavy, color: ink },
-    tiles: { flexDirection: 'row', gap: 10 },
+    tiles: { flexDirection: 'row', gap: 10, marginBottom: 8 },
     tile: { flex: 1, minHeight: 112, padding: 14, gap: 10, marginBottom: 0 },
     tileTitle: { fontFamily: F.bold, fontSize: 15, color: ink },
     tileSub: { fontFamily: F.body, fontSize: 12, lineHeight: 16, color: muted, marginTop: 2 },
-    badge: {
-      position: 'absolute',
-      top: 10,
-      right: 10,
-      minWidth: 20,
-      height: 20,
-      paddingHorizontal: 6,
-      borderRadius: 10,
-      backgroundColor: '#FF4D3D',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 2,
-    },
-    badgeText: { fontFamily: F.heavy, fontSize: 11, color: '#FFFFFF' },
     explore: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     exploreItem: { flexBasis: '47%', flexGrow: 1, minHeight: 124, alignItems: 'flex-start', padding: 12, gap: 8, marginBottom: 0 },
     exploreTitle: { fontFamily: F.bold, fontSize: 14, color: ink },

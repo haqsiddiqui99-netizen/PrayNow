@@ -3,7 +3,6 @@ import { useBottomTabBarHeight } from 'expo-router/js-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MoreFeed } from '@/src/components/MoreFeed'
 import { useAuth } from '@/src/context/AuthContext'
-import { useInbox } from '@/src/context/InboxContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { useLocation } from '@/src/hooks/useLocation'
 import { isAppAdmin } from '@/src/utils/roles'
@@ -13,7 +12,6 @@ export default function MoreScreen() {
   const insets = useSafeAreaInsets()
   const tabBarHeight = useBottomTabBarHeight()
   const { user } = useAuth()
-  const { unreadCount } = useInbox()
   const { language, setLanguage } = useLanguage()
   const { location } = useLocation()
 
@@ -26,7 +24,6 @@ export default function MoreScreen() {
       city={location.supportedCity?.name ?? location.city}
       lat={location.lat}
       lon={location.lng}
-      unread={user ? unreadCount : 0}
       language={language}
       onLanguage={setLanguage}
       onSignIn={() => router.push('/login')}
@@ -34,7 +31,6 @@ export default function MoreScreen() {
       managePrompt={user?.role === 'app_user'}
       onQibla={() => router.push('/(tabs)/qibla')}
       onAddMosque={() => router.push('/submit-mosque')}
-      onMessages={() => router.push('/notifications')}
       onCalendar={() => router.push('/calendar')}
       onTracker={() => router.push('/tracker')}
       onHalal={() => router.push('/halal')}

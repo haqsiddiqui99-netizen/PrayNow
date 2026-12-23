@@ -6,6 +6,7 @@ import { userInitials } from '@/src/components/UserMenu.utils'
 import { HEADER_BUTTON_HEIGHT } from '@/src/constants/layout'
 import { paperColors } from '@/src/constants/theme'
 import { useAuth } from '@/src/context/AuthContext'
+import { useInbox } from '@/src/context/InboxContext'
 import { updateMyName } from '@/src/services/api'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
@@ -13,7 +14,7 @@ import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 export { userInitials } from '@/src/components/UserMenu.utils'
 
 /**
- * Header account control: name, sign in and sign out. Messages, appearance, language,
+ * Header account control: name, notifications, sign in and sign out. Appearance, language,
  * changing the password and deleting the account are on the More page.
  */
 export function UserMenu() {
@@ -22,7 +23,9 @@ export function UserMenu() {
   const paper = paperColors(mode)
   const router = useRouter()
   const { user, isGuest, logout, adoptSession } = useAuth()
-  const { t } = useLanguage()
+  const { t, digits } = useLanguage()
+  const { unreadCount } = useInbox()
+  const unread = user ? unreadCount : 0
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [nameDraft, setNameDraft] = useState<string | null>(null)
@@ -59,6 +62,11 @@ export function UserMenu() {
     router.replace('/login')
   }
 
+  const onNotifications = () => {
+    close()
+    router.push('/notifications')
+  }
+
   const onSignIn = () => {
     close()
     router.replace('/login')
@@ -71,12 +79,13 @@ export function UserMenu() {
         onPress={() => setOpen(true)}
         hitSlop={8}
         accessibilityRole="button"
-        accessibilityLabel={t('userMenu.account')}>
+        accessibilityLabel={unread > 0 ? `${t('userMenu.account')}, ${t('inbox.unread', { count: unread })}` : t('userMenu.account')}>
         {user ? (
           <Text style={styles.triggerInitials}>{userInitials(user.name, user.email)}</Text>
         ) : (
           <Ionicons name="person" size={17} color={paper.onAccent} />
         )}
+        {unread > 0 ? <View style={styles.dot} /> : null}
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
@@ -154,6 +163,21 @@ export function UserMenu() {
             ) : null}
 
             <Pressable
+              style={({ pressed }) => [styles.menuRow, nameDraft !== null && styles.menuRowTop, pressed && styles.rowPressed]}
+              onPress={onNotifications}
+              accessibilityRole="button"
+              accessibilityLabel={unread > 0 ? `${t('more.notifications')}, ${t('inbox.unread', { count: unread })}` : t('more.notifications')}>
+              <Ionicons name="notifications-outline" size={18} color={paper.ink} />
+              <Text style={styles.menuText}>{t('more.notifications')}</Text>
+              {unread > 0 ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{unread > 99 ? `${digits(99)}+` : digits(unread)}</Text>
+                </View>
+              ) : null}
+              <Ionicons name="chevron-forward" size={16} color={paper.muted} />
+            </Pressable>
+
+            <Pressable
               style={({ pressed }) => [styles.authBtn, pressed && styles.rowPressed]}
               onPress={user ? () => void onLogout() : onSignIn}
               accessibilityRole="button">
@@ -181,6 +205,38 @@ const useStyles = makeStyles(({ mode }) => {
     justifyContent: 'center',
   },
   triggerOpen: { opacity: 0.8 },
+  dot: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: paper.page,
+    backgroundColor: '#D93A2B',
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: paper.line,
+  },
+  menuRowTop: { borderTopWidth: 1, borderTopColor: paper.line },
+  menuText: { flex: 1, minWidth: 0, fontFamily: 'Figtree_600SemiBold', fontSize: 14, color: paper.ink },
+  badge: {
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#D93A2B',
+  },
+  badgeText: { fontFamily: 'Figtree_700Bold', fontSize: 11, color: '#FFFFFF' },
   triggerInitials: { fontFamily: 'Figtree_700Bold', fontSize: 13.5, color: paper.onAccent },
   backdrop: {
     flex: 1,
