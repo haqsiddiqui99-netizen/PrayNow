@@ -369,6 +369,15 @@ export function nightWindow(prayers: PrayerWindow[]) {
   };
 }
 
+/** The last third of the night, the best time for Tahajjud, when `sec` (from `locate`) is inside it; otherwise null. */
+export function tahajjudAt(prayers: PrayerWindow[], cur: number, sec: number) {
+  if (prayers[cur]?.key !== 'isha') return null;
+  const night = nightWindow(prayers);
+  // Never before Isha begins, however short the night is.
+  const start = night ? Math.max(night.lastThird, prayers[cur].start) : 0;
+  return night && sec >= start * 60 && sec < night.end * 60 ? { start, end: night.end } : null;
+}
+
 export function prayerDayFromConfig(config: CityPrayerConfig, hijri: string): PrayerDay {
   const prayers = config.prayerSchedule.map((p) => ({
     ...PRAYER_META[p.name],
@@ -625,6 +634,8 @@ type HeroProps = {
   label: string;
   title: string;
   windowText: string;
+  /** A line under the title block, such as "Isha also until 5:31 AM". */
+  note?: string;
   cd: { kind: 'now' | 'later' | 'done'; text: string; sub: string; progress: number };
 };
 
@@ -708,6 +719,12 @@ const Hero = memo(function Hero(p: HeroProps) {
             </View>
           </View>
         </View>
+        {p.note ? (
+          <View style={[styles.glass, styles.chipSm, styles.heroNote, { backgroundColor: cfg.glass, borderColor: cfg.glassLine }]}>
+            <MaterialCommunityIcons name="clock-outline" size={13} color={cfg.ink} />
+            <Text style={[styles.glassTextSm, { color: cfg.ink }]} numberOfLines={1}>{p.note}</Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.foot} pointerEvents="none">
@@ -1208,7 +1225,16 @@ export function PrayerHomeCard({
     chasht && fajrWindow && dhuhrWindow && nowMin >= fajrWindow.end && nowMin < dhuhrWindow.start,
   );
 
+  // The last third of the night: Tahajjud takes the card, though it is still Isha time.
+  const tahajjud = tahajjudAt(data.prayers, cur, nowSec);
+  const tahajjudNow = tahajjud !== null;
+
   const [sel, setSel] = useState<number | null>(null);
+  // During Tahajjud a tap on Isha shows Isha, and another tap goes back.
+  const selectPrayer = useCallback(
+    (i: number) => setSel((prev) => (i === cur && !chashtNow && (!tahajjudNow || prev === cur) ? null : i)),
+    [cur, chashtNow, tahajjudNow],
+  );
   const [reminders, setReminders] = useState<Set<string>>(() => new Set(initialReminders));
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1420,7 +1446,19 @@ export function PrayerHomeCard({
   const p = data.prayers[selected];
   const showChasht = chashtNow && sel === null && chasht != null && dhuhrWindow != null;
 
+  const night = sel === null ? tahajjud : null;
+  const nightStart = night?.start;
+  const nightEnd = night?.end;
+
   const cd = useMemo(() => {
+    if (nightStart !== undefined && nightEnd !== undefined) {
+      return {
+        kind: 'now' as const,
+        text: clock.mmss(nightEnd * 60 - nowSec),
+        sub: clock.t('home.left'),
+        progress: clamp01((nowSec - nightStart * 60) / ((nightEnd - nightStart) * 60)),
+      };
+    }
     if (showChasht && chasht && dhuhrWindow) {
       const endMin = nowMin < chasht.end ? chasht.end : dhuhrWindow.start;
       const span = Math.max(60, (chasht.end - chasht.start) * 60);
@@ -1438,7 +1476,7 @@ export function PrayerHomeCard({
     if (selected < cur) return { kind: 'done' as const, text: '', sub: clock.t('home.completed'), progress: 1 };
     const secs = p.start * 60 - nowSec;
     return { kind: 'later' as const, text: clock.formatDuration(Math.max(1, Math.ceil(secs / 60))), sub: clock.t('home.toStart'), progress: 0 };
-  }, [showChasht, chasht, dhuhrWindow, nowMin, selected, cur, p, nowSec, clock]);
+  }, [nightStart, nightEnd, showChasht, chasht, dhuhrWindow, nowMin, selected, cur, p, nowSec, clock]);
 
   const label = selected === cur ? clock.t('home.now') : selected < cur ? clock.t('home.earlierToday') : clock.t('home.laterToday');
   const clockText = (() => {
@@ -1469,9 +1507,10 @@ export function PrayerHomeCard({
         moon={conditions.moon}
         hijri={data.hijri}
         clockText={clockText}
-        label={label}
-        title={showChasht ? clock.nameOf('Chasht') : clock.nameOf(p.name)}
-        windowText={showChasht && chasht ? clock.range(chasht.start, chasht.end) : clock.range(p.start, p.end)}
+        label={night ? `${label} · ${clock.t('extra.lastThird')}` : label}
+        title={night ? clock.nameOf('Tahajjud') : showChasht ? clock.nameOf('Chasht') : clock.nameOf(p.name)}
+        note={night ? clock.t('home.alsoUntil', { name: clock.nameOf(p.name), time: clock.t12(p.end) }) : undefined}
+        windowText={night ? clock.range(night.start, night.end) : showChasht && chasht ? clock.range(chasht.start, chasht.end) : clock.range(p.start, p.end)}
         cd={cd}
       />
 
@@ -1481,7 +1520,7 @@ export function PrayerHomeCard({
         doneBefore={chashtNow ? dhuhrIndex : cur}
         sel={showChasht ? -1 : selected}
         reminders={reminders}
-        onSelect={setSel}
+        onSelect={selectPrayer}
       />
 
       <View style={styles.rem}>
@@ -1576,6 +1615,7 @@ const useStyles = makeStyles(({ mode }) => {
   hc: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, paddingTop: 12, paddingHorizontal: 14 },
   hcTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   glass: { ...glassBase, flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, paddingLeft: 8, paddingRight: 10 },
+  heroNote: { alignSelf: 'flex-start', maxWidth: '100%', marginTop: 8 },
   chipSm: { paddingVertical: 4, paddingLeft: 7, paddingRight: 9, gap: 5 },
   glassText: { fontFamily: F.bold, fontSize: 12 },
   glassTextSm: { fontFamily: F.bold, fontSize: 12 },
