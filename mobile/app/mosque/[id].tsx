@@ -53,7 +53,7 @@ export default function MosqueDetailScreen() {
     <View style={styles.page}>
       <PageHeader title={t('detail.title')} topInset={insets.top} />
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
         <MosqueCard
           mosque={mosque}
           travelMode="driving"

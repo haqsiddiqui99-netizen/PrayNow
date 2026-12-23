@@ -6,9 +6,11 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
+  KeyboardAvoidingView,
   LayoutAnimation,
   LayoutChangeEvent,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -16,6 +18,7 @@ import {
   View,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -906,6 +909,7 @@ const FastLeadSheet = memo(function FastLeadSheet({
   const styles = useStyles();
   const colors = useColors();
   const clock = useClock();
+  const insets = useSafeAreaInsets();
   const [picks, setPicks] = useState<(number | 'custom')[]>([]);
   const [custom, setCustom] = useState('');
   const [chosen, setChosen] = useState(days);
@@ -939,9 +943,12 @@ const FastLeadSheet = memo(function FastLeadSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.slBackdrop} onStartShouldSetResponder={() => true}>
+      <KeyboardAvoidingView
+        style={styles.slBackdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        onStartShouldSetResponder={() => true}>
         <Pressable style={styles.slDismiss} onPress={onClose} />
-        <View style={styles.slSheet}>
+        <View style={[styles.slSheet, { paddingBottom: 16 + insets.bottom }]}>
           <View style={styles.slHead}>
             <MaterialCommunityIcons name={which === 'sehri' ? 'weather-night' : 'coffee-outline'} size={18} color={colors.sehri} />
             <Text style={styles.slTitle}>{clock.t(which === 'sehri' ? 'ramadan.sehriAsk' : 'ramadan.iftarAsk')}</Text>
@@ -1039,7 +1046,7 @@ const FastLeadSheet = memo(function FastLeadSheet({
             </Pressable>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 });
@@ -1605,7 +1612,7 @@ const useStyles = makeStyles(({ mode }) => {
   ramCount: { flex: 1, textAlign: 'right', fontFamily: F.semi, fontSize: 12.5, color: C.muted },
   slBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(6,14,20,0.45)' },
   slDismiss: { flex: 1 },
-  slSheet: { paddingTop: 18, paddingHorizontal: 18, paddingBottom: 28, gap: 14, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: C.card },
+  slSheet: { paddingTop: 18, paddingHorizontal: 18, gap: 14, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: C.card },
   slHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   slTitle: { flex: 1, fontFamily: F.display, fontSize: 21, lineHeight: 25, color: C.ink, letterSpacing: -0.3 },
   slClose: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.tile },

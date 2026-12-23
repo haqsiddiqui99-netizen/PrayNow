@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { Stack, useRouter } from 'expo-router'
 import { useEffect } from 'react'
 import { Pressable } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { paperColors } from '@/src/constants/theme'
 import { useTheme } from '@/src/context/ThemeContext'
 import { useAuth } from '@/src/context/AuthContext'
@@ -14,6 +15,7 @@ export default function AdminLayout() {
   const router = useRouter()
   const { mode } = useTheme()
   const paper = paperColors(mode)
+  const insets = useSafeAreaInsets()
 
   useEffect(() => {
     if (!isReady) return
@@ -28,6 +30,8 @@ export default function AdminLayout() {
     <Stack
       screenOptions={({ route }) => ({
         headerShown: true,
+        // Every owner page ends above the phone's own buttons.
+        contentStyle: { backgroundColor: paper.page, paddingBottom: insets.bottom },
         headerTintColor: paper.ink,
         headerStyle: { backgroundColor: paper.page },
         headerShadowVisible: false,

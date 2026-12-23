@@ -10,6 +10,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { makeStyles } from '@/src/context/ThemeContext'
 import {
   formatClockTime,
@@ -225,6 +226,7 @@ export function TimePickerField({
   hideLabel = false,
 }: Props) {
   const styles = useStyles()
+  const insets = useSafeAreaInsets()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<ClockParts>(() => parseClockTime(value))
   const [pickerKey, setPickerKey] = useState(0)
@@ -265,7 +267,7 @@ export function TimePickerField({
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <View style={styles.backdrop}>
           <Pressable style={styles.dismiss} onPress={() => setOpen(false)} />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: 10 + insets.bottom }]}>
             <View style={styles.toolbar}>
               <Pressable onPress={() => setOpen(false)} hitSlop={10}>
                 <Text style={styles.toolbarCancel}>Cancel</Text>
@@ -352,7 +354,6 @@ const useStyles = makeStyles(({ colors }) => ({
     backgroundColor: '#f2f2f7',
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
-    paddingBottom: 10,
   },
   toolbar: {
     flexDirection: 'row',

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useEffect, useMemo, useState } from 'react'
 import { Modal, Pressable, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { localeOf } from '@/src/hooks/useMosqueEvents'
@@ -74,11 +75,13 @@ export function DatePickerSheet({
 
   const shift = (by: number) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + by, 1))
 
+  const insets = useSafeAreaInsets()
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={styles.dismiss} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: 16 + insets.bottom }]}>
           <Text style={styles.title}>{title}</Text>
           <View style={styles.monthRow}>
             <Pressable
@@ -149,7 +152,6 @@ const useStyles = makeStyles(({ mode }) => {
       borderTopRightRadius: 22,
       paddingHorizontal: 18,
       paddingTop: 18,
-      paddingBottom: 26,
     },
     title: { fontFamily: F.display, fontSize: 20, color: ink, letterSpacing: -0.3 },
     monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, marginBottom: 6 },
