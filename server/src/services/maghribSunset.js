@@ -8,6 +8,8 @@ import { guessUtcOffsetHours, sunMinutes } from './sunCalc.js'
 /** The flat seed calendar says 6:45 PM every day, so it is not a real sunset. */
 const SEED_SUNSET = '6:45 PM'
 const SEED_SUNRISE = '5:45 AM'
+/** Minutes from Maghrib azan to jamat, when the mosque has not saved a jamat time. */
+const JAMAT_AFTER_AZAN = 3
 
 function toMinutes(clock) {
   const match = String(clock || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
@@ -56,9 +58,9 @@ export async function addMaghribToday(client, mosques, now = new Date()) {
     const sunset = await sunsetFor(client, mosque, localDate(spot, now), spot, seen)
     if (sunset == null) continue
     const azan = Math.round(sunset) + mosque.maghribOffsetMinutes
-    // Namaz follows the azan, unless the mosque saved a later namaz time.
+    // A saved jamat time is used only while it is after the azan.
     const saved = toMinutes(mosque.timings?.Maghrib?.jamat)
-    mosque.maghribToday = { azan: toClock(azan), jamat: toClock(saved != null && saved > azan ? saved : azan) }
+    mosque.maghribToday = { azan: toClock(azan), jamat: toClock(saved != null && saved > azan ? saved : azan + JAMAT_AFTER_AZAN) }
   }
   return mosques
 }
