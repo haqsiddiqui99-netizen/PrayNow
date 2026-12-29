@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
 import { DatePickerSheet } from '@/src/components/DatePickerSheet'
-import { TimePickerField } from '@/src/components/TimePickerField'
+import { CompactTime, useSaveAfterTyping } from '@/src/components/PrayerTimeFields'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { localeOf, useEventWhen } from '@/src/hooks/useMosqueEvents'
@@ -113,6 +113,9 @@ export function MosqueEventsManager({ mosqueId }: { mosqueId: string }) {
     }
   }
 
+  // A time still being typed counts too.
+  const addAfterTyping = useSaveAfterTyping(() => void add())
+
   const remove = async (event: MosqueEvent) => {
     setNote('')
     try {
@@ -210,7 +213,7 @@ export function MosqueEventsManager({ mosqueId }: { mosqueId: string }) {
 
       <Text style={styles.label}>{t('mevent.time')}</Text>
       <View style={styles.timeField}>
-        <TimePickerField label={t('mevent.time')} value={time} onChange={setTime} layout="inline" />
+        <CompactTime value={time} periodHint="PM" label={t('mevent.time')} required onChange={setTime} />
       </View>
 
       <Text style={styles.label}>{t('mevent.repeat')}</Text>
@@ -227,7 +230,7 @@ export function MosqueEventsManager({ mosqueId }: { mosqueId: string }) {
         ))}
       </View>
 
-      <Pressable style={[styles.addBtn, busy && styles.dim]} disabled={busy} onPress={() => void add()}>
+      <Pressable style={[styles.addBtn, busy && styles.dim]} disabled={busy} onPress={addAfterTyping}>
         {busy ? (
           <ActivityIndicator color={dark ? '#0F1F2E' : '#FFFFFF'} />
         ) : (
@@ -274,7 +277,7 @@ const useStyles = makeStyles(({ mode }) => {
     chipOn: { backgroundColor: ink },
     chipText: { fontFamily: F.semi, fontSize: 13, color: ink },
     chipTextOn: { color: dark ? '#0F1F2E' : '#FFFFFF' },
-    // Row, so the inline picker's flex sizes its width instead of collapsing its height.
+    // Row, so the box is only as wide as its time.
     timeField: { flexDirection: 'row' },
     addBtn: {
       flexDirection: 'row',

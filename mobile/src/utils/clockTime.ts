@@ -37,6 +37,3 @@ export function formatClockTime(parts: ClockParts): string {
 export function stripMeridiem(value: string): string {
   return (value || '').replace(/\s*(AM|PM)\s*$/i, '').trim()
 }
-
-export const HOURS_12 = Array.from({ length: 12 }, (_, i) => i + 1)
-export const MINUTES_60 = Array.from({ length: 60 }, (_, i) => i)

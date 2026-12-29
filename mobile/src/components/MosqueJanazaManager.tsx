@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { showToast } from '@/src/components/AppToast'
-import { TimePickerField } from '@/src/components/TimePickerField'
+import { CompactTime, useSaveAfterTyping } from '@/src/components/PrayerTimeFields'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { getCityPrayerConfig } from '@/src/config/cityPrayerConfig'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
@@ -162,6 +162,9 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
       setBusy(false)
     }
   }
+
+  // A time still being typed counts too.
+  const postAfterTyping = useSaveAfterTyping(() => void post())
 
   const timeLine = (j: MosqueJanaza) => janazaTimeLine({ t, prayerName }, j, when(new Date(j.prayerAt)))
 
@@ -329,7 +332,16 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
         </ScrollView>
       ) : null}
       <View style={styles.timeField}>
-        <TimePickerField label={t('mevent.time')} value={time} onChange={setOwnTime} layout="inline" />
+        <CompactTime
+          value={time}
+          periodHint="PM"
+          label={t('mevent.time')}
+          required
+          // Leaving the box unchanged keeps the suggested time a suggestion.
+          onChange={(next) => {
+            if (next !== time) setOwnTime(next)
+          }}
+        />
       </View>
       {anchor !== 'exact' ? <Text style={styles.hint}>{t('janaza.timeHint')}</Text> : null}
 
@@ -379,7 +391,7 @@ export function MosqueJanazaManager({ mosque }: { mosque: Mosque }) {
         maxLength={1000}
       />
 
-      <Pressable style={[styles.addBtn, busy && styles.dim]} disabled={busy} onPress={() => void post()}>
+      <Pressable style={[styles.addBtn, busy && styles.dim]} disabled={busy} onPress={postAfterTyping}>
         {busy ? (
           <ActivityIndicator color={dark ? '#0F1F2E' : '#FFFFFF'} />
         ) : (
