@@ -3,23 +3,34 @@ import { useState } from 'react'
 import { Pressable, Text, View, type GestureResponderEvent } from 'react-native'
 import { DonateSheet } from '@/src/components/DonateSheet'
 import { needKind, openNeedLink } from '@/src/components/MosqueNeeds'
+import { HideNoticeButton } from '@/src/components/HideNoticeButton'
 import { NeedProgress } from '@/src/components/NeedProgress'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { useEventWhen } from '@/src/hooks/useMosqueEvents'
-import { useOpenNeeds } from '@/src/hooks/useOpenNeeds'
 import type { MosqueNeed } from '@/src/services/api'
 
 /**
  * What the mosque needs, under the Janaza notice on the Home card. Shows the newest need; a tap opens
  * the box with every need and its details. Renders nothing when the mosque has no open needs.
  */
-export function MosqueNeedsBox({ mosqueId, mosqueName, inset = true }: { mosqueId: string; mosqueName: string; inset?: boolean }) {
+export function MosqueNeedsBox({
+  mosqueId,
+  mosqueName,
+  needs,
+  onHide,
+  inset = true,
+}: {
+  mosqueId: string
+  mosqueName: string
+  needs: MosqueNeed[]
+  onHide: (id: string) => void
+  inset?: boolean
+}) {
   const styles = useStyles()
   const { mode } = useTheme()
   const { t, digits } = useLanguage()
   const when = useEventWhen()
-  const needs = useOpenNeeds(mosqueId)
   const [open, setOpen] = useState(false)
   const [giving, setGiving] = useState<MosqueNeed | null>(null)
   const gold = mode === 'dark' ? '#F2C36B' : '#7A4B00'
@@ -77,13 +88,16 @@ export function MosqueNeedsBox({ mosqueId, mosqueName, inset = true }: { mosqueI
                 <NeedProgress need={need} />
               </View>
             </Pressable>
-            {need.canDonate || need.link ? (
-              actionButton(need)
-            ) : !open && canOpen ? (
-              <Pressable onPress={toggle} hitSlop={6} accessibilityRole="button" style={({ pressed }) => [styles.button, styles.buttonSoft, pressed && styles.pressed]}>
-                <Text style={[styles.buttonText, styles.buttonTextSoft]}>{t('needs.details')}</Text>
-              </Pressable>
-            ) : null}
+            <View style={styles.actions}>
+              {need.canDonate || need.link ? (
+                actionButton(need)
+              ) : !open && canOpen ? (
+                <Pressable onPress={toggle} hitSlop={6} accessibilityRole="button" style={({ pressed }) => [styles.button, styles.buttonSoft, pressed && styles.pressed]}>
+                  <Text style={[styles.buttonText, styles.buttonTextSoft]}>{t('needs.details')}</Text>
+                </Pressable>
+              ) : null}
+              <HideNoticeButton color={gold} label={need.title} onPress={() => onHide(need.id)} />
+            </View>
           </View>
         )
       })}
@@ -108,8 +122,10 @@ const useStyles = makeStyles(({ mode }) => {
   return {
     inset: { marginHorizontal: 12, marginTop: 10 },
     wrap: { gap: 12, padding: 12, borderRadius: 18, backgroundColor: dark ? '#2B2618' : '#FBF2DF' },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    main: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+    // The buttons go under the text when both don't fit on one line.
+    row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+    actions: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 42 },
+    main: { flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
     icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: dark ? '#3D3420' : '#FFFFFF' },
     copy: { flex: 1, minWidth: 0, gap: 1 },
     kicker: { fontFamily: 'Figtree_700Bold', fontSize: 10.5, letterSpacing: 0.7, textTransform: 'uppercase', color: gold },

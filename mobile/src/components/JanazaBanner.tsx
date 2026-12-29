@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { Pressable, Text, View } from 'react-native'
+import { HideNoticeButton } from '@/src/components/HideNoticeButton'
 import { useInbox } from '@/src/context/InboxContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
@@ -15,14 +16,27 @@ const F = {
 } as const
 
 /** Upcoming janaza prayers at one mosque. Renders nothing when there are none. */
-export function JanazaBanner({ mosque, inset = true }: { mosque: Mosque; inset?: boolean }) {
+export function JanazaBanner({
+  mosque,
+  inset = true,
+  hidden,
+  onHide,
+}: {
+  mosque: Mosque
+  inset?: boolean
+  /** Ids left out because this person hid them. */
+  hidden?: ReadonlySet<string>
+  /** Adds a Hide button to each one. */
+  onHide?: (id: string) => void
+}) {
   const styles = useStyles()
   const { mode } = useTheme()
   const lang = useLanguage()
   const { t } = lang
   const when = useEventWhen()
   const { openJanaza } = useInbox()
-  const list = useJanaza(mosque.id)
+  const all = useJanaza(mosque.id)
+  const list = hidden ? all.filter((janaza) => !hidden.has(janaza.id)) : all
   const ink = mode === 'dark' ? '#EEF1FA' : '#0F1F2E'
 
   if (!list.length) return null
@@ -76,17 +90,20 @@ export function JanazaBanner({ mosque, inset = true }: { mosque: Mosque; inset?:
                 ) : null}
               </View>
             </Pressable>
-            <Pressable
-              onPress={(event) => {
-                event.stopPropagation?.()
-                openJanaza(janaza)
-              }}
-              hitSlop={8}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.share, pressed && styles.pressed]}>
-              <Text style={styles.shareText}>{t('needs.details')}</Text>
-              <Ionicons name="chevron-forward" size={14} color={ink} />
-            </Pressable>
+            <View style={styles.actions}>
+              <Pressable
+                onPress={(event) => {
+                  event.stopPropagation?.()
+                  openJanaza(janaza)
+                }}
+                hitSlop={8}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.share, pressed && styles.pressed]}>
+                <Text style={styles.shareText}>{t('needs.details')}</Text>
+                <Ionicons name="chevron-forward" size={14} color={ink} />
+              </Pressable>
+              {onHide ? <HideNoticeButton color={ink} label={janaza.deceasedName || t('janaza.title')} onPress={() => onHide(janaza.id)} /> : null}
+            </View>
           </View>
         )
       })}
@@ -112,7 +129,8 @@ const useStyles = makeStyles(({ mode }) => {
     when: { fontFamily: F.semi, fontSize: 13, color: ink },
     place: { fontFamily: F.semi, color: ink },
     detail: { fontFamily: F.medium, fontSize: 12, lineHeight: 16, color: muted },
-    share: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, marginLeft: 42, paddingHorizontal: 12, borderRadius: 16, backgroundColor: chip },
+    actions: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 42 },
+    share: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: chip },
     shareText: { fontFamily: F.bold, fontSize: 12.5, color: ink },
     pressed: { opacity: 0.7 },
   }

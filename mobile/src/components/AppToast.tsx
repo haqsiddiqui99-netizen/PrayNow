@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useEffect, useRef, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import Animated, {
   Easing,
   runOnJS,
@@ -22,17 +22,21 @@ type ToastIcon =
   | 'phone-portrait-outline'
   | 'cloud-offline-outline'
   | 'location-outline'
-type Toast = { id: number; text: string; icon: ToastIcon }
+  | 'eye-off-outline'
+type ToastAction = { label: string; onPress: () => void }
+type Toast = { id: number; text: string; icon: ToastIcon; action?: ToastAction }
 
 const VISIBLE_MS = 2000
+/** Long enough to read the message and reach its button. */
+const ACTION_VISIBLE_MS = 5000
 const RISE = TAB_BAR_HEIGHT / 2 + 14
 
 let nextId = 1
 const listeners = new Set<(toast: Toast) => void>()
 
-/** Shows a short message that rises out of the middle of the tab bar and fades after ~2s. */
-export function showToast(text: string, icon: ToastIcon = 'checkmark-circle') {
-  const toast = { id: nextId++, text, icon }
+/** Shows a short message that rises out of the middle of the tab bar and fades after ~2s, or ~5s with a button such as Undo. */
+export function showToast(text: string, icon: ToastIcon = 'checkmark-circle', action?: ToastAction) {
+  const toast = { id: nextId++, text, icon, action }
   listeners.forEach((listener) => listener(toast))
 }
 
@@ -54,7 +58,7 @@ export function AppToastHost() {
       progress.value = withSequence(
         withTiming(1, { duration: 260, easing: Easing.out(Easing.back(1.4)) }),
         withDelay(
-          VISIBLE_MS - 520,
+          (next.action ? ACTION_VISIBLE_MS : VISIBLE_MS) - 520,
           withTiming(2, { duration: 260, easing: Easing.in(Easing.quad) }, (finished) => {
             if (finished) runOnJS(clear)(next.id)
           }),
@@ -83,7 +87,7 @@ export function AppToastHost() {
 
   return (
     <View
-      pointerEvents="none"
+      pointerEvents={toast.action ? 'box-none' : 'none'}
       style={[styles.layer, { bottom: getTabBarTotalHeight(insets.bottom) + 10 }]}
       accessibilityLiveRegion="polite">
       <Animated.View style={[styles.toast, style]}>
@@ -91,6 +95,18 @@ export function AppToastHost() {
         <Text style={styles.text} numberOfLines={2}>
           {toast.text}
         </Text>
+        {toast.action ? (
+          <Pressable
+            onPress={() => {
+              toast.action?.onPress()
+              setToast(null)
+            }}
+            hitSlop={12}
+            accessibilityRole="button"
+            style={({ pressed }) => pressed && styles.pressed}>
+            <Text style={styles.action}>{toast.action.label}</Text>
+          </Pressable>
+        ) : null}
       </Animated.View>
     </View>
   )
@@ -112,5 +128,7 @@ const useStyles = makeStyles(() => ({
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
   },
+  action: { fontFamily: 'Figtree_700Bold', fontSize: 13, lineHeight: 18, color: '#F2C36B', marginLeft: 6 },
+  pressed: { opacity: 0.7 },
   text: { flexShrink: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 13, lineHeight: 18, color: '#FFFFFF' },
 }))
