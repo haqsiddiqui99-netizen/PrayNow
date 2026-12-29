@@ -510,7 +510,7 @@ router.put('/admin/city/days', authMiddleware, requireRole('admin'), async (req,
     const rawDays = Array.isArray(req.body?.days) ? req.body.days : []
     if (!rawDays.length) return res.status(400).json({ error: 'days array required' })
     const days = rawDays.map((d) => normalizeDayInput(d, city))
-    const upserted = await upsertCityDays(client, days)
+    const upserted = await upsertCityDays(client, days, { manual: true })
     const year = Number(String(days[0].prayer_date).slice(0, 4)) || new Date().getFullYear()
     res.json({ ok: true, city, upserted, yearDaysLoaded: await countCityDays(client, city, year) })
   } catch (e) {
@@ -529,7 +529,7 @@ router.post('/admin/city/days/import-csv', authMiddleware, requireRole('admin'),
     const csv = req.body?.csv
     if (!csv || typeof csv !== 'string') return res.status(400).json({ error: 'csv string required' })
     const days = parseCityDaysCsv(csv, city)
-    const upserted = await upsertCityDays(client, days)
+    const upserted = await upsertCityDays(client, days, { manual: true })
     const year = Number(String(days[0]?.prayer_date || '').slice(0, 4)) || new Date().getFullYear()
     res.json({ ok: true, city, upserted, yearDaysLoaded: await countCityDays(client, city, year) })
   } catch (e) {

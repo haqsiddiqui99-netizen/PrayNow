@@ -148,7 +148,11 @@ export async function listCityDays(client, city, fromYmd, toYmd) {
   return rows
 }
 
-export async function upsertCityDays(client, days) {
+/**
+ * `manual`: the app owner entered these days. `keepManual`: an automatic fill, which leaves the owner's days alone.
+ * With neither, the owner asked for a new calendar, so everything is replaced.
+ */
+export async function upsertCityDays(client, days, { manual = false, keepManual = false } = {}) {
   let upserted = 0
   for (const day of days) {
     await client.query(
@@ -157,13 +161,13 @@ export async function upsertCityDays(client, days) {
          fajr_start, fajr_end, dhuhr_start, dhuhr_end, asr_start, asr_end,
          maghrib_start, maghrib_end, isha_start, isha_end,
          sunrise, fajr_namaz_end, zawal_start, zawal_end,
-         tahajjud_start, tahajjud_end, sehri_start, sehri_end, updated_at
+         tahajjud_start, tahajjud_end, sehri_start, sehri_end, is_manual, updated_at
        ) VALUES (
          $1,$2,$3::date,
          $4,$5,$6,$7,$8,$9,
          $10,$11,$12,$13,
          $14,$15,$16,$17,
-         $18,$19,$20,$21, NOW()
+         $18,$19,$20,$21,$22, NOW()
        )
        ON CONFLICT (city, prayer_date) DO UPDATE SET
          fajr_start = EXCLUDED.fajr_start,
@@ -184,7 +188,8 @@ export async function upsertCityDays(client, days) {
          tahajjud_end = EXCLUDED.tahajjud_end,
          sehri_start = EXCLUDED.sehri_start,
          sehri_end = EXCLUDED.sehri_end,
-         updated_at = NOW()`,
+         is_manual = EXCLUDED.is_manual,
+         updated_at = NOW()${keepManual ? ' WHERE city_prayer_days.is_manual = FALSE' : ''}`,
       [
         randomUUID(),
         day.city,
@@ -207,6 +212,7 @@ export async function upsertCityDays(client, days) {
         day.tahajjud_end,
         day.sehri_start,
         day.sehri_end,
+        manual,
       ],
     )
     upserted += 1

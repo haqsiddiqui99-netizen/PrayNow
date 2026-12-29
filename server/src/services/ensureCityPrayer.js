@@ -13,7 +13,7 @@ import {
   normalizeDayInput,
   upsertCityDays,
 } from './cityPrayerDays.js'
-import { getPool } from '../db/pool.js'
+import { getPool, withClient } from '../db/pool.js'
 import { sunMinutes } from './sunCalc.js'
 
 const MIN_YEAR_DAYS = 300
@@ -80,7 +80,7 @@ export function buildDayFromSunCalc({ city, lat, lng, ymd }) {
   )
 }
 
-export async function generateYearFromSunCalc(client, year, cityOverride, coordsOverride) {
+export async function generateYearFromSunCalc(client, year, cityOverride, coordsOverride, { keepManual = false } = {}) {
   const { rows: settingsRows } = await client.query(`SELECT * FROM city_settings WHERE id = 1`)
   const settings = settingsRows[0] || {}
   const requested = normalizeCityName(cityOverride || settings.city || 'Delhi')
@@ -107,7 +107,7 @@ export async function generateYearFromSunCalc(client, year, cityOverride, coords
     const ymd = d.toISOString().slice(0, 10)
     days.push(buildDayFromSunCalc({ city, lat, lng, ymd }))
   }
-  const upserted = await upsertCityDays(client, days)
+  const upserted = await upsertCityDays(client, days, { keepManual })
   return { city, year, upserted, source: 'calculated', lat, lng }
 }
 
@@ -146,6 +146,8 @@ async function calendarNeedsRefresh(client, city, year) {
   const winter = await getCityDay(client, city, `${year}-12-15`)
   const summer = await getCityDay(client, city, `${year}-06-15`)
   if (!winter || !summer) return true
+  // Days the owner entered are right as they are, however alike they look.
+  if (winter.is_manual || summer.is_manual) return false
   if (winter.maghrib_start === STATIC_MAGHRIB && winter.sunrise === STATIC_SUNRISE) return true
   if (winter.maghrib_start === summer.maghrib_start) return true
   return false
@@ -168,13 +170,13 @@ export async function ensureCityYear(client, cityName, year = new Date().getFull
 
     const coords = await resolveCoordsForCity(client, city)
     try {
-      const result = await generateYearFromAladhan(client, y, city)
+      const result = await generateYearFromAladhan(client, y, city, { keepManual: true })
       return { ...result, yearDaysLoaded: await countCityDays(client, city, y) }
     } catch (err) {
       console.warn(
         `Aladhan year for ${city} ${y} failed (${err instanceof Error ? err.message : err}); using offline sunCalc`,
       )
-      const result = await generateYearFromSunCalc(client, y, city, coords)
+      const result = await generateYearFromSunCalc(client, y, city, coords, { keepManual: true })
       return { ...result, yearDaysLoaded: await countCityDays(client, city, y) }
     }
   })().finally(() => {
@@ -194,6 +196,10 @@ export async function ensureCityDay(client, cityName, dateYmd) {
   const year = Number(ymd.slice(0, 4)) || new Date().getFullYear()
 
   let row = await getCityDay(client, city, ymd)
+  if (row?.is_manual) {
+    fillYear(city, year)
+    return row
+  }
   const rowLooksStatic = row && row.maghrib_start === STATIC_MAGHRIB && row.sunrise === STATIC_SUNRISE
   // Fast path: real day already stored and the year is not a flat seed calendar.
   if (row && !rowLooksStatic && !(await calendarNeedsRefresh(client, city, year))) {
@@ -207,13 +213,18 @@ export async function ensureCityDay(client, cityName, dateYmd) {
     lng: coords.lng,
     ymd,
   })
-  await upsertCityDays(client, [day])
+  await upsertCityDays(client, [day], { keepManual: true })
   row = await getCityDay(client, city, ymd)
-  void ensureCityYear(client, city, year).catch((err) => {
-    console.warn(`Background prayer year for ${city} ${year} failed:`, err instanceof Error ? err.message : err)
-  })
+  fillYear(city, year)
 
   return row
+}
+
+/** Tops up the rest of the year without making the request wait. It has its own connection: the request's is soon given back. */
+function fillYear(city, year) {
+  void withClient((client) => ensureCityYear(client, city, year)).catch((err) => {
+    console.warn(`Background prayer year for ${city} ${year} failed:`, err instanceof Error ? err.message : err)
+  })
 }
 
 /** Warm calendars for every Tier-1 catalog city (and next year near December). */

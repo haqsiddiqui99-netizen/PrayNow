@@ -196,6 +196,8 @@ CREATE TABLE IF NOT EXISTS city_prayer_days (
 );
 
 CREATE INDEX IF NOT EXISTS idx_city_prayer_days_city_date ON city_prayer_days(city, prayer_date);
+-- Saved or imported by the app owner. The automatic calendar never replaces these.
+ALTER TABLE city_prayer_days ADD COLUMN IF NOT EXISTS is_manual BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- Upgrade path for existing Postgres installs (no-op on fresh schema / memory)
 ALTER TABLE city_settings ADD COLUMN IF NOT EXISTS tahajjud_start VARCHAR(16) NOT NULL DEFAULT '12:30 AM';

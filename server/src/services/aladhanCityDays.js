@@ -212,7 +212,7 @@ export async function fetchAladhanYearDays({ city, year, lat, lng, method = DEFA
  * Pull Aladhan calendar for a city and upsert into city_prayer_days.
  * Defaults to Delhi when city is omitted.
  */
-export async function generateYearFromAladhan(client, year, cityOverride) {
+export async function generateYearFromAladhan(client, year, cityOverride, { keepManual = false } = {}) {
   const { rows: settingsRows } = await client.query(`SELECT * FROM city_settings WHERE id = 1`)
   const settings = settingsRows[0] || {}
   const requested = normalizeCityName(cityOverride || settings.city || 'Delhi')
@@ -237,7 +237,7 @@ export async function generateYearFromAladhan(client, year, cityOverride) {
       lng,
       method: DEFAULT_METHOD,
     })
-    const upserted = await upsertCityDays(client, days)
+    const upserted = await upsertCityDays(client, days, { keepManual })
     return {
       city,
       year,
