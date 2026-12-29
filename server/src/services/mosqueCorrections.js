@@ -1,3 +1,5 @@
+import { adminIdsWith, permissionsOf } from './mosquePermissions.js'
+
 export const CORRECTION_TOPICS = ['jamaat', 'juma', 'address', 'phone', 'facilities', 'maslak', 'other']
 /** The schools and groups a mosque can be saved as. Same list as the app's picker. */
 export const MOSQUE_SCHOOLS = ['Hanafi', 'Barelvi', 'Deobandi', 'Ahle Hadees', "Shafi'i", 'Maliki', 'Hanbali', 'Jafri']
@@ -84,7 +86,7 @@ export async function listCorrectionsForMosque(client, mosqueDbId, status = 'pen
   return rows.map(correctionFromRow)
 }
 
-/** App owner view. `unmanaged` keeps only mosques that have no assigned admin. */
+/** App owner view. `unmanaged` keeps only reports that no admin of the mosque can deal with. */
 export async function listCorrectionsForOwner(client, { status = 'pending', unmanaged = true } = {}) {
   const params = []
   const clauses = []
@@ -95,23 +97,21 @@ export async function listCorrectionsForOwner(client, { status = 'pending', unma
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
   const { rows } = await client.query(`${SELECT_CORRECTIONS} ${where} ORDER BY c.created_at DESC LIMIT 500`, params)
   if (!unmanaged) return rows.slice(0, 200).map(correctionFromRow)
-  const { rows: assigned } = await client.query('SELECT DISTINCT mosque_id FROM mosque_assignments')
-  const managed = new Set(assigned.map((r) => String(r.mosque_id)))
+  const { rows: assigned } = await client.query('SELECT mosque_id, permissions, is_main FROM mosque_assignments')
+  const managed = new Set(assigned.flatMap((r) => permissionsOf(r).map((p) => `${r.mosque_id} ${p}`)))
   return rows
-    .filter((row) => !managed.has(String(row.mosque_db_id)))
+    .filter((row) => !managed.has(`${row.mosque_db_id} ${correctionPermission(row.topic)}`))
     .slice(0, 200)
     .map(correctionFromRow)
 }
 
-/** The mosque's own admins, or every app owner when nobody is assigned. */
-export async function correctionReviewerIds(client, mosqueDbId) {
-  const { rows: managers } = await client.query(
-    `SELECT a.user_id FROM mosque_assignments a
-     INNER JOIN users u ON u.id = a.user_id
-     WHERE a.mosque_id = $1 AND u.is_active = TRUE`,
-    [mosqueDbId],
-  )
-  if (managers.length) return managers.map((r) => r.user_id)
+/** Time reports go to whoever edits prayer times; the rest to whoever keeps the mosque board. */
+export const correctionPermission = (topic) => (topic === 'jamaat' || topic === 'juma' ? 'times' : 'board')
+
+/** The mosque's admins with this permission, or every app owner when nobody has it. */
+export async function reviewerIds(client, mosqueDbId, permission) {
+  const managers = await adminIdsWith(client, mosqueDbId, permission)
+  if (managers.length) return managers
   const { rows: owners } = await client.query(`SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE`)
   return owners.map((r) => r.id)
 }

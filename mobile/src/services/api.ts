@@ -1,6 +1,7 @@
 import { getApiBaseUrl } from '@/src/config/api'
 import type { ApiCitySettingsResponse } from '@/src/config/cityPrayerConfig'
 import type { BroadcastPrayer, Mosque, MosqueTimings, NightTimings, PrayerName, TaraweehSettings } from '@/src/types'
+import type { Permission } from '@/src/utils/adminAccess'
 import { getStoredToken, type AppUser } from '@/src/services/authStorage'
 
 export type { AppUser }
@@ -36,7 +37,7 @@ async function authHeaders(json = true): Promise<Record<string, string>> {
 }
 
 /** A signed-in JSON call to `/api` + path. Throws the server's message when it fails. */
-export async function apiRequest<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+export async function apiRequest<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api${path}`, {
     method,
     headers: await authHeaders(body !== undefined),
@@ -369,14 +370,21 @@ export async function beatMosqueAzan(mosqueId: string, sessionId: string): Promi
   return data.live !== false
 }
 
-export async function stopMosqueAzan(mosqueId: string, recordingUrl?: string) {
+/** What is live at a mosque and who started it. Only that mosque's admins can ask. */
+export type OnAir = { kind: string; prayerName: string | null; name: string; mine: boolean }
+
+export const fetchOnAir = async (mosqueId: string) =>
+  (await apiRequest<{ onAir: OnAir | null }>('GET', `/manager/mosques/${mosqueId}/on-air`)).onAir
+
+/** Ends this person's own broadcast. `force` lets the app owner end someone else's. */
+export async function stopMosqueAzan(mosqueId: string, force = false) {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/azan/stop`, {
     method: 'POST',
     headers: await authHeaders(),
-    body: JSON.stringify({ recordingUrl }),
+    body: JSON.stringify({ force }),
   })
   if (!res.ok) await parseError(res, 'Failed to stop azan')
-  return (await res.json()) as { ended: boolean; session: unknown }
+  return (await res.json()) as { ended: boolean; session: unknown; onAir?: OnAir }
 }
 
 export type LastAzanRecording = {
@@ -453,6 +461,10 @@ export interface AdminUserRow {
     city?: string | null
     address?: string | null
     role_at_mosque?: string | null
+    /** Missing on older servers, where every admin has full access. */
+    permissions?: Permission[]
+    is_main?: boolean
+    donations_asked_at?: string | null
     /** The id the rest of the app uses for this mosque. */
     public_mosque_id?: string
   }>
@@ -466,7 +478,7 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
   return (await res.json()) as AdminUserRow[]
 }
 
-export type NewMosqueAdmin = { fullName: string; mobile: string; password: string; role: string }
+export type NewMosqueAdmin = { fullName: string; mobile: string; password: string; role: string; permissions?: Permission[]; isMain?: boolean }
 
 /** A problem with one admin row: which row, and which field of it. */
 export class AdminRowError extends Error {
@@ -502,14 +514,12 @@ export async function setUserPassword(userId: string, password: string): Promise
   if (!res.ok) await parseError(res, 'Could not set the new password')
 }
 
-export async function setMosqueAdminRole(mosqueId: string, userId: string, role: string): Promise<void> {
-  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/mosques/${mosqueId}/assign/${userId}`, {
-    method: 'PATCH',
-    headers: await authHeaders(),
-    body: JSON.stringify({ role }),
-  })
-  if (!res.ok) await parseError(res, 'Could not save the role')
-}
+/** App owner: someone's role, switches and main admin at one mosque, or "not now" to a request for Donations. */
+export const setMosqueAdminAccess = (
+  mosqueId: string,
+  userId: string,
+  body: { role?: string; permissions?: Permission[]; isMain?: boolean; declineDonations?: true },
+) => apiRequest<{ ok: true }>('PATCH', `/admin/mosques/${mosqueId}/assign/${userId}`, body)
 
 export async function assignMosqueToUser(mosqueId: string, userId: string) {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/admin/mosques/${mosqueId}/assign`, {

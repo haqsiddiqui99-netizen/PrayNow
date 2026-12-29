@@ -9,7 +9,9 @@ import {
   View,
 } from 'react-native'
 import { MosqueAdminTimingsTable } from '@/src/components/MosqueAdminTimingsTable'
+import { OnAirNotice } from '@/src/components/OnAirNotice'
 import { MosqueStatsCard } from '@/src/components/MosqueStatsCard'
+import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { radius } from '@/src/constants/theme'
 import { useTheme } from '@/src/context/ThemeContext'
@@ -18,6 +20,8 @@ import { useAzanBroadcast } from '@/src/hooks/useAzanBroadcast'
 import { fetchManagerMosques, postMosqueAnnouncement } from '@/src/services/api'
 import { subscribeLiveSessions } from '@/src/store/liveAzanSessions'
 import type { BroadcastPrayer, Mosque, PrayerName } from '@/src/types'
+import { can } from '@/src/utils/adminAccess'
+import { isAppAdmin } from '@/src/utils/roles'
 
 const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 
@@ -27,6 +31,7 @@ export default function MosqueHubScreen() {
   const { t, prayerName, placeName, mosqueName, mosqueAddress } = useLanguage()
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
+  const { user } = useAuth()
   const [mosque, setMosque] = useState<Mosque | null>(null)
   const [loading, setLoading] = useState(true)
   const broadcast = useAzanBroadcast(id ? String(id) : undefined)
@@ -110,24 +115,25 @@ export default function MosqueHubScreen() {
       <Text style={styles.sub}>{placeName(mosque.area)}</Text>
       {mosque.address ? <Text style={styles.address}>{mosqueAddress(mosque)}</Text> : null}
 
-      <Pressable
+      {can(mosque, 'azan') || can(mosque, 'messages') ? <Pressable
         style={[styles.hero, styles.heroAzan]}
         onPress={() => router.push(`/admin/mosque/${mosque.id}/azan`)}>
         <Text style={styles.heroTitle}>{t('admin.dashboard')}</Text>
         <Text style={styles.heroMeta}>
           {broadcast.live ? t('admin.liveFor', { time: elapsed }) : t('admin.openAzan')}
         </Text>
-      </Pressable>
-      <Pressable
+      </Pressable> : null}
+      {can(mosque, 'times') ? <Pressable
         style={[styles.hero, styles.heroTime]}
         onPress={() => router.push(`/admin/mosque/${mosque.id}/timings`)}>
         <Text style={styles.heroTitleDark}>{t('admin.editTimes')}</Text>
         <Text style={styles.heroMetaDark}>{t('admin.editTimesSub')}</Text>
-      </Pressable>
+      </Pressable> : null}
 
       <Text style={styles.sectionLabel}>{t('stats.title')}</Text>
       <MosqueStatsCard mosqueId={String(mosque.id)} />
 
+      {can(mosque, 'azan') ? <>
       <Text style={styles.sectionLabel}>{t('admin.giveAzan')}</Text>
       <View style={[styles.card, broadcast.live && styles.cardLive]}>
         <View style={styles.statusRow}>
@@ -140,7 +146,9 @@ export default function MosqueHubScreen() {
           </View>
         </View>
 
-        {!broadcast.live ? (
+        {broadcast.other ? (
+          <OnAirNotice onAir={broadcast.other} onStop={isAppAdmin(user) ? () => void broadcast.onStopOther() : undefined} />
+        ) : !broadcast.live ? (
           <>
             <Text style={styles.chipLabel}>{t('admin.prayerOptional')}</Text>
             <View style={styles.prayerRow}>
@@ -175,15 +183,17 @@ export default function MosqueHubScreen() {
         {broadcast.hint ? <Text style={styles.hint}>{broadcast.hint}</Text> : null}
         {broadcast.error ? <Text style={styles.errorInline}>{broadcast.error}</Text> : null}
       </View>
+      </> : broadcast.error ? <Text style={styles.errorInline}>{broadcast.error}</Text> : null}
 
       <Text style={styles.sectionLabel}>{t('admin.editMosque')}</Text>
-      <Pressable
+      {can(mosque, 'board') ? <Pressable
         style={[styles.btn, styles.btnEdit]}
         onPress={() => router.push({ pathname: '/admin/mosque-form', params: { id: mosque.id } })}>
         <Text style={styles.btnText}>{t('admin.editDetails')}</Text>
-      </Pressable>
+      </Pressable> : null}
       <MosqueAdminTimingsTable mosque={mosque} />
 
+      {can(mosque, 'messages') ? <>
       <Text style={styles.sectionLabel}>{t('admin.publish')}</Text>
       <View style={styles.card}>
         <Text style={styles.announceHint}>{t('admin.publishHint')}</Text>
@@ -208,6 +218,7 @@ export default function MosqueHubScreen() {
         </Pressable>
         {announceOk ? <Text style={styles.okInline}>{announceOk}</Text> : null}
       </View>
+      </> : null}
     </ScrollView>
   )
 }

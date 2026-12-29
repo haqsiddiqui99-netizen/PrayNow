@@ -18,6 +18,8 @@ import { MosqueEventsManager } from '@/src/components/MosqueEventsManager'
 import { MosqueJanazaManager } from '@/src/components/MosqueJanazaManager'
 import { MosqueDonationDetails, type DonationSetup } from '@/src/components/MosqueDonationDetails'
 import { MosqueDonationsManager } from '@/src/components/MosqueDonationsManager'
+import { MosqueTeamManager } from '@/src/components/MosqueTeamManager'
+import { OnAirNotice } from '@/src/components/OnAirNotice'
 import { MosqueNeedsManager } from '@/src/components/MosqueNeeds'
 import { TabLiveButton } from '@/src/components/MosqueTabCard'
 import { CompactTime, JumaTimeFields, PrayerTimeFields, useSaveAfterTyping } from '@/src/components/PrayerTimeFields'
@@ -39,6 +41,8 @@ import {
 import { recordingToBase64 } from '@/src/services/islamicChat'
 import { refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { BroadcastPrayer, JumaSession, Mosque, MosqueTimings, PrayerName, TaraweehSettings } from '@/src/types'
+import { PERMISSIONS, can, permissionLabel } from '@/src/utils/adminAccess'
+import { adminRoleLabel } from '@/src/utils/adminRoles'
 import { isRetiredFacility, renderFacilityIcon } from '@/src/utils/facilities'
 import { getJumaSessions, toJumaTimingsPayload } from '@/src/utils/jumaTimings'
 import { getCurrentPrayerForMosques, getLivePrayerInfo, isFriday } from '@/src/utils/prayerSchedule'
@@ -177,11 +181,12 @@ export default function MyMosqueTab() {
   const recordStarted = useRef(0)
 
   const broadcast = useAzanBroadcast(mosque?.id)
-  const announcement = useMosqueAnnouncement(mosque?.id, broadcast.live)
+  const announcement = useMosqueAnnouncement(can(mosque, 'messages') ? mosque?.id : undefined, broadcast.live)
   const listeners = useLiveSession(mosque?.id || '')?.listeners ?? 0
 
   const applyMosque = useCallback((next: Mosque) => {
-    setMosque(next)
+    // Saving returns the mosque without this person's access, which must not open anything.
+    setMosque((prev) => ({ ...next, myAccess: next.myAccess ?? (prev?.id === next.id ? prev.myAccess : undefined) }))
     setTimings(next.timings)
     setMaghribOffset(next.maghribOffsetMinutes == null ? '' : String(next.maghribOffsetMinutes))
     setJumaSessions(getJumaSessions(next.jumaTimings, next.timings?.Dhuhr?.azan || ''))
@@ -420,6 +425,15 @@ export default function MyMosqueTab() {
     (name) => !features.some((row) => row.name.toLowerCase() === name.toLowerCase()),
   )
 
+  const mayAzan = can(mosque, 'azan')
+  const mayMessage = can(mosque, 'messages')
+  const mayTimes = can(mosque, 'times')
+  const mayBoard = can(mosque, 'board')
+  const mayDonations = can(mosque, 'donations')
+  const isMain = Boolean(mosque?.myAccess?.isMain)
+  const myRole = adminRoleLabel(mosque?.myAccess?.role, t)
+  const closed = PERMISSIONS.filter((p) => !can(mosque, p))
+
   return (
     <ScrollView
       style={styles.page}
@@ -436,9 +450,13 @@ export default function MyMosqueTab() {
             <Text style={styles.name} numberOfLines={2}>
               {mosqueName(mosque)}
             </Text>
+            {isMain || myRole ? (
+              <Text style={styles.sectionSub}>{isMain ? t('access.youAreMain') : t('access.youAre', { role: myRole })}</Text>
+            ) : null}
           </View>
 
           {/* Azan */}
+          {mayAzan || mayMessage ? (
           <Panel>
             <View style={styles.pTop}>
               <View style={[styles.pIcon, broadcast.live && styles.pIconLive]}>
@@ -454,6 +472,7 @@ export default function MyMosqueTab() {
                   {jamatClock.mer ? ` ${jamatClock.mer}` : ''} {t('mosque.namaz')}
                 </Text>
               </View>
+              {mayAzan ? (
               <View style={[styles.alertPill, alertOn && styles.alertPillOn]}>
                 <Ionicons
                   name={alertOn ? 'notifications' : 'notifications-outline'}
@@ -463,13 +482,17 @@ export default function MyMosqueTab() {
                 <Text style={[styles.alertText, alertOn && styles.alertTextOn]}>{(alertOn ? t('admin.stateOn') : t('admin.stateOff')).toUpperCase()}</Text>
                 <Switch on={alertOn} onPress={() => void toggleAlert()} label={t('admin.alertSwitch')} />
               </View>
+              ) : null}
             </View>
-            <Text style={styles.hint}>
-              {alertNote || t('admin.alertHint')}
-            </Text>
+            {mayAzan ? (
+              <Text style={styles.hint}>
+                {alertNote || t('admin.alertHint')}
+              </Text>
+            ) : null}
+            {broadcast.other ? <OnAirNotice onAir={broadcast.other} /> : null}
 
             {/* One microphone: no azan button while the announcement uses it. */}
-            {announcement.phase === 'idle' ? (
+            {mayAzan && !broadcast.other && announcement.phase === 'idle' ? (
             <View style={styles.liveWrap}>
               <TabLiveButton
                 isLive={broadcast.live}
@@ -491,10 +514,14 @@ export default function MyMosqueTab() {
               <Text style={styles.hint}>{broadcast.live ? t('cast.autoNote') : broadcast.hint}</Text>
             ) : null}
             {broadcast.error ? <Text style={styles.warn}>{broadcast.error}</Text> : null}
-            {broadcast.busy ? null : <MosqueAnnouncement control={announcement} azanLive={broadcast.live} listeners={listeners} />}
+            {broadcast.busy || !mayMessage ? null : (
+              <MosqueAnnouncement control={announcement} azanLive={broadcast.live || broadcast.other !== null} listeners={listeners} />
+            )}
           </Panel>
+          ) : null}
 
           {/* Message followers */}
+          {mayMessage ? (
           <Panel>
             <View style={styles.sectionHead}>
               <View style={styles.sectionTitleWrap}>
@@ -552,33 +579,42 @@ export default function MyMosqueTab() {
             </Pressable>
             {messageNote ? <Text style={styles.ok}>{messageNote}</Text> : null}
           </Panel>
+          ) : null}
 
-          <MosqueDonationsManager key={`donations-${mosque.id}`} mosqueId={mosque.id} Box={Panel} />
+          {mayDonations ? <MosqueDonationsManager key={`donations-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
 
-          <Panel>
-            <MosqueJanazaManager mosque={mosque} />
-          </Panel>
+          {mayBoard ? (
+            <Panel>
+              <MosqueJanazaManager mosque={mosque} />
+            </Panel>
+          ) : null}
 
-          <Panel>
-            <MosqueCorrectionsManager
-              mosqueId={mosque.id}
-              onSchoolApproved={(sect) => setMosque((prev) => (prev ? { ...prev, sect } : prev))}
-            />
-          </Panel>
+          {mayBoard || mayTimes ? (
+            <Panel>
+              <MosqueCorrectionsManager
+                mosqueId={mosque.id}
+                onSchoolApproved={(sect) => setMosque((prev) => (prev ? { ...prev, sect } : prev))}
+              />
+            </Panel>
+          ) : null}
 
-          <Panel>
-            <MosqueDonationDetails key={mosque.id} mosqueId={mosque.id} onSetup={setDonationSetup} />
-          </Panel>
+          {/* Without Donations, this appears only when they are asked to confirm the account. */}
+          <MosqueDonationDetails key={mosque.id} mosqueId={mosque.id} onSetup={setDonationSetup} mayEdit={mayDonations} Box={Panel} />
 
-          <Panel>
-            <MosqueNeedsManager mosqueId={mosque.id} donationSetup={donationSetup} />
-          </Panel>
+          {mayBoard ? (
+            <>
+              <Panel>
+                <MosqueNeedsManager mosqueId={mosque.id} donationSetup={donationSetup} />
+              </Panel>
 
-          <Panel>
-            <MosqueEventsManager mosqueId={mosque.id} />
-          </Panel>
+              <Panel>
+                <MosqueEventsManager mosqueId={mosque.id} />
+              </Panel>
+            </>
+          ) : null}
 
           {/* Prayer times */}
+          {mayTimes ? (
           <Panel>
             <View style={styles.sectionHead}>
               <View style={styles.sectionTitleWrap}>
@@ -749,8 +785,11 @@ export default function MyMosqueTab() {
             ) : null}
             {timesNote ? <Text style={styles.ok}>{timesNote}</Text> : null}
           </Panel>
+          ) : null}
 
           {/* School or group */}
+          {mayBoard ? (
+          <>
           <Panel>
             <View style={styles.sectionHead}>
               <View style={styles.sectionTitleWrap}>
@@ -831,6 +870,18 @@ export default function MyMosqueTab() {
             </View>
             {featureNote ? <Text style={styles.ok}>{featureNote}</Text> : null}
           </Panel>
+          </>
+          ) : null}
+          {isMain ? (
+            <Panel>
+              <MosqueTeamManager key={`team-${mosque.id}`} mosque={mosque} />
+            </Panel>
+          ) : null}
+          {closed.length ? (
+            <Text style={[styles.hint, styles.closed]}>
+              {t('access.notShown', { list: closed.map((p) => t(permissionLabel(p))).join(', ') })}
+            </Text>
+          ) : null}
           {user?.role === 'mosque_manager' ? <AdminRoleCard mosque={mosque} /> : null}
         </>
       ) : null}
@@ -901,6 +952,7 @@ const useStyles = makeStyles(({ mode }) => {
     swKnob: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#FFFFFF' },
     swKnobOn: { marginLeft: 14, backgroundColor: onInk },
     hint: { fontFamily: F.medium, fontSize: 12, lineHeight: 17, color: muted, marginTop: 10 },
+    closed: { marginHorizontal: 18 },
     chips: { gap: 8, paddingTop: 12 },
     wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: { paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999, backgroundColor: chip },

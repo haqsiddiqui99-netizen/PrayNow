@@ -16,16 +16,17 @@ import {
   useTypedMaghrib,
   mosqueFieldsFromBody,
   withFirstStaff,
-  userCanManageMosque,
   resolveMosqueDbId,
 } from '../services/mosques.js'
+import { TEAM_PERMISSIONS, accessAt, denied, permissionsOf, savedPermissions } from '../services/mosquePermissions.js'
 import { liveAzanChanged } from '../services/liveWatch.js'
-import { startSession, beatSession, stopSession, getLiveSessionForMosque, saveMosqueAzanRecording, sessionSecondsLeft } from '../services/liveAzanSessions.js'
+import { startAzan, onAirAt, beatSession, stopSession, getLiveSessionForMosque, saveMosqueAzanRecording, sessionSecondsLeft } from '../services/liveAzanSessions.js'
 import { buildAgoraCredentials } from '../services/agora.js'
 import { notifyMosqueSubscribers, notifyUsers } from '../services/notifications.js'
 import {
   MOSQUE_SCHOOLS,
   correctionFromRow,
+  correctionPermission,
   correctionSummary,
   fetchCorrectionById,
   listCorrectionsForMosque,
@@ -149,13 +150,14 @@ router.get('/admin/users', authMiddleware, requireRole('admin'), async (_req, re
       const { rows: assignments } = await client.query(
         `SELECT mosque_assignments.mosque_id, mosques.name AS mosque_name,
                 mosques.area, mosques.city, mosques.address, mosque_assignments.role_at_mosque,
+                mosque_assignments.permissions, mosque_assignments.is_main, mosque_assignments.donations_asked_at,
                 COALESCE(mosques.legacy_id::text, mosques.id::text) AS public_mosque_id
          FROM mosque_assignments
          INNER JOIN mosques ON mosques.id = mosque_assignments.mosque_id
          WHERE mosque_assignments.user_id = $1`,
         [user.id],
       )
-      rows.push({ ...user, assignments })
+      rows.push({ ...user, assignments: assignments.map((a) => ({ ...a, permissions: permissionsOf(a), is_main: Boolean(a.is_main) })) })
     }
     res.json(rows)
   } finally {
@@ -199,8 +201,8 @@ router.post('/admin/users', authMiddleware, requireRole('admin'), async (req, re
       const dbId = await resolveMosqueDbId(client, mosqueId)
       if (!dbId) continue
       await client.query(
-        `INSERT INTO mosque_assignments (user_id, mosque_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-        [user.id, dbId],
+        `INSERT INTO mosque_assignments (user_id, mosque_id, permissions) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        [user.id, dbId, savedPermissions(TEAM_PERMISSIONS)],
       )
     }
     res.status(201).json(user)
@@ -392,8 +394,8 @@ router.post('/admin/mosques/:id/assign', authMiddleware, requireRole('admin'), a
     const dbId = await resolveMosqueDbId(client, req.params.id)
     if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
     await client.query(
-      `INSERT INTO mosque_assignments (user_id, mosque_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
-      [userId, dbId],
+      `INSERT INTO mosque_assignments (user_id, mosque_id, permissions) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+      [userId, dbId, savedPermissions(TEAM_PERMISSIONS)],
     )
     res.json({ ok: true })
   } finally {
@@ -603,7 +605,10 @@ router.get('/manager/mosques', authMiddleware, requireRole('admin', 'mosque_mana
     )
     const mosques = []
     for (const r of rows) {
-      mosques.push(await fetchMosqueById(client, r.id))
+      const access = await accessAt(client, req.user, r.id)
+      if (!access) continue
+      const { permissions, isMain, role } = access
+      mosques.push({ ...(await fetchMosqueById(client, r.id)), myAccess: { permissions, isMain, role } })
     }
     res.json(mosques)
   } finally {
@@ -618,10 +623,15 @@ router.put('/manager/mosques/:id', authMiddleware, requireRole('admin', 'mosque_
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
     const dbId = await resolveMosqueDbId(client, req.params.id)
     if (!dbId) return res.status(404).json({ error: 'Not found' })
-    const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-    if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+    const access = await accessAt(client, req.user, dbId)
+    if (!access) return res.status(403).json({ error: 'Not assigned to this mosque' })
 
     const b = { ...(req.body || {}) }
+    // Times and everything else on the page are separate permissions.
+    const timeFields = ['timings', 'nightTimings']
+    if (Object.keys(b).some((field) => !access.permissions.includes(timeFields.includes(field) ? 'times' : 'board'))) {
+      return res.status(403).json({ error: 'You do not have access to this. Ask your main admin or PrayNow.' })
+    }
     let pendingReview = []
     if (req.user.role !== 'admin') {
       const { rows: currentRows } = await client.query(
@@ -751,8 +761,8 @@ router.put('/manager/mosques/:id/taraweeh', authMiddleware, requireRole('admin',
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
     const dbId = await resolveMosqueDbId(client, req.params.id)
     if (!dbId) return res.status(404).json({ error: 'Not found' })
-    const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-    if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+    const refused = await denied(client, req.user, dbId, 'times')
+    if (refused) return res.status(403).json({ error: refused })
     await client.query(
       `UPDATE mosques SET
          taraweeh_enabled = $2,
@@ -779,8 +789,8 @@ router.put('/manager/mosques/:id/timings', authMiddleware, requireRole('admin', 
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
     const dbId = await resolveMosqueDbId(client, req.params.id)
     if (!dbId) return res.status(404).json({ error: 'Not found' })
-    const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-    if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+    const refused = await denied(client, req.user, dbId, 'times')
+    if (refused) return res.status(403).json({ error: refused })
     // The app sends the sunset setting with the times. Older versions only know the clock time.
     if (Object.prototype.hasOwnProperty.call(req.body, 'maghribOffsetMinutes')) {
       const minutes = req.body.maghribOffsetMinutes
@@ -846,8 +856,8 @@ router.post(
       await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
       const dbId = await resolveMosqueDbId(client, req.params.id)
       if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-      const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-      if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+      const refused = await denied(client, req.user, dbId, 'messages')
+      if (refused) return res.status(403).json({ error: refused })
       const mosque = await fetchMosqueById(client, dbId)
       let voiceNoteId = null
       if (audioBase64) {
@@ -882,8 +892,8 @@ router.post('/manager/mosques/:id/events', authMiddleware, requireRole('admin', 
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
     const dbId = await resolveMosqueDbId(client, req.params.id)
     if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-    const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-    if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+    const refused = await denied(client, req.user, dbId, 'board')
+    if (refused) return res.status(403).json({ error: refused })
     const id = randomUUID()
     await client.query(
       `INSERT INTO mosque_events (id, mosque_id, title, details, starts_at, weekly, repeats, created_by)
@@ -923,8 +933,8 @@ router.delete(
       await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
       const dbId = await resolveMosqueDbId(client, req.params.id)
       if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-      const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-      if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+      const refused = await denied(client, req.user, dbId, 'board')
+      if (refused) return res.status(403).json({ error: refused })
       await client.query(`DELETE FROM mosque_events WHERE id = $1 AND mosque_id = $2`, [req.params.eventId, dbId])
       res.json({ ok: true })
     } catch (err) {
@@ -936,15 +946,15 @@ router.delete(
   },
 )
 
-/** Runs `fn(client, dbId)` once the caller is confirmed to manage the mosque in `req.params.id`. */
+/** Runs `fn(client, dbId)` once the caller may keep the board of the mosque in `req.params.id`. */
 async function withManagedMosque(req, res, label, fn) {
   const client = await pool.connect()
   try {
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
     const dbId = await resolveMosqueDbId(client, req.params.id)
     if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-    const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-    if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+    const refused = await denied(client, req.user, dbId, 'board')
+    if (refused) return res.status(403).json({ error: refused })
     await fn(client, dbId)
   } catch (err) {
     console.error(`${label} failed`, err)
@@ -1102,8 +1112,8 @@ router.post(
       await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
       const dbId = await resolveMosqueDbId(client, req.params.id)
       if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-      const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-      if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+      const refused = await denied(client, req.user, dbId, 'azan')
+      if (refused) return res.status(403).json({ error: refused })
       const mosque = await fetchMosqueById(client, dbId)
       const result = await notifyMosqueSubscribers(client, dbId, {
         type: 'azan_alert',
@@ -1133,15 +1143,16 @@ router.post(
       await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
       const dbId = await resolveMosqueDbId(client, req.params.id)
       if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-      const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-      if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+      const refused = await denied(client, req.user, dbId, 'azan')
+      if (refused) return res.status(403).json({ error: refused })
 
-      const session = await startSession(client, {
+      const { session, error, onAir } = await startAzan(client, {
         mosqueDbId: dbId,
         prayerName: req.body?.prayerName || null,
         userId: req.user.sub,
         heartbeat: req.body?.heartbeat === true,
       })
+      if (error) return res.status(409).json({ error, onAir })
       const agora = buildAgoraCredentials(session.channel, 'publisher', 0, sessionSecondsLeft(session))
       res.status(201).json({ session, agora })
       void liveAzanChanged()
@@ -1154,6 +1165,24 @@ router.post(
   },
 )
 
+// Who is on air, so a second admin knows whom they are waiting for.
+router.get('/manager/mosques/:id/on-air', authMiddleware, requireRole('admin', 'mosque_manager'), async (req, res) => {
+  const client = await pool.connect()
+  try {
+    await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
+    const dbId = await resolveMosqueDbId(client, req.params.id)
+    if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
+    const refused = await denied(client, req.user, dbId)
+    if (refused) return res.status(403).json({ error: refused })
+    res.json({ onAir: await onAirAt(client, dbId, req.user.sub) })
+  } catch (err) {
+    console.error('on air check failed', err)
+    res.status(500).json({ error: 'Could not check what is live' })
+  } finally {
+    client.release()
+  }
+})
+
 // The broadcasting phone or computer reports every few seconds while the azan is on air.
 router.post(
   '/manager/mosques/:id/azan/heartbeat',
@@ -1165,8 +1194,8 @@ router.post(
       await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
       const dbId = await resolveMosqueDbId(client, req.params.id)
       if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-      const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-      if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+      const refused = await denied(client, req.user, dbId, ['azan', 'messages'])
+      if (refused) return res.status(403).json({ error: refused })
       res.json({ live: await beatSession(client, { mosqueDbId: dbId, sessionId: String(req.body?.sessionId || '') }) })
     } catch (err) {
       console.error('azan heartbeat failed', err)
@@ -1188,9 +1217,14 @@ router.post(
       await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
       const dbId = await resolveMosqueDbId(client, req.params.id)
       if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-      const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-      if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+      const refused = await denied(client, req.user, dbId, ['azan', 'messages'])
+      if (refused) return res.status(403).json({ error: refused })
 
+      // An app that could not start also asks to stop. That must not end someone else's azan.
+      const onAir = await onAirAt(client, dbId, req.user.sub)
+      if (onAir && !onAir.mine && !(req.user.role === 'admin' && req.body?.force === true)) {
+        return res.json({ session: null, ended: false, onAir })
+      }
       const session = await stopSession(client, {
         mosqueDbId: dbId,
         recordingUrl: req.body?.recordingUrl || null,
@@ -1225,8 +1259,8 @@ router.post(
       await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
       const dbId = await resolveMosqueDbId(client, req.params.id)
       if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-      const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-      if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+      const refused = await denied(client, req.user, dbId, 'azan')
+      if (refused) return res.status(403).json({ error: refused })
 
       const recordingUrl = `/api/mosques/${encodeURIComponent(req.params.id)}/azan/latest/audio`
       await saveMosqueAzanRecording(client, {
@@ -1253,8 +1287,8 @@ router.get('/manager/mosques/:id/stats', authMiddleware, requireRole('admin', 'm
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
     const dbId = await resolveMosqueDbId(client, req.params.id)
     if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-    const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-    if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+    const refused = await denied(client, req.user, dbId)
+    if (refused) return res.status(403).json({ error: refused })
 
     const { rows } = await client.query(
       `SELECT remind_jamaat, remind_azan, remind_leave, remind_taraweeh, remind_prayers, created_at
@@ -1307,11 +1341,14 @@ router.get(
       await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
       const dbId = await resolveMosqueDbId(client, req.params.id)
       if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-      const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-      if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+      const refused = await denied(client, req.user, dbId, 'azan')
+      if (refused) return res.status(403).json({ error: refused })
 
       const session = await getLiveSessionForMosque(client, dbId)
       if (!session) return res.status(404).json({ error: 'No live session' })
+      if (session.started_by && String(session.started_by) !== String(req.user.sub)) {
+        return res.status(409).json({ error: 'Someone else is live' })
+      }
       res.json({ agora: buildAgoraCredentials(session.channel, 'publisher', 0, sessionSecondsLeft(session)) })
     } finally {
       client.release()
@@ -1331,9 +1368,12 @@ router.get(
       await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
       const dbId = await resolveMosqueDbId(client, req.params.id)
       if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
-      const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, dbId)
-      if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
-      const corrections = await listCorrectionsForMosque(client, dbId, String(req.query.status || 'pending'))
+      const refused = await denied(client, req.user, dbId, ['times', 'board'])
+      if (refused) return res.status(403).json({ error: refused })
+      const { permissions } = await accessAt(client, req.user, dbId)
+      const corrections = (await listCorrectionsForMosque(client, dbId, String(req.query.status || 'pending'))).filter((c) =>
+        permissions.includes(correctionPermission(c.topic)),
+      )
       res.json({ corrections })
     } catch (err) {
       console.error('correction list failed', err)
@@ -1375,8 +1415,8 @@ router.patch(
       await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
       const existing = await fetchCorrectionById(client, req.params.id)
       if (!existing) return res.status(404).json({ error: 'Correction not found' })
-      const allowed = await userCanManageMosque(client, req.user.sub, req.user.role, existing.mosque_db_id)
-      if (!allowed) return res.status(403).json({ error: 'Not assigned to this mosque' })
+      const refused = await denied(client, req.user, existing.mosque_db_id, correctionPermission(existing.topic))
+      if (refused) return res.status(403).json({ error: refused })
       // Other reports are fixed by hand, but approving a school or group saves it on the mosque.
       if (status === 'fixed' && existing.status === 'pending' && existing.topic === 'maslak' && MOSQUE_SCHOOLS.includes(existing.suggestion)) {
         await client.query(`UPDATE mosques SET sect = $2, updated_at = NOW() WHERE id = $1`, [

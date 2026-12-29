@@ -2,7 +2,9 @@ import { Router } from 'express'
 import { getPool } from '../db/pool.js'
 import { authMiddleware, requireRole, signToken } from '../middleware/auth.js'
 import { resolveMosqueDbId } from '../services/mosques.js'
-import { createMosqueAdmins, setAdminRole } from '../services/mosqueAdmins.js'
+import { createMosqueAdmins } from '../services/mosqueAdmins.js'
+import { accessAt } from '../services/mosquePermissions.js'
+import { addMember, askDonations, listTeam, removeMember, setAccess, updateMember } from '../services/mosqueTeam.js'
 import { createRequest, latestRequestFor, listRequests, reviewRequest } from '../services/adminRequests.js'
 import { applyDetailChange, listDetailChanges } from '../services/mosqueDetailChanges.js'
 import { changesFor, createChange, listChanges, reviewChange, tell, unassignMosque } from '../services/adminChanges.js'
@@ -118,15 +120,41 @@ router.post('/admin/mosque-admins', authMiddleware, requireRole('admin'), async 
   }
 })
 
-// Owner changes what an admin is at one mosque.
+// --- The mosque's team, managed by its main admin (or the app owner) ---
+
+const forTeam = (label, fn) => async (req, res) => {
+  try {
+    await withClient(async (client) => {
+      const dbId = await resolveMosqueDbId(client, req.params.id)
+      if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
+      const access = await accessAt(client, req.user, dbId)
+      if (!access?.owner && !access?.isMain) return res.status(403).json({ error: 'Only the main admin can manage the team' })
+      const { rows } = await client.query('SELECT full_name FROM users WHERE id = $1', [req.user.sub])
+      const { error, status, field, ...result } = await fn(client, dbId, { id: req.user.sub, name: rows[0]?.full_name || 'The main admin' }, req)
+      if (error) return res.status(status).json({ error, field })
+      res.json(result)
+    })
+  } catch (err) {
+    console.error(`${label} failed`, err)
+    res.status(500).json({ error: 'Something went wrong. Please try again.' })
+  }
+}
+const manager = [authMiddleware, requireRole('admin', 'mosque_manager')]
+const team = '/manager/mosques/:id/team'
+
+router.get(team, manager, forTeam('Team list', (client, dbId) => listTeam(client, dbId)))
+router.post(team, manager, forTeam('Team add', (client, dbId, actor, req) => addMember(client, dbId, actor, req.body)))
+router.patch(`${team}/:userId`, manager, forTeam('Team change', (client, dbId, actor, req) => updateMember(client, dbId, actor, req.params.userId, req.body)))
+router.delete(`${team}/:userId`, manager, forTeam('Team remove', (client, dbId, actor, req) => removeMember(client, dbId, actor, req.params.userId)))
+router.post(`${team}/:userId/ask-donations`, manager, forTeam('Donations request', (client, dbId, actor, req) => askDonations(client, dbId, actor, req.params.userId)))
+
+// Owner changes an admin's role, what they can do, or who the main admin is.
 router.patch('/admin/mosques/:id/assign/:userId', authMiddleware, requireRole('admin'), async (req, res) => {
   try {
     await withClient(async (client) => {
-      const { error, status, ...result } = await setAdminRole(client, {
-        userId: req.params.userId,
-        mosqueId: req.params.id,
-        role: req.body?.role,
-      })
+      const dbId = await resolveMosqueDbId(client, req.params.id)
+      if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
+      const { error, status, ...result } = await setAccess(client, dbId, req.params.userId, req.body)
       if (error) return res.status(status).json({ error })
       res.json(result)
     })

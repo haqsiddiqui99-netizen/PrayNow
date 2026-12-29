@@ -21,7 +21,8 @@ import {
   correctionFieldsFromBody,
   correctionFromRow,
   correctionLimitReason,
-  correctionReviewerIds,
+  correctionPermission,
+  reviewerIds,
   correctionSummary,
   fetchCorrectionById,
 } from '../services/mosqueCorrections.js'
@@ -422,7 +423,7 @@ router.post('/mosques/:id/corrections', authMiddleware, async (req, res) => {
       )
       const row = await fetchCorrectionById(client, id)
       try {
-        const reviewers = (await correctionReviewerIds(client, dbId)).filter((uid) => String(uid) !== String(req.user.sub))
+        const reviewers = (await reviewerIds(client, dbId, correctionPermission(fields.topic))).filter((uid) => String(uid) !== String(req.user.sub))
         await notifyUsers(client, reviewers, dbId, {
           type: 'correction',
           title: `Correction for ${row.mosque_name}`.slice(0, 255),

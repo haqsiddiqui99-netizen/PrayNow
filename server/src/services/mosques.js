@@ -436,15 +436,6 @@ export async function saveTaraweehSettings(client, mosqueId, t) {
   )
 }
 
-export async function userCanManageMosque(client, userId, role, mosqueId) {
-  if (role === 'admin') return true
-  const { rows } = await client.query(
-    `SELECT 1 FROM mosque_assignments WHERE user_id = $1 AND mosque_id = $2`,
-    [userId, mosqueId],
-  )
-  return rows.length > 0
-}
-
 export async function resolveMosqueDbId(client, idOrLegacy) {
   const { rows } = await client.query(
     `SELECT id FROM mosques WHERE id::text = $1 OR legacy_id = $1 LIMIT 1`,

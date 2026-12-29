@@ -1,7 +1,8 @@
 import { Router } from 'express'
 import { getPool } from '../db/pool.js'
 import { authMiddleware, requireRole } from '../middleware/auth.js'
-import { resolveMosqueDbId, userCanManageMosque } from '../services/mosques.js'
+import { denied } from '../services/mosquePermissions.js'
+import { resolveMosqueDbId } from '../services/mosques.js'
 import {
   changeAccount,
   confirmDetails,
@@ -54,13 +55,14 @@ const forMosque = (label, fn) =>
     return dbId ? fn(client, dbId, req) : notFound('Mosque not found')
   })
 
-/** The same, only for people who run this mosque. */
-const forManaged = (label, fn) =>
-  forMosque(label, async (client, dbId, req) =>
-    (await userCanManageMosque(client, req.user.sub, req.user.role, dbId))
-      ? fn(client, dbId, req)
-      : { error: 'Not assigned to this mosque', status: 403 },
-  )
+/** The same, only for this mosque's admins who may use Donations. */
+const forManaged = (label, fn, need = 'donations') =>
+  forMosque(label, async (client, dbId, req) => {
+    const error = await denied(client, req.user, dbId, need)
+    return error ? { error, status: 403 } : fn(client, dbId, req)
+  })
+/** Any admin of the mosque: the one asked to confirm an account may not have Donations. */
+const ANY_ADMIN = []
 
 // --- Donors ---
 
@@ -111,7 +113,7 @@ router.put(
 
 // --- Mosque admins ---
 
-router.get('/manager/mosques/:id/donation-details', ...manager, forManaged('Donation details', (client, dbId, req) => managerDetails(client, dbId, req.user.sub)))
+router.get('/manager/mosques/:id/donation-details', ...manager, forManaged('Donation details', (client, dbId, req) => managerDetails(client, dbId, req.user.sub), ANY_ADMIN))
 
 router.put(
   '/manager/mosques/:id/donation-details',
@@ -129,7 +131,7 @@ router.post(
     if (!isUuid(req.params.detailsId) || typeof req.body?.agree !== 'boolean') return notFound('Not found')
     const result = await confirmDetails(client, dbId, { id: req.user.sub }, { detailsId: req.params.detailsId, agree: req.body.agree })
     return result.error ? result : managerDetails(client, dbId, req.user.sub)
-  }),
+  }, ANY_ADMIN),
 )
 
 router.delete(

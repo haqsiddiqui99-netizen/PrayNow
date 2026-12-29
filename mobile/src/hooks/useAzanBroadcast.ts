@@ -5,8 +5,9 @@ import { deleteAsync, EncodingType, readAsStringAsync } from 'expo-file-system/l
 import { showToast } from '@/src/components/AppToast'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { AzanBroadcaster, isAgoraNativeAvailable } from '@/src/services/agoraClient'
-import { beatMosqueAzan, startMosqueAzan, stopMosqueAzan, uploadMosqueAzanRecording } from '@/src/services/api'
-import { isAzanOnAir, refreshLiveSessions } from '@/src/store/liveAzanSessions'
+import { beatMosqueAzan, fetchOnAir, startMosqueAzan, stopMosqueAzan, uploadMosqueAzanRecording, type OnAir } from '@/src/services/api'
+import { useLiveSession } from '@/src/hooks/useLiveAzanSession'
+import { getLiveSession, isAzanOnAir, refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { BroadcastPrayer } from '@/src/types'
 import { AzanEndDetector, SAMPLE_MS } from '@/src/utils/azanEndDetector'
 
@@ -63,6 +64,9 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
   const mosqueIdRef = useRef(mosqueId)
   mosqueIdRef.current = mosqueId
   const [live, setLive] = useState(false)
+  /** Another admin who is live now. This phone cannot start until they finish. */
+  const [other, setOther] = useState<OnAir | null>(null)
+  const session = useLiveSession(mosqueId || '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [hint, setHint] = useState('')
@@ -93,11 +97,27 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
     return () => clearInterval(t)
   }, [live])
 
+  const checkOnAir = useCallback(async () => {
+    if (!mosqueId) return
+    const sending = () => broadcasterRef.current !== null || detectorRef.current !== null
+    // Failing to read who is live leaves the button as it always was; the server still refuses a second azan.
+    const onAir = !sending() && getLiveSession(mosqueId) ? await fetchOnAir(mosqueId).catch(() => null) : null
+    const someoneElse = onAir && !onAir.mine && !sending() ? onAir : null
+    setOther(someoneElse)
+    // While this phone is sending, keep the stop button even if the server list can't be read.
+    setLive(!someoneElse && (isAzanOnAir(mosqueId) || broadcasterRef.current !== null))
+  }, [mosqueId])
+
   const syncLive = useCallback(async () => {
     await refreshLiveSessions()
-    // While this phone is sending, keep the stop button even if the server list can't be read.
-    if (mosqueId) setLive(isAzanOnAir(mosqueId) || broadcasterRef.current !== null)
-  }, [mosqueId])
+    await checkOnAir()
+  }, [checkOnAir])
+
+  // Someone started or stopped, here or elsewhere.
+  const sessionKey = session ? `${session.kind}-${session.startedAt}` : ''
+  useEffect(() => {
+    void checkOnAir()
+  }, [checkOnAir, sessionKey])
 
   const onStart = useCallback(async (nextPrayer?: BroadcastPrayer) => {
     if (!mosqueId) return
@@ -107,6 +127,7 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
     setError('')
     setHint('')
     setStopsIn(null)
+    let started = false
     try {
       // Nothing from an earlier azan may stay open.
       detectorRef.current = null
@@ -118,6 +139,8 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
       }
 
       const result = await startMosqueAzan(mosqueId, chosen)
+      started = true
+      setOther(null)
       if (!result.agora?.configured || !result.agora.appId) {
         throw new Error(t('cast.notConfigured'))
       }
@@ -147,8 +170,11 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
       await broadcasterRef.current?.stop().catch(() => {})
       broadcasterRef.current = null
       releaseScreenAwake()
-      await stopMosqueAzan(mosqueId).catch(() => {})
-      setError(e instanceof Error ? e.message : t('cast.startFail'))
+      if (started) await stopMosqueAzan(mosqueId).catch(() => {})
+      // Someone else got there first: the notice says who, so no error is needed.
+      const onAir = started ? null : await fetchOnAir(mosqueId).catch(() => null)
+      if (onAir && !onAir.mine) setOther(onAir)
+      else setError(e instanceof Error ? e.message : t('cast.startFail'))
     } finally {
       setBusy(false)
     }
@@ -205,6 +231,18 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
 
   const onStop = useCallback(() => stopBroadcast(false), [stopBroadcast])
 
+  /** App owner only: ends another person's broadcast. */
+  const onStopOther = useCallback(async () => {
+    if (!mosqueId) return
+    setError('')
+    try {
+      await stopMosqueAzan(mosqueId, true)
+      await syncLive()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('cast.stopFail'))
+    }
+  }, [mosqueId, syncLive, t])
+
   const autoStopRef = useRef<(overElsewhere?: boolean) => Promise<void>>(async () => {})
   autoStopRef.current = async (overElsewhere = false) => {
     // Already stopping, by hand or by itself.
@@ -246,6 +284,8 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
 
   return {
     live,
+    other,
+    onStopOther,
     /** Seconds until a quiet broadcast stops by itself, or null. */
     stopsIn: live ? stopsIn : null,
     busy,

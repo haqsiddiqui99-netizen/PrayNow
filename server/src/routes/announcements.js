@@ -14,7 +14,8 @@ import {
   saveAnnouncementRecording,
   startAnnouncement,
 } from '../services/mosqueAnnouncements.js'
-import { resolveMosqueDbId, userCanManageMosque } from '../services/mosques.js'
+import { denied } from '../services/mosquePermissions.js'
+import { resolveMosqueDbId } from '../services/mosques.js'
 import { notifyMosqueSubscribers } from '../services/notifications.js'
 
 const router = Router()
@@ -45,9 +46,8 @@ const forManaged = (label, fn) =>
   handle(label, async (client, req) => {
     const mosqueDbId = await resolveMosqueDbId(client, req.params.id)
     if (!mosqueDbId) return { error: 'Mosque not found', status: 404 }
-    if (!(await userCanManageMosque(client, req.user.sub, req.user.role, mosqueDbId))) {
-      return { error: 'Not assigned to this mosque', status: 403 }
-    }
+    const error = await denied(client, req.user, mosqueDbId, 'messages')
+    if (error) return { error, status: 403 }
     if (req.params.sessionId && !isUuid(req.params.sessionId)) return notFound
     return fn(client, mosqueDbId, req)
   })

@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { Redirect, useRouter } from 'expo-router'
 import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { AccessSwitches } from '@/src/components/AccessSwitches'
 import { AdminRoleField } from '@/src/components/AdminRolePicker'
 import { whatsappUrl } from '@/src/components/StaffPerson'
 import { resolveCityByPincode, resolveSupportedCity } from '@/src/constants/cities'
@@ -12,6 +13,7 @@ import { useTheme } from '@/src/context/ThemeContext'
 import { AdminRowError, createMosqueAdmins, fetchAdminUsers, fetchManagerMosques, type AdminUserRow } from '@/src/services/api'
 import type { Mosque } from '@/src/types'
 import { adminLoginText, makePassword } from '@/src/utils/adminLogin'
+import { defaultPermissions, withMain, type Permission } from '@/src/utils/adminAccess'
 import { adminRoleLabel, type AdminRole } from '@/src/utils/adminRoles'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { pinOf, searchWords } from '@/src/utils/mosqueSearch'
@@ -29,10 +31,10 @@ function tenDigits(value: string) {
 }
 
 type RowErrors = { name?: string; mobile?: string; role?: string; password?: string }
-type Row = { key: number; name: string; mobile: string; role: AdminRole | ''; password: string; show: boolean; errors: RowErrors }
+type Row = { key: number; name: string; mobile: string; role: AdminRole | ''; password: string; permissions: Permission[]; isMain: boolean; show: boolean; errors: RowErrors }
 type Created = { name: string; mobile: string; role: AdminRole; password: string }
 
-const blankRow = (key: number): Row => ({ key, name: '', mobile: '', role: '', password: '', show: false, errors: {} })
+const blankRow = (key: number): Row => ({ key, name: '', mobile: '', role: '', password: '', permissions: [], isMain: false, show: false, errors: {} })
 
 export default function AddMosqueAdminScreen() {
   const styles = useStyles()
@@ -141,7 +143,14 @@ export default function AddMosqueAdminScreen() {
     try {
       await createMosqueAdmins(
         selected.map((m) => m.id),
-        clean.map((c) => ({ fullName: c.name, mobile: c.mobile, password: c.password, role: c.role })),
+        clean.map((c, i) => ({
+          fullName: c.name,
+          mobile: c.mobile,
+          password: c.password,
+          role: c.role,
+          permissions: rows[i].permissions,
+          isMain: rows[i].isMain,
+        })),
       )
       setCreated(clean as Created[])
     } catch (e) {
@@ -394,7 +403,9 @@ export default function AddMosqueAdminScreen() {
                   </View>
                 </Field>
                 <Field label={t('owner.adm.role')} error={row.errors.role}>
-                  <AdminRoleField value={row.role} bad={Boolean(row.errors.role)} onPick={(role) => updateRow(row.key, { role })} />
+                  <AdminRoleField value={row.role} bad={Boolean(row.errors.role)} onPick={(role) =>
+                    updateRow(row.key, { role, permissions: row.isMain ? withMain(row.permissions) : defaultPermissions(role) })
+                  } />
                 </Field>
                 <Field label={t('owner.password')} error={row.errors.password}>
                   <View style={[styles.input, styles.inputRow, row.errors.password ? styles.inputBad : null]}>
@@ -424,6 +435,18 @@ export default function AddMosqueAdminScreen() {
                   </View>
                 </Field>
               </View>
+              {row.role ? (
+                <AccessSwitches
+                  role={row.role}
+                  value={row.permissions}
+                  onChange={(permissions) => updateRow(row.key, { permissions })}
+                  isMain={row.isMain}
+                  onMain={(isMain) =>
+                    // A mosque has one main admin.
+                    setRows((prev) => prev.map((r) => (r.key === row.key ? { ...r, isMain } : isMain ? { ...r, isMain: false } : r)))
+                  }
+                />
+              ) : null}
             </View>
           ))}
           {rows.length < MAX_ADMINS ? (

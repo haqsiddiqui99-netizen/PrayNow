@@ -61,6 +61,8 @@ export type MosqueTimings = Record<PrayerName, MosquePrayerSlot>
 export type VenueType = 'mosque' | 'juma_only' | 'taraweeh_only' | 'musalla'
 
 export interface Mosque {
+  /** Only in the signed-in admin's own list: what they may do at this mosque. */
+  myAccess?: import('@/src/utils/adminAccess').MosqueAccess
   /** Missing means a regular mosque. */
   venueType?: VenueType
   id: string

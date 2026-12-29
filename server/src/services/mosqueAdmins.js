@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import bcrypt from 'bcryptjs'
+import { defaultPermissions, savedPermissions } from './mosquePermissions.js'
 import { COMMITTEE_ROLES, resolveMosqueDbId } from './mosques.js'
 
-/** What a mosque admin is at their mosque. It is a label only: every mosque admin has the same access. */
+/** What a mosque admin is at their mosque. It fills in their first permissions; the switches decide. */
 export const ADMIN_ROLES = ['imam', 'moazzin', ...COMMITTEE_ROLES, 'other']
 
 const MAX_ADMINS = 20
@@ -14,7 +15,7 @@ export function adminRoleFromRequest(role) {
   return ADMIN_ROLES.includes(role) ? role : 'other'
 }
 
-function tenDigits(value) {
+export function tenDigits(value) {
   const digits = String(value || '').replace(/\D/g, '')
   return digits.length > 10 ? digits.slice(-10) : digits
 }
@@ -36,6 +37,8 @@ export async function createMosqueAdmins(client, { mosqueIds, admins }) {
   }
   if (!mosqueDbIds.length) return { error: 'Choose at least one mosque', status: 400 }
 
+  if (list.filter((row) => row?.isMain === true).length > 1) return { error: 'A mosque can have only one main admin', status: 400 }
+
   const clean = []
   for (const [index, row] of list.entries()) {
     const bad = (field, error, status = 400) => ({ error, status, index, field })
@@ -49,7 +52,10 @@ export async function createMosqueAdmins(client, { mosqueIds, admins }) {
     if (clean.some((c) => c.mobile === mobile)) return bad('mobile', 'This mobile number is used twice')
     const { rows: existing } = await client.query(`SELECT id FROM users WHERE mobile = $1`, [mobile])
     if (existing.length) return bad('mobile', 'Mobile number already registered', 409)
-    clean.push({ name, mobile, role: row.role, hash: await bcrypt.hash(password, 10) })
+    clean.push({
+      name, mobile, role: row.role, isMain: row.isMain === true, hash: await bcrypt.hash(password, 10),
+      permissions: savedPermissions(Array.isArray(row.permissions) ? row.permissions : defaultPermissions(row.role)),
+    })
   }
 
   const created = []
@@ -63,9 +69,10 @@ export async function createMosqueAdmins(client, { mosqueIds, admins }) {
         [id, `manager_${row.mobile}@app.praynow.local`, row.hash, row.name, row.mobile],
       )
       for (const mosqueDbId of mosqueDbIds) {
+        if (row.isMain) await client.query('UPDATE mosque_assignments SET is_main = FALSE WHERE mosque_id = $1', [mosqueDbId])
         await client.query(
-          `INSERT INTO mosque_assignments (user_id, mosque_id, role_at_mosque) VALUES ($1, $2, $3)`,
-          [id, mosqueDbId, row.role],
+          `INSERT INTO mosque_assignments (user_id, mosque_id, role_at_mosque, permissions, is_main) VALUES ($1, $2, $3, $4, $5)`,
+          [id, mosqueDbId, row.role, row.permissions, row.isMain],
         )
       }
       created.push({ id, fullName: row.name, mobile: row.mobile, role: row.role })
@@ -77,16 +84,4 @@ export async function createMosqueAdmins(client, { mosqueIds, admins }) {
     throw err
   }
   return { admins: created }
-}
-
-export async function setAdminRole(client, { userId, mosqueId, role }) {
-  if (!ADMIN_ROLES.includes(role)) return { error: 'Choose their role', status: 400 }
-  const mosqueDbId = await resolveMosqueDbId(client, mosqueId)
-  if (!mosqueDbId) return { error: 'Mosque not found', status: 404 }
-  const { rows } = await client.query(
-    `UPDATE mosque_assignments SET role_at_mosque = $3 WHERE user_id = $1 AND mosque_id = $2 RETURNING user_id`,
-    [userId, mosqueDbId, role],
-  )
-  if (!rows.length) return { error: 'This person is not an admin of this mosque', status: 404 }
-  return { ok: true, role }
 }

@@ -9,15 +9,19 @@ import {
   View,
 } from 'react-native'
 import { MosqueAnnouncement } from '@/src/components/MosqueAnnouncement'
+import { OnAirNotice } from '@/src/components/OnAirNotice'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { useTheme } from '@/src/context/ThemeContext'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { useAzanBroadcast } from '@/src/hooks/useAzanBroadcast'
+import { useAuth } from '@/src/context/AuthContext'
 import { useMosqueAnnouncement } from '@/src/hooks/useMosqueAnnouncement'
 import { fetchManagerMosques } from '@/src/services/api'
 import { getLiveSession, refreshLiveSessions, subscribeLiveSessions } from '@/src/store/liveAzanSessions'
 import type { Mosque, PrayerName } from '@/src/types'
+import { can } from '@/src/utils/adminAccess'
+import { isAppAdmin } from '@/src/utils/roles'
 
 const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 
@@ -26,10 +30,11 @@ export default function AzanDashboardScreen() {
   const { colors } = useTheme()
   const { t, prayerName, placeName, mosqueName } = useLanguage()
   const { id } = useLocalSearchParams<{ id: string }>()
+  const { user } = useAuth()
   const [mosque, setMosque] = useState<Mosque | null>(null)
   const [loading, setLoading] = useState(true)
   const broadcast = useAzanBroadcast(id ? String(id) : undefined)
-  const announcement = useMosqueAnnouncement(id ? String(id) : undefined, broadcast.live)
+  const announcement = useMosqueAnnouncement(id && mosque && can(mosque, 'messages') ? String(id) : undefined, broadcast.live)
   const [listeners, setListeners] = useState(0)
 
   const load = useCallback(async () => {
@@ -117,7 +122,9 @@ export default function AzanDashboardScreen() {
       ) : null}
 
       {/* One microphone: no azan button while the announcement uses it. */}
-      {announcement.phase !== 'idle' ? null : !broadcast.live ? (
+      {broadcast.other ? (
+        <OnAirNotice onAir={broadcast.other} onStop={isAppAdmin(user) ? () => void broadcast.onStopOther() : undefined} />
+      ) : announcement.phase !== 'idle' || !can(mosque, 'azan') ? null : !broadcast.live ? (
         <>
           <Text style={styles.label}>{t('admin.prayerOptional')}</Text>
           <View style={styles.prayerRow}>
@@ -152,8 +159,8 @@ export default function AzanDashboardScreen() {
 
       {broadcast.hint ? <Text style={styles.hint}>{broadcast.hint}</Text> : null}
       {broadcast.error ? <Text style={styles.error}>{broadcast.error}</Text> : null}
-      {broadcast.busy ? null : (
-        <MosqueAnnouncement control={announcement} azanLive={broadcast.live} listeners={listeners} />
+      {broadcast.busy || !can(mosque, 'messages') ? null : (
+        <MosqueAnnouncement control={announcement} azanLive={broadcast.live || broadcast.other !== null} listeners={listeners} />
       )}
 
       <View style={styles.help}>

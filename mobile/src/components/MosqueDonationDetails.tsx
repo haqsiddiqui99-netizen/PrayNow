@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { ActivityIndicator, Image, Pressable, Text, TextInput, View } from 'react-native'
 import { showToast } from '@/src/components/AppToast'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -25,8 +25,16 @@ const F = {
 
 export type DonationSetup = 'live' | 'waiting' | 'none'
 
+type Props = {
+  mosqueId: string
+  onSetup: (setup: DonationSetup) => void
+  /** False for an admin without Donations: they only see the question when asked to confirm the account. */
+  mayEdit?: boolean
+  Box: ComponentType<{ children: ReactNode }>
+}
+
 /** Mosque admin panel: where donors send money. Filled in once; the app owner approves every change. */
-export function MosqueDonationDetails({ mosqueId, onSetup }: { mosqueId: string; onSetup: (setup: DonationSetup) => void }) {
+export function MosqueDonationDetails({ mosqueId, onSetup, mayEdit = true, Box }: Props) {
   const styles = useStyles()
   const { mode } = useTheme()
   const { t, digits } = useLanguage()
@@ -64,10 +72,10 @@ export function MosqueDonationDetails({ mosqueId, onSetup }: { mosqueId: string;
       const latest = next.waiting ?? next.rejected ?? next.live
       fill(latest)
       setConfirmerId(next.others?.length === 1 ? next.others[0].id : '')
-      setEditing(!latest)
-      onSetup(next.live && !next.live.paused ? 'live' : next.waiting ? 'waiting' : 'none')
+      setEditing(mayEdit && !latest)
+      onSetup(next.setup ? next.setup : next.live && !next.live.paused ? 'live' : next.waiting ? 'waiting' : 'none')
     },
-    [onSetup],
+    [mayEdit, onSetup],
   )
 
   const load = useCallback(async () => {
@@ -194,8 +202,10 @@ export function MosqueDonationDetails({ mosqueId, onSetup }: { mosqueId: string;
 
   const shown = saved ? (saved.waiting ?? saved.rejected ?? saved.live) : null
 
+  if (!mayEdit && !waiting?.canConfirm) return null
+
   return (
-    <View>
+    <Box>
       <Text style={styles.title}>{t('donate.details')}</Text>
       <Text style={styles.sub}>{t('donate.detailsSub')}</Text>
 
@@ -327,19 +337,23 @@ export function MosqueDonationDetails({ mosqueId, onSetup }: { mosqueId: string;
                   {shown?.phone ? <Text style={styles.statusMore}>{digits(shown.phone)}</Text> : null}
                   {upiId ? <Text style={styles.statusMore}>{upiId}</Text> : null}
                 </View>
-                <Pressable onPress={() => setEditing(true)} hitSlop={8} accessibilityRole="button">
-                  <Text style={styles.link}>{t('donate.change')}</Text>
-                </Pressable>
+                {mayEdit ? (
+                  <Pressable onPress={() => setEditing(true)} hitSlop={8} accessibilityRole="button">
+                    <Text style={styles.link}>{t('donate.change')}</Text>
+                  </Pressable>
+                ) : null}
               </View>
-              <Pressable onPress={() => void stop()} disabled={busy} accessibilityRole="button" style={styles.plain}>
-                <Text style={styles.danger}>{sure ? t('donate.stopSure') : t('donate.stop')}</Text>
-              </Pressable>
+              {mayEdit ? (
+                <Pressable onPress={() => void stop()} disabled={busy} accessibilityRole="button" style={styles.plain}>
+                  <Text style={styles.danger}>{sure ? t('donate.stopSure') : t('donate.stop')}</Text>
+                </Pressable>
+              ) : null}
             </>
           )}
         </>
       )}
       {message ? <Text style={styles.message}>{message}</Text> : null}
-    </View>
+    </Box>
   )
 }
 

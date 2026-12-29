@@ -80,6 +80,49 @@ export async function getLiveSessionForMosque(client, mosqueDbId) {
   return rows[0] || null
 }
 
+const starting = new Map()
+
+/** Two people tapping start together: the second waits, then sees that the first is live. */
+export async function oneStartAtATime(mosqueDbId, fn) {
+  const key = String(mosqueDbId)
+  const run = (starting.get(key) ?? Promise.resolve()).catch(() => {}).then(fn)
+  starting.set(key, run)
+  try {
+    return await run
+  } finally {
+    if (starting.get(key) === run) starting.delete(key)
+  }
+}
+
+/** What is on air at a mosque and who started it, for the mosque's own admins. Null when nothing is. */
+export async function onAirAt(client, mosqueDbId, userId) {
+  const session = await getLiveSessionForMosque(client, mosqueDbId)
+  if (!session) return null
+  const { rows } = session.started_by ? await client.query('SELECT full_name FROM users WHERE id = $1', [session.started_by]) : { rows: [] }
+  return {
+    kind: session.kind,
+    prayerName: session.prayer_name || null,
+    name: rows[0]?.full_name || '',
+    // A session with no starter saved cannot be anyone else's.
+    mine: !session.started_by || String(session.started_by) === String(userId),
+  }
+}
+
+/** Starts the azan, unless someone else is on air. The same person starting again replaces their own. */
+export function startAzan(client, { mosqueDbId, userId, ...rest }) {
+  return oneStartAtATime(mosqueDbId, async () => {
+    const onAir = await onAirAt(client, mosqueDbId, userId)
+    if (onAir && !onAir.mine) {
+      const who = onAir.name || 'Someone else'
+      return {
+        error: onAir.kind === 'azan' ? `${who} is already giving the azan. You can start when it ends.` : `${who} is making an announcement. You can start when it ends.`,
+        onAir,
+      }
+    }
+    return { session: await startSession(client, { mosqueDbId, userId, ...rest }) }
+  })
+}
+
 /**
  * Start (or return the existing) live session for a mosque.
  * Ends any stale live sessions for the same mosque first.

@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import { AccessSwitches } from '@/src/components/AccessSwitches'
 import { AdminRoleChips } from '@/src/components/AdminRolePicker'
 import { whatsappUrl } from '@/src/components/StaffPerson'
 import { paperColors } from '@/src/constants/theme'
@@ -22,7 +23,7 @@ import {
   removeMosqueAdmin,
   reviewAdminChange,
   reviewAdminRequest,
-  setMosqueAdminRole,
+  setMosqueAdminAccess,
   setUserPassword,
   type AdminChange,
   type AdminRequest,
@@ -32,6 +33,7 @@ import type { TranslationKey } from '@/src/i18n/translations'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { adminLoginText, makePassword } from '@/src/utils/adminLogin'
+import { PERMISSIONS, defaultPermissions, permissionLabel, withMain, type Permission } from '@/src/utils/adminAccess'
 import { adminRoleLabel } from '@/src/utils/adminRoles'
 import { pinOf, searchWords } from '@/src/utils/mosqueSearch'
 import { isAppAdmin } from '@/src/utils/roles'
@@ -76,6 +78,8 @@ export default function ManagersScreen() {
   const [removing, setRemoving] = useState<{ userId: string; mosqueId: string } | null>(null)
   const [removeReason, setRemoveReason] = useState('')
   const [editingRole, setEditingRole] = useState('')
+  /** Role and switches being edited; nothing changes for the person until Save. */
+  const [draft, setDraft] = useState<{ role: string; permissions: Permission[]; isMain: boolean }>({ role: '', permissions: [], isMain: false })
   const [savingRole, setSavingRole] = useState(false)
   // New login for the open admin: asks first, then holds the password until the row is closed.
   const [login, setLogin] = useState<{ userId: string; password: string } | null>(null)
@@ -198,26 +202,20 @@ export default function ManagersScreen() {
     }
   }
 
-  const saveRole = async (person: AdminUserRow, assignment: AdminUserRow['assignments'][number], role: string) => {
+  const saveAccess = async (
+    person: AdminUserRow,
+    assignment: AdminUserRow['assignments'][number],
+    body: Parameters<typeof setMosqueAdminAccess>[2],
+  ) => {
     setError('')
     setMessage('')
     setSavingRole(true)
     try {
-      await setMosqueAdminRole(assignment.mosque_id, person.id, role)
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === person.id
-            ? {
-                ...u,
-                assignments: u.assignments.map((a) =>
-                  a.mosque_id === assignment.mosque_id ? { ...a, role_at_mosque: role } : a,
-                ),
-              }
-            : u,
-        ),
-      )
+      await setMosqueAdminAccess(assignment.mosque_id, person.id, body)
       setEditingRole('')
-      setMessage(t('owner.adm.roleSaved', { name: person.full_name, role: adminRoleLabel(role, t) }))
+      setMessage(t('access.saved', { name: person.full_name }))
+      // Choosing a new main admin also changes the previous one.
+      await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : t('owner.saveFail'))
     } finally {
@@ -476,20 +474,34 @@ export default function ManagersScreen() {
                             <Ionicons name="business-outline" size={16} color={paper.muted} />
                             <View style={styles.grow}>
                               <Text style={styles.assignName} numberOfLines={2}>{placeName(a.mosque_name)}</Text>
-                              {role || where(a) ? (
+                              {role || a.is_main || where(a) ? (
                                 <Text style={styles.meta} numberOfLines={1}>
-                                  {[role, where(a)].filter(Boolean).join(' · ')}
+                                  {[a.is_main ? t('access.main') : '', role, where(a)].filter(Boolean).join(' · ')}
+                                </Text>
+                              ) : null}
+                              {a.permissions ? (
+                                <Text style={styles.meta}>
+                                  {a.permissions.length === PERMISSIONS.length
+                                    ? t('access.full')
+                                    : a.permissions.map((p) => t(permissionLabel(p))).join(', ') || t('access.none')}
                                 </Text>
                               ) : null}
                             </View>
                             {!confirming ? (
                               <Pressable
                                 hitSlop={8}
-                                onPress={() => setEditingRole(choosing ? '' : a.mosque_id)}
+                                onPress={() => {
+                                  setDraft({
+                                    role: a.role_at_mosque ?? '',
+                                    permissions: a.permissions ?? [...PERMISSIONS],
+                                    isMain: Boolean(a.is_main),
+                                  })
+                                  setEditingRole(choosing ? '' : a.mosque_id)
+                                }}
                                 accessibilityRole="button"
                                 aria-expanded={choosing}>
                                 <Text style={styles.actionText}>
-                                  {t(role ? 'owner.adm.changeRole' : 'owner.adm.setRole')}
+                                  {t('access.edit')}
                                 </Text>
                               </Pressable>
                             ) : null}
@@ -506,9 +518,52 @@ export default function ManagersScreen() {
                               </Pressable>
                             ) : null}
                           </View>
+                          {a.donations_asked_at && !choosing && !confirming ? (
+                            <View style={[styles.login, styles.asked, savingRole && styles.dim]} pointerEvents={savingRole ? 'none' : 'auto'}>
+                              <Text style={styles.loginText}>{t('access.askedFor', { name: u.full_name })}</Text>
+                              <View style={styles.decide}>
+                                <Pressable style={styles.reject} onPress={() => void saveAccess(u, a, { declineDonations: true })} accessibilityRole="button">
+                                  <Text style={styles.rejectText}>{t('access.decline')}</Text>
+                                </Pressable>
+                                <Pressable
+                                  style={styles.approve}
+                                  onPress={() => void saveAccess(u, a, { permissions: [...(a.permissions ?? []), 'donations'] })}
+                                  accessibilityRole="button">
+                                  <Text style={styles.saveText}>{t('access.give')}</Text>
+                                </Pressable>
+                              </View>
+                            </View>
+                          ) : null}
                           {choosing && !confirming ? (
                             <View style={[styles.roles, savingRole && styles.dim]} pointerEvents={savingRole ? 'none' : 'auto'}>
-                              <AdminRoleChips value={a.role_at_mosque ?? ''} onPick={(next) => void saveRole(u, a, next)} />
+                              <AdminRoleChips
+                                value={draft.role}
+                                onPick={(next) =>
+                                  setDraft((prev) => ({
+                                    ...prev,
+                                    role: next,
+                                    permissions: prev.isMain ? withMain(prev.permissions) : defaultPermissions(next),
+                                  }))
+                                }
+                              />
+                              <AccessSwitches
+                                role={draft.role}
+                                value={draft.permissions}
+                                onChange={(permissions) => setDraft((prev) => ({ ...prev, permissions }))}
+                                isMain={draft.isMain}
+                                onMain={(isMain) => setDraft((prev) => ({ ...prev, isMain }))}
+                              />
+                              <View style={styles.decide}>
+                                <Pressable style={styles.reject} onPress={() => setEditingRole('')} accessibilityRole="button">
+                                  <Text style={styles.rejectText}>{t('admin.cancel')}</Text>
+                                </Pressable>
+                                <Pressable
+                                  style={styles.approve}
+                                  onPress={() => void saveAccess(u, a, { ...draft, role: draft.role || undefined })}
+                                  accessibilityRole="button">
+                                  <Text style={styles.saveText}>{t('admin.save')}</Text>
+                                </Pressable>
+                              </View>
                             </View>
                           ) : null}
                           {confirming ? (
@@ -670,6 +725,7 @@ const useStyles = makeAdminStyles(({ mode }) => {
     rejectText: { ...bold, color: paper.ink },
     dim: { opacity: 0.6 },
     roles: { paddingBottom: 12 },
+    asked: { marginTop: 4, marginBottom: 10 },
     assignRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, borderTopWidth: 1, borderTopColor: paper.line },
     assignName: { ...med, fontSize: 14, color: paper.ink },
     remove: { ...bold, color: danger, fontSize: 13 },

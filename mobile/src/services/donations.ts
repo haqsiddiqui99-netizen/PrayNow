@@ -39,6 +39,8 @@ export type ManagerDonationDetails = {
   waiting: (DonationDetails & { senderName: string; confirmerName: string; canConfirm: boolean }) | null
   rejected: DonationDetails | null
   others: DonationConfirmer[]
+  /** Sent to admins without Donations, who do not see the account itself. */
+  setup?: 'live' | 'waiting' | 'none'
 }
 
 export type Donation = {

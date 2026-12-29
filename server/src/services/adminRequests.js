@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { adminRoleFromRequest } from './mosqueAdmins.js'
+import { TEAM_PERMISSIONS, defaultPermissions, savedPermissions } from './mosquePermissions.js'
 import { notifyUsers } from './notifications.js'
 
 export const ROLES_AT_MOSQUE = ['imam', 'committee', 'muezzin', 'other']
@@ -123,9 +124,13 @@ export async function reviewRequest(client, id, approve, reviewerId, reviewNote)
       [id, approve ? 'approved' : 'rejected', note, reviewerId],
     )
     if (approve) {
+      const role = adminRoleFromRequest(row.role_at_mosque)
+      const { rows: others } = await client.query('SELECT 1 FROM mosque_assignments WHERE mosque_id = $1 LIMIT 1', [row.mosque_id])
+      // A mosque's first admin runs everything except Donations, which the app owner turns on.
+      const permissions = others.length ? defaultPermissions(role) : TEAM_PERMISSIONS
       await client.query(
-        `INSERT INTO mosque_assignments (user_id, mosque_id, role_at_mosque) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-        [row.user_id, row.mosque_id, adminRoleFromRequest(row.role_at_mosque)],
+        `INSERT INTO mosque_assignments (user_id, mosque_id, role_at_mosque, permissions) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+        [row.user_id, row.mosque_id, role, savedPermissions(permissions)],
       )
       await client.query(
         `UPDATE users SET role = 'mosque_manager', updated_at = NOW() WHERE id = $1 AND role = 'app_user'`,

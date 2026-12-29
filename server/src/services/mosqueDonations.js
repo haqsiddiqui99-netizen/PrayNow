@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { correctionReviewerIds } from './mosqueCorrections.js'
+import { reviewerIds } from './mosqueCorrections.js'
+import { adminIdsWith, permissionsOf } from './mosquePermissions.js'
 import { decodePhoto, isValidationError } from './mosqueRequests.js'
 import { notifyUsers } from './notifications.js'
 import { bankNameMatches, looksLikeInstitution } from './bankAccount.js'
@@ -97,7 +98,7 @@ export async function publicQr(client, id) {
 /** Active admins of the mosque who can confirm the account for each other. */
 async function adminsOf(client, mosqueDbId) {
   const { rows } = await client.query(
-    `SELECT u.id, u.full_name, a.role_at_mosque FROM mosque_assignments a
+    `SELECT u.id, u.full_name, a.role_at_mosque, a.permissions, a.is_main FROM mosque_assignments a
      INNER JOIN users u ON u.id = a.user_id
      WHERE a.mosque_id = $1 AND u.role = 'mosque_manager' AND u.is_active = TRUE ORDER BY u.full_name`,
     [mosqueDbId],
@@ -110,6 +111,20 @@ export async function managerDetails(client, mosqueDbId, userId) {
   const waiting = await detailsRow(client, mosqueDbId, 'pending')
   const rejected = waiting ? null : await detailsRow(client, mosqueDbId, 'rejected')
   const admins = await adminsOf(client, mosqueDbId)
+  const me = admins.find((a) => String(a.id) === String(userId))
+  const chosen = Boolean(waiting) && String(waiting.confirmer_id || '') === String(userId)
+  if (me && !permissionsOf(me).includes('donations')) {
+    // Someone asked to confirm the account sees only that question.
+    const ask = chosen && !waiting.confirmed_at
+    const { rows: sender } = ask ? await client.query('SELECT full_name FROM users WHERE id = $1', [waiting.submitted_by]) : { rows: [] }
+    return {
+      live: null,
+      waiting: ask ? { ...privateDetails(waiting), senderName: sender[0]?.full_name || '', confirmerName: '', canConfirm: true } : null,
+      rejected: null,
+      others: [],
+      setup: live && !live.paused_at ? 'live' : waiting ? 'waiting' : 'none',
+    }
+  }
   const nameOf = async (id) => (id ? (await client.query('SELECT full_name FROM users WHERE id = $1', [id])).rows[0]?.full_name || '' : '')
   return {
     live: privateDetails(live),
@@ -210,7 +225,9 @@ async function ownerIds(client) {
 
 /** Another admin of the mosque says whether the account is the mosque's. "No" sends it back at once. */
 export async function confirmDetails(client, mosqueDbId, user, { detailsId, agree }) {
-  if (!(await adminsOf(client, mosqueDbId)).some((a) => String(a.id) === String(user.id))) {
+  const me = (await adminsOf(client, mosqueDbId)).find((a) => String(a.id) === String(user.id))
+  const { rows: asked } = await client.query('SELECT confirmer_id FROM mosque_donation_details WHERE id = $1 AND mosque_id = $2', [detailsId, mosqueDbId])
+  if (!me || !(permissionsOf(me).includes('donations') || String(asked[0]?.confirmer_id || '') === String(user.id))) {
     return fail('Only another admin of this mosque can confirm the account', 403)
   }
   const { rows: people } = await client.query('SELECT full_name FROM users WHERE id = $1', [user.id])
@@ -415,7 +432,7 @@ export async function changeAccount(client, id, action) {
       ask: ['Bank proof needed', 'Open Donation details, tap Change and add a photo of a cancelled cheque or passbook page. Donors still see your account.'],
     }[action]
     const name = await mosqueNameOf(client, row.mosque_id)
-    await tell(client, (await adminsOf(client, row.mosque_id)).map((a) => a.id), row.mosque_id, {
+    await tell(client, await adminIdsWith(client, row.mosque_id, 'donations'), row.mosque_id, {
       type: 'pay_details',
       title: `${words[0]} · ${name}`,
       body: words[1],
@@ -495,7 +512,7 @@ async function donationById(client, id, options) {
 
 async function alertMosque(client, mosqueDbId, amount, needTitle) {
   // No donor name here: the app owner gets this when the mosque has no admin.
-  await tell(client, await correctionReviewerIds(client, mosqueDbId), mosqueDbId, {
+  await tell(client, await reviewerIds(client, mosqueDbId, 'donations'), mosqueDbId, {
     type: 'donation',
     title: `Donation to check: ${rupees(amount)}`,
     body: `${needTitle}. Check your bank or UPI app, then confirm it.`,

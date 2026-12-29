@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { getLiveSessionForMosque, startSession } from './liveAzanSessions.js'
+import { getLiveSessionForMosque, oneStartAtATime, startSession } from './liveAzanSessions.js'
 
 /**
  * One-minute live announcements, at any time except during a live azan. Each follower gets one inbox entry when it starts.
@@ -45,13 +45,15 @@ export async function announcementState(client, mosqueDbId) {
   }
 }
 
-export async function startAnnouncement(client, { mosqueDbId, userId }) {
-  // Starting one would end what is on air.
-  const onAir = await getLiveSessionForMosque(client, mosqueDbId)
-  if (onAir) {
-    return fail(onAir.kind === 'azan' ? 'The azan is live. Announce when it ends.' : 'An announcement is already live.', 409)
-  }
-  return { session: await startSession(client, { mosqueDbId, userId, heartbeat: true, kind: 'announcement' }) }
+export function startAnnouncement(client, { mosqueDbId, userId }) {
+  return oneStartAtATime(mosqueDbId, async () => {
+    // Starting one would end what is on air.
+    const onAir = await getLiveSessionForMosque(client, mosqueDbId)
+    if (onAir) {
+      return fail(onAir.kind === 'azan' ? 'The azan is live. Announce when it ends.' : 'An announcement is already live.', 409)
+    }
+    return { session: await startSession(client, { mosqueDbId, userId, heartbeat: true, kind: 'announcement' }) }
+  })
 }
 
 /** Saves the recording once. Everyone's inbox entry plays it from then on. */
