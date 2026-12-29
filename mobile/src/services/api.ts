@@ -1436,6 +1436,8 @@ export type MosqueNeed = {
   /** Empty or an https link. */
   link: string
   status: 'open' | 'closed'
+  /** When people start seeing it. Null, or missing from older servers, when they did at once. */
+  startsAt?: string | null
   /** When people stop seeing it. Null, or missing from older servers, when it has no end. */
   endsAt?: string | null
   /** Whole rupees. Missing from servers that do not have donations yet. */
@@ -1448,13 +1450,14 @@ export type MosqueNeed = {
   updatedAt: string
 }
 
-export type MosqueNeedInput = Pick<MosqueNeed, 'kind' | 'title' | 'details'> & { link?: string; targetAmount?: number | null; endsAt?: string | null }
+export type MosqueNeedInput = Pick<MosqueNeed, 'kind' | 'title' | 'details'> & { link?: string; targetAmount?: number | null; startsAt?: string | null; endsAt?: string | null }
 
-/** Open needs of every mosque, newest first. */
-export async function fetchOpenNeeds(): Promise<MosqueNeed[]> {
+/** Open needs of every mosque, newest first, and when the next waiting one starts. */
+export async function fetchOpenNeeds(): Promise<{ needs: MosqueNeed[]; nextStartsAt: string | null }> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/needs`)
   if (!res.ok) await parseError(res, 'Failed to load needs')
-  return ((await res.json()) as { needs?: MosqueNeed[] }).needs ?? []
+  const data = (await res.json()) as { needs?: MosqueNeed[]; nextStartsAt?: string | null }
+  return { needs: data.needs ?? [], nextStartsAt: data.nextStartsAt ?? null }
 }
 
 export async function fetchMosqueNeeds(mosqueId: string): Promise<MosqueNeed[]> {
@@ -1486,14 +1489,14 @@ export async function updateNeed(
   mosqueId: string,
   needId: string,
   body: Partial<MosqueNeedInput> & { status?: 'open' | 'closed' },
-): Promise<MosqueNeed> {
+): Promise<{ need: MosqueNeed; notified?: number }> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/needs/${needId}`, {
     method: 'PATCH',
     headers: await authHeaders(),
     body: JSON.stringify(body),
   })
   if (!res.ok) await parseError(res, 'Failed to update need')
-  return ((await res.json()) as { need: MosqueNeed }).need
+  return (await res.json()) as { need: MosqueNeed; notified?: number }
 }
 
 export async function deleteNeed(mosqueId: string, needId: string): Promise<void> {

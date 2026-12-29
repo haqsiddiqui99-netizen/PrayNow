@@ -13,6 +13,7 @@ import feedbackRoutes from './routes/feedback.js'
 import donationRoutes from './routes/donations.js'
 import announcementRoutes from './routes/announcements.js'
 import { pruneAnnouncements } from './services/mosqueAnnouncements.js'
+import { announceStartedNeeds } from './services/mosqueNeeds.js'
 import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
 import mosqueSheetRoutes from './routes/mosqueSheet.js'
 import { ensureDatabaseReady } from './db/ensureReady.js'
@@ -167,6 +168,19 @@ const server = app.listen(port, host, () => {
     withClient(pruneAnnouncements).catch((err) => console.warn('Announcement clean-up failed:', err instanceof Error ? err.message : err))
   void clearAnnouncements()
   setInterval(clearAnnouncements, 60 * 60 * 1000).unref()
+  // Help needs with a later start time: tell followers when it comes.
+  let announcing = false
+  const announceNeeds = () => {
+    if (announcing) return
+    announcing = true
+    withClient(announceStartedNeeds)
+      .catch((err) => console.warn('Need start check failed:', err instanceof Error ? err.message : err))
+      .finally(() => {
+        announcing = false
+      })
+  }
+  announceNeeds()
+  setInterval(announceNeeds, 20 * 1000).unref()
   // Warm Tier-1 city calendars in the background so the first phone open is already correct.
   if (!isMemoryDatabase()) {
     import('./services/ensureCityPrayer.js')

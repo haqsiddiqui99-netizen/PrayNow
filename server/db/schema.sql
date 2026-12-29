@@ -705,6 +705,10 @@ CREATE TABLE IF NOT EXISTS mosque_donation_account_reports (
 ALTER TABLE mosque_needs ADD COLUMN IF NOT EXISTS target_amount INTEGER;
 -- People stop seeing the need at this time. Empty: it stays until the mosque closes it.
 ALTER TABLE mosque_needs ADD COLUMN IF NOT EXISTS ends_at TIMESTAMPTZ;
+-- People start seeing the need at this time. Empty: at once.
+ALTER TABLE mosque_needs ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ;
+-- True while followers still have to be told about it, when it starts.
+ALTER TABLE mosque_needs ADD COLUMN IF NOT EXISTS notify_pending BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- Payments donors say they made. The money never passes through PrayNow; the mosque confirms each one.
 -- Amounts are whole rupees. The screenshot is base64 text, removed 30 days after the mosque decides.

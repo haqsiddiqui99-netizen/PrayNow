@@ -1,4 +1,5 @@
 import { upiInText } from './bankAccount.js'
+import { notifyMosqueSubscribers } from './notifications.js'
 
 const MAX_TARGET = 1_000_000_000
 const MAX_AHEAD_MS = 367 * 24 * 60 * 60 * 1000
@@ -6,7 +7,7 @@ export const NEED_KINDS = ['volunteers', 'fundraising', 'items', 'other']
 
 const SELECT_NEEDS = `
   SELECT n.id, n.kind, n.title, n.details, n.link, n.status, n.created_at, n.updated_at,
-         n.target_amount, n.ends_at, n.mosque_id AS mosque_db_id,
+         n.target_amount, n.starts_at, n.ends_at, n.mosque_id AS mosque_db_id,
          COALESCE(m.legacy_id::text, m.id::text) AS public_id
   FROM mosque_needs n
   INNER JOIN mosques m ON m.id = n.mosque_id`
@@ -22,6 +23,8 @@ export function needFromRow(row) {
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
+    /** When people start seeing it, or null when they did at once. */
+    startsAt: row.starts_at ? new Date(row.starts_at).toISOString() : null,
     /** When people stop seeing it, or null when the mosque closes it by hand. */
     endsAt: row.ends_at ? new Date(row.ends_at).toISOString() : null,
     /** Whole rupees the mosque hopes to collect, or null. */
@@ -57,23 +60,38 @@ async function withMoney(client, rows, mosqueDbId = null) {
   )
 }
 
+const SHOWING = (now) => `n.status = 'open' AND (n.starts_at IS NULL OR n.starts_at <= ${now}) AND (n.ends_at IS NULL OR n.ends_at > ${now})`
+
+/** Newest first; one that started later than it was written counts from its start. */
+const shownSince = (need) => Math.max(new Date(need.updatedAt).getTime(), need.startsAt ? new Date(need.startsAt).getTime() : 0)
+const newestFirst = (needs) => needs.sort((a, b) => shownSince(b) - shownSince(a))
+
 export async function listNeeds(client, mosqueDbId, { includeClosed = false } = {}) {
   const where = includeClosed
     ? 'WHERE n.mosque_id = $1'
-    : `WHERE n.mosque_id = $1 AND n.status = 'open' AND (n.ends_at IS NULL OR n.ends_at > $2)`
+    : `WHERE n.mosque_id = $1 AND ${SHOWING('$2')}`
   const params = includeClosed ? [mosqueDbId] : [mosqueDbId, new Date()]
   const { rows } = await client.query(`${SELECT_NEEDS} ${where} ORDER BY n.updated_at DESC LIMIT 50`, params)
-  const needs = await withMoney(client, rows, mosqueDbId)
+  const needs = newestFirst(await withMoney(client, rows, mosqueDbId))
   return [...needs.filter((n) => n.status === 'open'), ...needs.filter((n) => n.status !== 'open')]
 }
 
 /** Open needs of every mosque, newest first, for the cards on Home. */
 export async function listOpenNeeds(client) {
   const { rows } = await client.query(
-    `${SELECT_NEEDS} WHERE n.status = 'open' AND (n.ends_at IS NULL OR n.ends_at > $1) ORDER BY n.updated_at DESC LIMIT 500`,
+    `${SELECT_NEEDS} WHERE ${SHOWING('$1')} ORDER BY n.updated_at DESC LIMIT 500`,
     [new Date()],
   )
-  return withMoney(client, rows)
+  return newestFirst(await withMoney(client, rows))
+}
+
+/** When the next waiting need starts, so open apps know when to load the list again. Null when none waits. */
+export async function nextNeedStart(client) {
+  const { rows } = await client.query(
+    `SELECT starts_at FROM mosque_needs WHERE status = 'open' AND starts_at > $1 ORDER BY starts_at LIMIT 1`,
+    [new Date()],
+  )
+  return rows[0] ? new Date(rows[0].starts_at).toISOString() : null
 }
 
 export async function fetchNeedById(client, id) {
@@ -93,6 +111,54 @@ export function needNotice(need, mosqueName) {
     title: `${mosqueName} needs your help`,
     body: [`${label ? `${label}: ` : ''}${need.title}${target}`, details].filter(Boolean).join('\n'),
   }
+}
+
+/**
+ * Tells followers about a need they can now see, once. Does nothing while it waits, when it is closed or
+ * over, or when they were told already. Returns how many were told.
+ */
+export async function announceNeed(client, id) {
+  const now = new Date()
+  // Turning the flag off first means that two servers or two taps can never both send it.
+  const { rows } = await client.query(
+    `UPDATE mosque_needs SET notify_pending = FALSE
+     WHERE id = $1 AND notify_pending = TRUE AND status = 'open'
+       AND (starts_at IS NULL OR starts_at <= $2) AND (ends_at IS NULL OR ends_at > $2)
+     RETURNING mosque_id, ends_at`,
+    [id, now],
+  )
+  if (!rows[0]) return 0
+  const { mosque_id: mosqueDbId, ends_at: endsAt } = rows[0]
+  try {
+    const need = await fetchNeedById(client, id)
+    const { rows: mosques } = await client.query(`SELECT name FROM mosques WHERE id = $1`, [mosqueDbId])
+    const payload = { ...needNotice(need, mosques[0].name), refId: id, expiresAt: endsAt }
+    return (await notifyMosqueSubscribers(client, mosqueDbId, payload)).notified
+  } catch (err) {
+    console.warn('[notify] need fan-out failed', err instanceof Error ? err.message : err)
+    // Try again later only if nobody has it yet, so no one gets it twice.
+    const { rows: sent } = await client.query(`SELECT id FROM notifications WHERE type = 'need' AND ref_id = $1 LIMIT 1`, [id])
+    if (!sent.length) await client.query(`UPDATE mosque_needs SET notify_pending = TRUE WHERE id = $1`, [id])
+    return 0
+  }
+}
+
+/** Tells followers about every need whose start time has come. Runs on a timer. */
+export async function announceStartedNeeds(client) {
+  const { rows } = await client.query(
+    `SELECT id FROM mosque_needs
+     WHERE notify_pending = TRUE AND status = 'open'
+       AND (starts_at IS NULL OR starts_at <= $1) AND (ends_at IS NULL OR ends_at > $1)
+     ORDER BY starts_at LIMIT 50`,
+    [new Date()],
+  )
+  for (const row of rows) await announceNeed(client, row.id)
+}
+
+/** What is wrong with a start and end time together, or null. */
+export function needTimesError(startsAt, endsAt) {
+  if (!startsAt || !endsAt || new Date(startsAt).getTime() <= Date.now()) return null
+  return new Date(endsAt).getTime() <= new Date(startsAt).getTime() ? 'The end time must be after the start time' : null
 }
 
 /** Only plain https links, so a need can never open an app scheme or a script URL. */
@@ -135,6 +201,13 @@ export function needFieldsFromBody(body, { partial = false } = {}) {
       return { error: 'Enter the target in whole rupees' }
     }
     out.target_amount = amount
+  }
+  if (body?.startsAt !== undefined) {
+    const at = body.startsAt === null || body.startsAt === '' ? null : new Date(String(body.startsAt))
+    if (at && Number.isNaN(at.getTime())) return { error: 'Pick a valid start time' }
+    if (at && at.getTime() - Date.now() > MAX_AHEAD_MS) return { error: 'The start time can be up to a year ahead' }
+    // A time that has just passed means now.
+    out.starts_at = at && at.getTime() > Date.now() ? at : null
   }
   if (body?.endsAt !== undefined) {
     const at = body.endsAt === null || body.endsAt === '' ? null : new Date(String(body.endsAt))

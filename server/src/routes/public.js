@@ -10,7 +10,7 @@ import { showMaghribToday } from '../services/maghribSunset.js'
 import { buildLiveAzanFeeds } from '../services/liveAzan.js'
 import { listUpcomingEvents } from '../services/mosqueEvents.js'
 import { listActiveJanaza } from '../services/mosqueJanaza.js'
-import { listNeeds, listOpenNeeds } from '../services/mosqueNeeds.js'
+import { listNeeds, listOpenNeeds, nextNeedStart } from '../services/mosqueNeeds.js'
 import { getLiveSessionForMosque, getLatestRecording, getMosqueAzanRecording, listMosqueAzanRecordings, getMosqueAzanAudio, joinLiveListener, leaveLiveListener, sessionSecondsLeft } from '../services/liveAzanSessions.js'
 import { endedFor, waitForLiveChange } from '../services/liveWatch.js'
 import { buildAgoraCredentials } from '../services/agora.js'
@@ -235,7 +235,9 @@ router.get('/needs', async (_req, res) => {
   const client = await pool.connect()
   try {
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
-    res.json({ needs: await listOpenNeeds(client) })
+    // Read first, so one that starts in between is loaded again rather than missed.
+    const nextStartsAt = await nextNeedStart(client)
+    res.json({ needs: await listOpenNeeds(client), nextStartsAt })
   } catch (err) {
     console.error('needs list failed', err)
     res.status(500).json({ error: 'Failed to load needs' })

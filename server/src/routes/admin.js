@@ -36,7 +36,7 @@ import {
 import { eventFieldsFromBody, fetchEventById } from '../services/mosqueEvents.js'
 import { LOCKED_FIELDS, lockedEdits, queueDetailChange } from '../services/mosqueDetailChanges.js'
 import { claimJanazaReminder, fetchJanazaById, janazaEndsAt, janazaFieldsFromBody, janazaNotice, noticeTimeFromBody } from '../services/mosqueJanaza.js'
-import { fetchNeedById, listNeeds, needFieldsFromBody, needNotice } from '../services/mosqueNeeds.js'
+import { announceNeed, fetchNeedById, listNeeds, needFieldsFromBody, needTimesError } from '../services/mosqueNeeds.js'
 import {
   listCityDays,
   dayRowToScheduleAndExtras,
@@ -1042,29 +1042,22 @@ router.get('/manager/mosques/:id/needs', authMiddleware, requireRole('admin', 'm
 
 router.post('/manager/mosques/:id/needs', authMiddleware, requireRole('admin', 'mosque_manager'), (req, res) => {
   const fields = needFieldsFromBody(req.body)
-  if (fields.error) return res.status(400).json({ error: fields.error })
+  const wrong = fields.error || needTimesError(fields.starts_at, fields.ends_at)
+  if (wrong) return res.status(400).json({ error: wrong })
   return withManagedMosque(req, res, 'Need create', async (client, dbId) => {
     const id = randomUUID()
     await client.query(
-      `INSERT INTO mosque_needs (id, mosque_id, kind, title, details, link, created_by, target_amount, ends_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      `INSERT INTO mosque_needs (id, mosque_id, kind, title, details, link, created_by, target_amount, ends_at, starts_at, notify_pending)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         id, dbId, fields.kind, fields.title, fields.details, fields.link, req.user.sub,
         fields.kind === 'fundraising' ? (fields.target_amount ?? null) : null,
-        fields.ends_at ?? null,
+        fields.ends_at ?? null, fields.starts_at ?? null, req.body?.notify !== false,
       ],
     )
-    const need = await fetchNeedById(client, id)
-    let notified = 0
-    if (req.body?.notify !== false) {
-      try {
-        const { rows } = await client.query(`SELECT name FROM mosques WHERE id = $1`, [dbId])
-        notified = (await notifyMosqueSubscribers(client, dbId, { ...needNotice(need, rows[0].name), refId: id, expiresAt: fields.ends_at })).notified
-      } catch (err) {
-        console.warn('[notify] need fan-out failed', err instanceof Error ? err.message : err)
-      }
-    }
-    res.status(201).json({ need, notified })
+    // One that starts later is announced by the timer in index.js.
+    const notified = await announceNeed(client, id)
+    res.status(201).json({ need: await fetchNeedById(client, id), notified })
   })
 })
 
@@ -1074,6 +1067,13 @@ router.patch('/manager/mosques/:id/needs/:needId', authMiddleware, requireRole('
   if (fields.error) return res.status(400).json({ error: fields.error })
   return withManagedMosque(req, res, 'Need update', async (client, dbId) => {
     const columns = Object.keys(fields)
+    if (fields.starts_at !== undefined || fields.ends_at !== undefined) {
+      const { rows } = await client.query(`SELECT starts_at, ends_at FROM mosque_needs WHERE id = $1 AND mosque_id = $2`, [req.params.needId, dbId])
+      if (!rows[0]) return res.status(404).json({ error: 'Need not found' })
+      const times = { ...rows[0], ...fields }
+      const wrong = needTimesError(times.starts_at, times.ends_at)
+      if (wrong) return res.status(400).json({ error: wrong })
+    }
     if (columns.length) {
       const sets = columns.map((col, i) => `${col} = $${i + 3}`)
       const { rowCount } = await client.query(
@@ -1089,7 +1089,9 @@ router.patch('/manager/mosques/:id/needs/:needId', authMiddleware, requireRole('
         ])
       }
     }
-    res.json({ need: await fetchNeedById(client, req.params.needId) })
+    // "Show now", or reopening one whose start time passed while it was closed.
+    const notified = columns.length ? await announceNeed(client, req.params.needId) : 0
+    res.json({ need: await fetchNeedById(client, req.params.needId), notified })
   })
 })
 
