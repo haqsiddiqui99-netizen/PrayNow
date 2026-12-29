@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { correctionReviewerIds } from './mosqueCorrections.js'
 import { decodePhoto, isValidationError } from './mosqueRequests.js'
 import { notifyUsers } from './notifications.js'
+import { bankNameMatches, looksLikeInstitution } from './bankAccount.js'
 
 const MAX_AMOUNT = 10_000_000
 const DAILY_LIMIT = 10
 const DAY_MS = 24 * 60 * 60 * 1000
 const KEEP_SHOT_MS = 30 * DAY_MS
+const KEEP_PROOF_MS = 30 * DAY_MS
 
 const rupees = (amount) => `₹${Number(amount).toLocaleString('en-IN')}`
 const iso = (value) => (value ? new Date(value).toISOString() : null)
@@ -38,7 +40,8 @@ const dataUrl = (type, data) => (data ? `data:${type || 'image/jpeg'};base64,${d
 
 // --- Where the money goes ---
 
-const DETAIL_COLUMNS = 'id, mosque_id, payee_name, phone, upi_id, qr_type, qr_data, status, submitted_by, created_at'
+const DETAIL_COLUMNS = `id, mosque_id, payee_name, phone, upi_id, qr_type, qr_data, status, submitted_by, created_at,
+  proof_type, confirmer_id, confirmed_name, confirmed_at, bank_name, checked_at, paused_at`
 
 async function detailsRow(client, mosqueDbId, status) {
   const { rows } = await client.query(
@@ -59,17 +62,25 @@ function privateDetails(row) {
     qr: dataUrl(row.qr_type, row.qr_data),
     status: row.status,
     createdAt: iso(row.created_at),
+    /** The proof itself is only for the app owner. */
+    hasProof: Boolean(row.proof_type),
+    confirmedName: row.confirmed_at ? row.confirmed_name || '' : '',
+    confirmed: Boolean(row.confirmed_at),
+    checked: Boolean(row.checked_at),
+    paused: Boolean(row.paused_at),
   }
 }
 
-/** What donors see: approved details only. */
+/** What donors see: approved details only, and nothing while the app owner has paused them. */
 export async function publicDetails(client, mosqueDbId) {
   const row = await detailsRow(client, mosqueDbId, 'approved')
-  if (!row) return null
+  if (!row || row.paused_at) return null
   return {
     payeeName: row.payee_name,
     phone: row.phone || '',
     upiId: row.upi_id || '',
+    checked: Boolean(row.checked_at),
+    bankName: row.checked_at ? row.bank_name || '' : '',
     qrPath: row.qr_data ? `/api/donation-qr/${row.id}` : null,
   }
 }
@@ -77,34 +88,67 @@ export async function publicDetails(client, mosqueDbId) {
 /** The QR picture of approved details; anything else stays private. */
 export async function publicQr(client, id) {
   const { rows } = await client.query(
-    `SELECT qr_type, qr_data FROM mosque_donation_details WHERE id = $1 AND status = 'approved'`,
+    `SELECT qr_type, qr_data FROM mosque_donation_details WHERE id = $1 AND status = 'approved' AND paused_at IS NULL`,
     [id],
   )
   return rows[0]?.qr_data ? { type: rows[0].qr_type, data: Buffer.from(rows[0].qr_data, 'base64') } : null
 }
 
-export async function managerDetails(client, mosqueDbId) {
+/** Active admins of the mosque who can confirm the account for each other. */
+async function adminsOf(client, mosqueDbId) {
+  const { rows } = await client.query(
+    `SELECT u.id, u.full_name, a.role_at_mosque FROM mosque_assignments a
+     INNER JOIN users u ON u.id = a.user_id
+     WHERE a.mosque_id = $1 AND u.role = 'mosque_manager' AND u.is_active = TRUE ORDER BY u.full_name`,
+    [mosqueDbId],
+  )
+  return rows
+}
+
+export async function managerDetails(client, mosqueDbId, userId) {
   const live = await detailsRow(client, mosqueDbId, 'approved')
   const waiting = await detailsRow(client, mosqueDbId, 'pending')
   const rejected = waiting ? null : await detailsRow(client, mosqueDbId, 'rejected')
-  return { live: privateDetails(live), waiting: privateDetails(waiting), rejected: privateDetails(rejected) }
+  const admins = await adminsOf(client, mosqueDbId)
+  const nameOf = async (id) => (id ? (await client.query('SELECT full_name FROM users WHERE id = $1', [id])).rows[0]?.full_name || '' : '')
+  return {
+    live: privateDetails(live),
+    waiting: waiting && {
+      ...privateDetails(waiting),
+      senderName: await nameOf(waiting.submitted_by),
+      confirmerName: await nameOf(waiting.confirmer_id),
+      /** True when the person asking is the second pair of eyes. */
+      canConfirm:
+        !waiting.confirmed_at &&
+        Boolean(waiting.submitted_by) &&
+        String(waiting.submitted_by) !== String(userId) &&
+        admins.some((a) => String(a.id) === String(userId)),
+    },
+    rejected: privateDetails(rejected),
+    /** Who else can confirm what this person sends. */
+    others: admins
+      .filter((a) => String(a.id) !== String(userId))
+      .map((a) => ({ id: String(a.id), name: a.full_name || '', role: a.role_at_mosque || '' })),
+  }
 }
 
 function detailsFromBody(body) {
   const payeeName = String(body?.payeeName || '').trim().slice(0, 120)
   if (!payeeName) return fail('Enter the name on the account')
-  let phone = String(body?.phone || '').replace(/\D/g, '')
-  if (phone.length === 12 && phone.startsWith('91')) phone = phone.slice(2)
-  if (phone.length === 11 && phone.startsWith('0')) phone = phone.slice(1)
-  if (phone && !/^[6-9]\d{9}$/.test(phone)) return fail('Enter a 10-digit mobile number')
+  // A mobile number is nearly always tied to someone's own account.
+  if (String(body?.phone || '').trim()) return fail('Mobile numbers are no longer accepted. Use a UPI ID or a QR code. Update the app if you do not see bank proof here.')
+  if (!/[a-z]/i.test(payeeName)) return fail('Enter the name as the bank has it, in English letters')
+  if (!looksLikeInstitution(payeeName)) {
+    return fail("Use an account in the mosque's, trust's or committee's name. Personal accounts are not accepted.")
+  }
   const upiId = String(body?.upiId || '').trim()
   if (upiId && !/^[a-z0-9._-]{2,90}@[a-z][a-z0-9]{1,28}$/i.test(upiId)) {
     return fail('That UPI ID does not look right. It looks like name@bank')
   }
   try {
-    return { payeeName, phone, upiId, qr: pictureFrom(body?.qr) }
+    return { payeeName, upiId, qr: pictureFrom(body?.qr), proof: pictureFrom(body?.proof) }
   } catch (err) {
-    if (isValidationError(err)) return fail(err.message.replace('Photo 1', 'The QR photo'))
+    if (isValidationError(err)) return fail(err.message.replace('Photo 1', 'The photo'))
     throw err
   }
 }
@@ -120,19 +164,80 @@ export async function submitDetails(client, mosqueDbId, userId, body) {
       (await detailsRow(client, mosqueDbId, 'approved'))
     if (from?.qr_data) fields.qr = { type: from.qr_type, data: from.qr_data }
   }
-  if (!fields.phone && !fields.upiId && !fields.qr) return fail('Add a mobile number, a UPI ID or a QR code')
+  if (!fields.upiId && !fields.qr) return fail('Add a UPI ID or a QR code')
+  if (!fields.proof && body?.keepProof) {
+    // Only from the same attempt: a change to an approved account needs new proof.
+    const { rows } = await client.query(
+      `SELECT proof_type, proof_data FROM mosque_donation_details
+       WHERE mosque_id = $1 AND status <> 'approved' AND proof_type <> '' ORDER BY created_at DESC LIMIT 1`,
+      [mosqueDbId],
+    )
+    if (rows[0]?.proof_data) fields.proof = { type: rows[0].proof_type, data: rows[0].proof_data }
+  }
+  if (!fields.proof) return fail('Add bank proof: a photo of a cancelled cheque or passbook page. Update the app if you do not see this.')
+  const others = (await adminsOf(client, mosqueDbId)).filter((a) => String(a.id) !== String(userId))
+  const second = others.find((a) => String(a.id) === String(body?.confirmerId || ''))
+  if (others.length && !second) return fail('Choose another admin of this mosque to confirm the account')
   await client.query(`DELETE FROM mosque_donation_details WHERE mosque_id = $1 AND status <> 'approved'`, [mosqueDbId])
   await client.query(
-    `INSERT INTO mosque_donation_details (id, mosque_id, payee_name, phone, upi_id, qr_type, qr_data, submitted_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [randomUUID(), mosqueDbId, fields.payeeName, fields.phone, fields.upiId, fields.qr?.type || '', fields.qr?.data || '', userId],
+    `INSERT INTO mosque_donation_details (id, mosque_id, payee_name, upi_id, qr_type, qr_data, submitted_by, proof_type, proof_data, confirmer_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [
+      randomUUID(), mosqueDbId, fields.payeeName, fields.upiId, fields.qr?.type || '', fields.qr?.data || '', userId,
+      fields.proof.type, fields.proof.data, second?.id ?? null,
+    ],
   )
-  const { rows: owners } = await client.query(`SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE`)
-  await tell(client, owners.map((r) => r.id), mosqueDbId, {
+  const mosqueName = await mosqueNameOf(client, mosqueDbId)
+  await tell(client, await ownerIds(client), mosqueDbId, {
     type: 'pay_details',
-    title: `Donation details to approve: ${await mosqueNameOf(client, mosqueDbId)}`,
+    title: `Donation details to approve: ${mosqueName}`,
     body: `Name on the account: ${fields.payeeName}. Check that it belongs to the mosque.`,
   })
+  if (second) {
+    await tell(client, [second.id], mosqueDbId, {
+      type: 'pay_details',
+      title: `Please confirm the donation account · ${mosqueName}`,
+      body: `Does the account "${fields.payeeName}" belong to the mosque? Open My mosque to answer.`,
+    })
+  }
+  return { ok: true }
+}
+
+async function ownerIds(client) {
+  const { rows } = await client.query(`SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE`)
+  return rows.map((r) => r.id)
+}
+
+/** Another admin of the mosque says whether the account is the mosque's. "No" sends it back at once. */
+export async function confirmDetails(client, mosqueDbId, user, { detailsId, agree }) {
+  if (!(await adminsOf(client, mosqueDbId)).some((a) => String(a.id) === String(user.id))) {
+    return fail('Only another admin of this mosque can confirm the account', 403)
+  }
+  const { rows: people } = await client.query('SELECT full_name FROM users WHERE id = $1', [user.id])
+  const name = String(people[0]?.full_name || '').slice(0, 160)
+  const set = agree
+    ? 'confirmed_by = $3, confirmed_name = $4, confirmed_at = NOW()'
+    : "status = 'rejected', confirmed_by = $3, confirmed_name = $4, reviewed_at = NOW()"
+  const { rows } = await client.query(
+    `UPDATE mosque_donation_details SET ${set}
+     WHERE id = $1 AND mosque_id = $2 AND status = 'pending' AND confirmed_at IS NULL AND submitted_by <> $3
+     RETURNING submitted_by, payee_name`,
+    [detailsId, mosqueDbId, user.id, name],
+  )
+  if (!rows[0]) return fail('This account was changed or already answered. Refresh the page.', 409)
+  const mosqueName = await mosqueNameOf(client, mosqueDbId)
+  await tell(client, await ownerIds(client), mosqueDbId, {
+    type: 'pay_details',
+    title: `${agree ? 'Account confirmed by a second person' : "Second person says it is not the mosque's account"} · ${mosqueName}`,
+    body: `${name} ${agree ? 'confirmed' : 'did not confirm'} "${rows[0].payee_name}".`,
+  })
+  if (!agree) {
+    await tell(client, [rows[0].submitted_by], mosqueDbId, {
+      type: 'pay_details',
+      title: `Donation account not confirmed · ${mosqueName}`,
+      body: `${name} said this is not the mosque's account. Check it and send it again.`,
+    })
+  }
   return { ok: true }
 }
 
@@ -145,11 +250,13 @@ export async function removeDetails(client, mosqueDbId) {
 export async function detailsToReview(client) {
   const { rows } = await client.query(
     `SELECT d.id, d.mosque_id, d.payee_name, d.phone, d.upi_id, d.qr_type, d.qr_data, d.status, d.created_at,
+            d.proof_type, d.confirmed_name, d.confirmed_at,
             COALESCE(m.legacy_id::text, m.id::text) AS public_id, m.name AS mosque_name, m.city, m.phone AS mosque_phone,
-            u.full_name AS sender_name, u.mobile AS sender_mobile
+            u.full_name AS sender_name, u.mobile AS sender_mobile, c.full_name AS confirmer_name, c.mobile AS confirmer_mobile
      FROM mosque_donation_details d
      INNER JOIN mosques m ON m.id = d.mosque_id
      LEFT JOIN users u ON u.id = d.submitted_by
+     LEFT JOIN users c ON c.id = d.confirmer_id
      WHERE d.status = 'pending' ORDER BY d.created_at LIMIT 50`,
   )
   const out = []
@@ -162,17 +269,57 @@ export async function detailsToReview(client) {
       mosquePhone: row.mosque_phone || '',
       senderName: row.sender_name || '',
       senderMobile: row.sender_mobile || '',
+      confirmerName: row.confirmer_name || '',
+      confirmerMobile: row.confirmer_mobile || '',
       live: privateDetails(await detailsRow(client, row.mosque_id, 'approved')),
     })
   }
   return out
 }
 
-export async function reviewDetails(client, id, approve, reviewerId) {
+/** Only the app owner opens this. */
+export async function detailsProof(client, id) {
+  const { rows } = await client.query('SELECT proof_type, proof_data FROM mosque_donation_details WHERE id = $1', [id])
+  return dataUrl(rows[0]?.proof_type, rows[0]?.proof_data)
+}
+
+/** Bank proof goes 30 days after the decision. */
+export async function pruneProofs(client) {
+  await client.query(
+    `UPDATE mosque_donation_details SET proof_data = '', proof_type = ''
+     WHERE proof_type <> '' AND status <> 'pending' AND reviewed_at < $1`,
+    [new Date(Date.now() - KEEP_PROOF_MS).toISOString()],
+  )
+}
+
+/** What the app owner must have checked. Returns the cleaned fields or `{ error }`. */
+async function checksFor(client, id, body) {
   const { rows } = await client.query(
-    `UPDATE mosque_donation_details SET status = $2, reviewed_by = $3, reviewed_at = NOW()
+    "SELECT payee_name, proof_type, confirmed_at FROM mosque_donation_details WHERE id = $1 AND status = 'pending'",
+    [id],
+  )
+  const row = rows[0]
+  if (!row) return fail('These details were already reviewed or changed. Refresh the page.', 409)
+  const bankName = String(body?.bankName || '').trim().slice(0, 160)
+  const callNote = String(body?.callNote || '').trim().slice(0, 200)
+  if (!row.proof_type) return fail('There is no bank proof. Send it back and ask for it.')
+  if (body?.proofChecked !== true) return fail('Look at the bank proof first, then tick it.')
+  if (!bankName) return fail('Enter the name your UPI app shows for this account.')
+  if (!bankNameMatches(row.payee_name, bankName)) {
+    return fail(`The bank's name does not match "${row.payee_name}". It may be a personal account.`)
+  }
+  if (!row.confirmed_at && callNote.length < 3) return fail('Nobody else at the mosque has confirmed it. Write who you called.')
+  return { bankName, callNote: row.confirmed_at ? '' : callNote }
+}
+
+export async function reviewDetails(client, id, approve, reviewerId, body) {
+  const checks = approve ? await checksFor(client, id, body) : { bankName: '', callNote: '' }
+  if (checks.error) return checks
+  const { rows } = await client.query(
+    `UPDATE mosque_donation_details
+     SET status = $2, reviewed_by = $3, reviewed_at = NOW(), bank_name = $4, call_note = $5, checked_at = $6
      WHERE id = $1 AND status = 'pending' RETURNING mosque_id, submitted_by`,
-    [id, approve ? 'approved' : 'rejected', reviewerId],
+    [id, approve ? 'approved' : 'rejected', reviewerId, checks.bankName, checks.callNote, approve ? new Date() : null],
   )
   if (!rows[0]) return fail('These details were already reviewed or changed. Refresh the page.', 409)
   const { mosque_id: mosqueDbId, submitted_by: sender } = rows[0]
@@ -185,8 +332,95 @@ export async function reviewDetails(client, id, approve, reviewerId) {
     title: approve ? `Donation details approved · ${name}` : `Donation details not approved · ${name}`,
     body: approve
       ? 'People can now donate to your fundraising needs.'
-      : 'Check the name, number and QR code, then send them again.',
+      : "Check the account name, UPI ID, QR code and bank proof, then send them again. It must be the mosque's own account.",
   })
+  return { ok: true }
+}
+
+// --- Accounts donors can see ---
+
+/** A donor says the account looks wrong. It only alerts the app owner, so nobody can stop a mosque's donations with it. */
+export async function reportAccount(client, mosqueDbId, userId) {
+  const row = await detailsRow(client, mosqueDbId, 'approved')
+  if (!row) return fail('This mosque does not take donations in the app right now', 409)
+  try {
+    await client.query('INSERT INTO mosque_donation_account_reports (id, details_id, user_id) VALUES ($1, $2, $3)', [
+      randomUUID(),
+      row.id,
+      userId,
+    ])
+  } catch (err) {
+    // The same person again: already counted.
+    if (isDuplicate(err)) return { ok: true }
+    throw err
+  }
+  const { rows } = await client.query('SELECT COUNT(*) AS n FROM mosque_donation_account_reports WHERE details_id = $1', [row.id])
+  const n = Number(rows[0]?.n || 1)
+  await tell(client, await ownerIds(client), mosqueDbId, {
+    type: 'pay_details',
+    title: `Donation account reported: ${await mosqueNameOf(client, mosqueDbId)}`,
+    body: `${n} ${n === 1 ? 'person' : 'people'} reported "${row.payee_name}". Open Donations to check or pause it.`,
+  })
+  return { ok: true }
+}
+
+/** Every account donors can use, for the app owner: reported ones first, then those not checked yet. */
+export async function liveAccounts(client) {
+  const { rows } = await client.query(
+    `SELECT d.id, d.mosque_id, d.payee_name, d.phone, d.upi_id, d.bank_name, d.call_note, d.confirmed_name, d.checked_at, d.paused_at,
+            COALESCE(m.legacy_id::text, m.id::text) AS public_id, m.name AS mosque_name, m.city
+     FROM mosque_donation_details d
+     INNER JOIN mosques m ON m.id = d.mosque_id
+     WHERE d.status = 'approved' ORDER BY m.name`,
+  )
+  const { rows: reports } = await client.query('SELECT details_id, COUNT(*) AS n FROM mosque_donation_account_reports GROUP BY details_id')
+  const counts = new Map(reports.map((r) => [String(r.details_id), Number(r.n)]))
+  return rows
+    .map((row) => ({
+      id: String(row.id),
+      mosqueId: String(row.public_id),
+      mosqueName: row.mosque_name,
+      city: row.city || '',
+      payeeName: row.payee_name,
+      phone: row.phone || '',
+      upiId: row.upi_id || '',
+      bankName: row.bank_name || '',
+      confirmedBy: row.confirmed_name || row.call_note || '',
+      checked: Boolean(row.checked_at),
+      paused: Boolean(row.paused_at),
+      reports: counts.get(String(row.id)) ?? 0,
+    }))
+    .sort((a, b) => b.reports - a.reports || Number(a.checked) - Number(b.checked))
+}
+
+/** pause, resume, clear (reports) or ask (for bank proof) on an account donors can use. */
+export async function changeAccount(client, id, action) {
+  const { rows } = await client.query(
+    "SELECT id, mosque_id, payee_name, paused_at FROM mosque_donation_details WHERE id = $1 AND status = 'approved'",
+    [id],
+  )
+  const row = rows[0]
+  if (!row) return fail('This account was changed or removed. Refresh the page.', 409)
+  if (action === 'pause' || action === 'resume') {
+    await client.query('UPDATE mosque_donation_details SET paused_at = $2 WHERE id = $1', [id, action === 'pause' ? new Date() : null])
+  }
+  if (action === 'clear' || action === 'resume') {
+    await client.query('DELETE FROM mosque_donation_account_reports WHERE details_id = $1', [id])
+  }
+  const changed = action === 'ask' || (action === 'pause') !== Boolean(row.paused_at)
+  if (action !== 'clear' && changed) {
+    const words = {
+      pause: ['Donations paused', 'PrayNow is checking the donation account. Donors cannot see it until then.'],
+      resume: ['Donations are open again', 'PrayNow checked the donation account. Donors can see it again.'],
+      ask: ['Bank proof needed', 'Open Donation details, tap Change and add a photo of a cancelled cheque or passbook page. Donors still see your account.'],
+    }[action]
+    const name = await mosqueNameOf(client, row.mosque_id)
+    await tell(client, (await adminsOf(client, row.mosque_id)).map((a) => a.id), row.mosque_id, {
+      type: 'pay_details',
+      title: `${words[0]} · ${name}`,
+      body: words[1],
+    })
+  }
   return { ok: true }
 }
 

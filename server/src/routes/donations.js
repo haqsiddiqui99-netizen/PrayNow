@@ -3,16 +3,21 @@ import { getPool } from '../db/pool.js'
 import { authMiddleware, requireRole } from '../middleware/auth.js'
 import { resolveMosqueDbId, userCanManageMosque } from '../services/mosques.js'
 import {
+  changeAccount,
+  confirmDetails,
   decideDonation,
+  detailsProof,
   detailsToReview,
   donationScreenshot,
   donationTotals,
   donationsOfMosque,
   donationsOfUser,
+  liveAccounts,
   managerDetails,
   publicDetails,
   publicQr,
   removeDetails,
+  reportAccount,
   reportDonation,
   resendDonation,
   reviewDetails,
@@ -82,6 +87,12 @@ router.post(
   forMosque('Donation report', (client, dbId, req) => reportDonation(client, dbId, req.user.sub, req.body)),
 )
 
+router.post(
+  '/mosques/:id/donation-details/report',
+  authMiddleware,
+  forMosque('Donation account report', (client, dbId, req) => reportAccount(client, dbId, req.user.sub)),
+)
+
 router.get(
   '/me/donations',
   authMiddleware,
@@ -100,23 +111,33 @@ router.put(
 
 // --- Mosque admins ---
 
-router.get('/manager/mosques/:id/donation-details', ...manager, forManaged('Donation details', managerDetails))
+router.get('/manager/mosques/:id/donation-details', ...manager, forManaged('Donation details', (client, dbId, req) => managerDetails(client, dbId, req.user.sub)))
 
 router.put(
   '/manager/mosques/:id/donation-details',
   ...manager,
   forManaged('Donation details save', async (client, dbId, req) => {
     const result = await submitDetails(client, dbId, req.user.sub, req.body)
-    return result.error ? result : managerDetails(client, dbId)
+    return result.error ? result : managerDetails(client, dbId, req.user.sub)
+  }),
+)
+
+router.post(
+  '/manager/mosques/:id/donation-details/:detailsId/confirm',
+  ...manager,
+  forManaged('Donation details confirm', async (client, dbId, req) => {
+    if (!isUuid(req.params.detailsId) || typeof req.body?.agree !== 'boolean') return notFound('Not found')
+    const result = await confirmDetails(client, dbId, { id: req.user.sub }, { detailsId: req.params.detailsId, agree: req.body.agree })
+    return result.error ? result : managerDetails(client, dbId, req.user.sub)
   }),
 )
 
 router.delete(
   '/manager/mosques/:id/donation-details',
   ...manager,
-  forManaged('Donation details remove', async (client, dbId) => {
+  forManaged('Donation details remove', async (client, dbId, req) => {
     await removeDetails(client, dbId)
-    return managerDetails(client, dbId)
+    return managerDetails(client, dbId, req.user.sub)
   }),
 )
 
@@ -160,8 +181,19 @@ router.get(
   ...owner,
   handle('Donation overview', async (client) => ({
     review: await detailsToReview(client),
+    accounts: await liveAccounts(client),
     totals: await donationTotals(client),
   })),
+)
+
+router.get(
+  '/admin/donation-details/:detailsId/proof',
+  ...owner,
+  handle('Bank proof', async (client, req, res) => {
+    const image = isUuid(req.params.detailsId) ? await detailsProof(client, req.params.detailsId) : null
+    res.setHeader('Cache-Control', 'no-store')
+    return image ? { image } : notFound('There is no bank proof')
+  }),
 )
 
 router.post(
@@ -169,8 +201,10 @@ router.post(
   ...owner,
   handle('Donation details review', async (client, req) => {
     const { detailsId, decision } = req.params
-    if (!isUuid(detailsId) || !['approve', 'reject'].includes(decision)) return notFound('Not found')
-    return reviewDetails(client, detailsId, decision === 'approve', req.user.sub)
+    if (!isUuid(detailsId)) return notFound('Not found')
+    if (['pause', 'resume', 'clear', 'ask'].includes(decision)) return changeAccount(client, detailsId, decision)
+    if (!['approve', 'reject'].includes(decision)) return notFound('Not found')
+    return reviewDetails(client, detailsId, decision === 'approve', req.user.sub, req.body)
   }),
 )
 

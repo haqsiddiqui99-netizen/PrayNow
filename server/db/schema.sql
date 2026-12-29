@@ -661,6 +661,28 @@ CREATE TABLE IF NOT EXISTS mosque_donation_details (
 );
 CREATE INDEX IF NOT EXISTS idx_mosque_donation_details_mosque ON mosque_donation_details(mosque_id, status);
 
+-- Checks before donors see an account. The bank proof is only for the app owner, and is removed 30 days
+-- after the decision. checked_at is empty for accounts approved before these checks existed.
+ALTER TABLE mosque_donation_details ADD COLUMN IF NOT EXISTS proof_type VARCHAR(32) NOT NULL DEFAULT '';
+ALTER TABLE mosque_donation_details ADD COLUMN IF NOT EXISTS proof_data TEXT NOT NULL DEFAULT '';
+ALTER TABLE mosque_donation_details ADD COLUMN IF NOT EXISTS confirmer_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE mosque_donation_details ADD COLUMN IF NOT EXISTS confirmed_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE mosque_donation_details ADD COLUMN IF NOT EXISTS confirmed_name VARCHAR(160) NOT NULL DEFAULT '';
+ALTER TABLE mosque_donation_details ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+ALTER TABLE mosque_donation_details ADD COLUMN IF NOT EXISTS call_note VARCHAR(200) NOT NULL DEFAULT '';
+ALTER TABLE mosque_donation_details ADD COLUMN IF NOT EXISTS bank_name VARCHAR(160) NOT NULL DEFAULT '';
+ALTER TABLE mosque_donation_details ADD COLUMN IF NOT EXISTS checked_at TIMESTAMPTZ;
+ALTER TABLE mosque_donation_details ADD COLUMN IF NOT EXISTS paused_at TIMESTAMPTZ;
+
+-- Donors who say an account looks wrong. One each per account; clearing them removes the rows.
+CREATE TABLE IF NOT EXISTS mosque_donation_account_reports (
+  id          UUID PRIMARY KEY,
+  details_id  UUID NOT NULL REFERENCES mosque_donation_details(id) ON DELETE CASCADE,
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (details_id, user_id)
+);
+
 ALTER TABLE mosque_needs ADD COLUMN IF NOT EXISTS target_amount INTEGER;
 -- People stop seeing the need at this time. Empty: it stays until the mosque closes it.
 ALTER TABLE mosque_needs ADD COLUMN IF NOT EXISTS ends_at TIMESTAMPTZ;

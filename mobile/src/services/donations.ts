@@ -9,6 +9,10 @@ export type PublicDonationDetails = {
   phone: string
   upiId: string
   qrPath: string | null
+  /** Missing from servers without account checks. */
+  checked?: boolean
+  /** The name the bank has, once PrayNow checked it. */
+  bankName?: string
 }
 
 export type DonationDetails = {
@@ -19,13 +23,22 @@ export type DonationDetails = {
   /** The QR picture as a data URL. */
   qr: string | null
   createdAt: string
+  hasProof: boolean
+  confirmed: boolean
+  confirmedName: string
+  checked: boolean
+  paused: boolean
 }
+
+/** Another admin of the mosque, who can confirm the account. */
+export type DonationConfirmer = { id: string; name: string; role: string }
 
 /** `live` is what donors see now, `waiting` is with the app owner, `rejected` was sent back. */
 export type ManagerDonationDetails = {
   live: DonationDetails | null
-  waiting: DonationDetails | null
+  waiting: (DonationDetails & { senderName: string; confirmerName: string; canConfirm: boolean }) | null
   rejected: DonationDetails | null
+  others: DonationConfirmer[]
 }
 
 export type Donation = {
@@ -62,7 +75,26 @@ export type DonationDetailsReview = DonationDetails & {
   mosquePhone: string
   senderName: string
   senderMobile: string
+  confirmerName: string
+  confirmerMobile: string
   live: DonationDetails | null
+}
+
+/** An account donors can use now. */
+export type LiveDonationAccount = {
+  id: string
+  mosqueId: string
+  mosqueName: string
+  city: string
+  payeeName: string
+  phone: string
+  upiId: string
+  bankName: string
+  /** The second admin, or who the app owner called. */
+  confirmedBy: string
+  checked: boolean
+  paused: boolean
+  reports: number
 }
 
 export type MosqueDonationTotals = {
@@ -98,6 +130,9 @@ export async function fetchMyDonations(): Promise<Donation[]> {
   return (await apiRequest<{ donations: Donation[] }>('GET', '/me/donations')).donations
 }
 
+export const reportDonationAccount = (mosqueId: string) =>
+  apiRequest<{ ok: true }>('POST', `/mosques/${mosqueId}/donation-details/report`, {})
+
 // --- Mosque admins ---
 
 export const fetchManagerDonationDetails = (mosqueId: string) =>
@@ -105,8 +140,11 @@ export const fetchManagerDonationDetails = (mosqueId: string) =>
 
 export const saveDonationDetails = (
   mosqueId: string,
-  body: { payeeName: string; phone: string; upiId: string; qr?: string; keepQr: boolean },
+  body: { payeeName: string; upiId: string; qr?: string; keepQr: boolean; proof?: string; keepProof: boolean; confirmerId?: string },
 ) => apiRequest<ManagerDonationDetails>('PUT', `/manager/mosques/${mosqueId}/donation-details`, body)
+
+export const confirmDonationDetails = (mosqueId: string, detailsId: string, agree: boolean) =>
+  apiRequest<ManagerDonationDetails>('POST', `/manager/mosques/${mosqueId}/donation-details/${detailsId}/confirm`, { agree })
 
 export const removeDonationDetails = (mosqueId: string) =>
   apiRequest<ManagerDonationDetails>('DELETE', `/manager/mosques/${mosqueId}/donation-details`)
@@ -131,7 +169,17 @@ export async function decideDonation(
 // --- App owner ---
 
 export const fetchDonationOverview = () =>
-  apiRequest<{ review: DonationDetailsReview[]; totals: MosqueDonationTotals[] }>('GET', '/admin/donations')
+  apiRequest<{ review: DonationDetailsReview[]; accounts: LiveDonationAccount[]; totals: MosqueDonationTotals[] }>('GET', '/admin/donations')
 
-export const reviewDonationDetails = (detailsId: string, decision: 'approve' | 'reject') =>
-  apiRequest<{ ok: true }>('POST', `/admin/donation-details/${detailsId}/${decision}`, {})
+export type AccountChecks = { proofChecked: boolean; bankName: string; callNote: string }
+
+/** Approving needs the checks. The rest act on an account donors can already see. */
+export const reviewDonationDetails = (
+  detailsId: string,
+  decision: 'approve' | 'reject' | 'pause' | 'resume' | 'clear' | 'ask',
+  checks?: AccountChecks,
+) => apiRequest<{ ok: true }>('POST', `/admin/donation-details/${detailsId}/${decision}`, checks ?? {})
+
+export async function fetchBankProof(detailsId: string): Promise<string> {
+  return (await apiRequest<{ image: string }>('GET', `/admin/donation-details/${detailsId}/proof`)).image
+}

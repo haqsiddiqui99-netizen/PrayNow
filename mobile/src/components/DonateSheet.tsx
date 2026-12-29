@@ -11,6 +11,7 @@ import {
   fetchDonationDetails,
   qrUrl,
   reportDonation,
+  reportDonationAccount,
   resendDonation,
   type Donation,
   type PublicDonationDetails,
@@ -63,6 +64,7 @@ export function DonateSheet({ mosqueId, mosqueName, needId, needTitle, fix, onCl
   const [busy, setBusy] = useState(false)
   // Shown in the sheet: a toast would sit behind it.
   const [note, setNote] = useState('')
+  const [reporting, setReporting] = useState<'no' | 'ask' | 'sending' | 'done'>('no')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -86,6 +88,19 @@ export function DonateSheet({ mosqueId, mosqueName, needId, needTitle, fix, onCl
 
   const openApp = async () => {
     if (details && !(await openUpiApp(details, needTitle))) setNote(t('donate.noApp'))
+  }
+
+  const reportAccount = async () => {
+    if (!user) return setNote(t('donate.reportSignIn'))
+    setReporting('sending')
+    setNote('')
+    try {
+      await reportDonationAccount(mosqueId)
+      setReporting('done')
+    } catch (err) {
+      setReporting('ask')
+      setNote(err instanceof Error && err.message ? err.message : t('donate.failed'))
+    }
   }
 
   const addShot = async () => {
@@ -149,6 +164,15 @@ export function DonateSheet({ mosqueId, mosqueName, needId, needTitle, fix, onCl
   ) : (
     <>
       <ScrollView bounces={false} contentContainerStyle={styles.body}>
+        {details.checked ? (
+          <View style={[styles.row, styles.checked]}>
+            <Ionicons name="shield-checkmark-outline" size={20} color={ink} />
+            <View style={styles.flex}>
+              <Text style={styles.rowValue}>{t('donate.checked')}</Text>
+              <Text style={styles.rowLabel}>{t('donate.bankName', { name: details.bankName ?? '' })}</Text>
+            </View>
+          </View>
+        ) : null}
         {details.qrPath ? (
           <View style={styles.qrWrap}>
             <Image
@@ -180,7 +204,27 @@ export function DonateSheet({ mosqueId, mosqueName, needId, needTitle, fix, onCl
             <Text style={[styles.mainText, styles.softText]}>{t('donate.openApp')}</Text>
           </Pressable>
         ) : null}
+        <Text style={styles.warn}>{t('donate.sameName')}</Text>
         <Text style={styles.check}>{t('donate.check')}</Text>
+        {reporting === 'no' ? (
+          <Pressable onPress={() => setReporting('ask')} hitSlop={8} accessibilityRole="button" style={styles.report}>
+            <Ionicons name="flag-outline" size={14} color={muted} />
+            <Text style={styles.reportText}>{t('donate.report')}</Text>
+          </Pressable>
+        ) : (
+          <View style={[styles.row, styles.reportBox]} accessibilityLiveRegion="polite">
+            <Text style={[styles.rowLabel, styles.flex]}>{t(reporting === 'done' ? 'donate.reported' : 'donate.reportAsk')}</Text>
+            {reporting === 'done' ? null : (
+              <Pressable
+                onPress={() => void reportAccount()}
+                disabled={reporting === 'sending'}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.small, (pressed || reporting === 'sending') && styles.pressed]}>
+                <Text style={styles.smallText}>{t('donate.reportYes')}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
       </ScrollView>
       {note ? <Text style={styles.note}>{note}</Text> : null}
       <Pressable
@@ -354,6 +398,11 @@ const useStyles = makeStyles(({ mode }) => {
     amount: { fontFamily: F.bold, fontSize: 22 },
     thumb: { width: 36, height: 36, borderRadius: 8 },
     check: { fontFamily: F.medium, fontSize: 12, lineHeight: 17, color: muted, textAlign: 'center', marginTop: 12 },
+    checked: { marginTop: 0, marginBottom: 12, backgroundColor: dark ? '#17382F' : '#E3F2EC' },
+    warn: { fontFamily: F.semi, fontSize: 12.5, lineHeight: 17, color: ink, marginTop: 10, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, overflow: 'hidden', backgroundColor: dark ? '#3D3420' : '#FBF2DF' },
+    report: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 5, paddingVertical: 10 },
+    reportText: { fontFamily: F.semi, fontSize: 12.5, color: muted },
+    reportBox: { marginTop: 10 },
     note: { fontFamily: F.semi, fontSize: 13, lineHeight: 18, color: ink, textAlign: 'center', marginBottom: 8 },
     main: { alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 24, backgroundColor: ink },
     mainText: { fontFamily: F.bold, fontSize: 15, color: dark ? '#0F1F2E' : '#FFFFFF' },

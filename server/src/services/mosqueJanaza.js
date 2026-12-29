@@ -1,3 +1,5 @@
+import { upiInText } from './bankAccount.js'
+
 const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 
 /** A janaza and its notifications stay until the namaz is over: this long after its time, as it can start late. */
@@ -73,6 +75,8 @@ export function janazaFieldsFromBody(body) {
   if (prayerAt.getTime() > now + 3 * 24 * 60 * 60 * 1000) return { error: 'Pick a time within the next 3 days' }
   const burial = String(body?.burial || '').trim().slice(0, 255)
   const note = String(body?.note || '').trim().slice(0, 1000)
+  const upi = upiInText(body?.deceasedName, body?.prayerPlace, body?.burial, note)
+  if (upi) return upi
   const community = String(body?.community || '').trim().slice(0, 160)
   const prayerPlace = String(body?.prayerPlace || '').trim().slice(0, 255)
   return { deceasedName, afterPrayer, beforePrayer, prayerAt, prayerPlace, burial, note, community, ...noticeTimeFromBody(body) }

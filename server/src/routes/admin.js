@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { getPool, withClient } from '../db/pool.js'
 import { signToken, authMiddleware, requireRole } from '../middleware/auth.js'
+import { upiInText } from '../services/bankAccount.js'
 import {
   fetchMosqueRows,
   fetchMosqueById,
@@ -834,6 +835,8 @@ router.post(
     const audioBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64.replace(/\s/g, '') : ''
     const mime = String(req.body?.mime || 'audio/mp4').slice(0, 64)
     if (!title && !body && !audioBase64) return res.status(400).json({ error: 'Write a message or record a voice note' })
+    const upi = upiInText(title, body)
+    if (upi) return res.status(400).json(upi)
     if (audioBase64 && (audioBase64.length > MAX_VOICE_NOTE_B64 || !/^[A-Za-z0-9+/=]+$/.test(audioBase64))) {
       return res.status(400).json({ error: 'Voice note is too long or unreadable (keep it under 2 minutes)' })
     }

@@ -1,3 +1,5 @@
+import { upiInText } from './bankAccount.js'
+
 const SELECT_EVENTS = `
   SELECT e.id, e.title, e.details, e.starts_at, e.weekly, e.repeats,
          COALESCE(m.legacy_id::text, m.id::text) AS public_id
@@ -46,6 +48,8 @@ export function eventFieldsFromBody(body) {
   const repeats = REPEATS.includes(body?.repeats) ? body.repeats : body?.weekly ? 'week' : 'none'
   const weekly = repeats === 'week'
   if (!title) return { error: 'Give the event a title' }
+  const upi = upiInText(title, details)
+  if (upi) return upi
   if (Number.isNaN(startsAt.getTime())) return { error: 'Pick a date and time' }
   const now = Date.now()
   if (repeats === 'none' && startsAt.getTime() < now - GRACE_MS) return { error: 'That time has already passed' }

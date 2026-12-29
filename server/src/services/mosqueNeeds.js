@@ -1,3 +1,5 @@
+import { upiInText } from './bankAccount.js'
+
 const MAX_TARGET = 1_000_000_000
 const MAX_AHEAD_MS = 367 * 24 * 60 * 60 * 1000
 export const NEED_KINDS = ['volunteers', 'fundraising', 'items', 'other']
@@ -43,7 +45,7 @@ async function withMoney(client, rows, mosqueDbId = null) {
     params,
   )
   const { rows: payable } = await client.query(
-    `SELECT mosque_id FROM mosque_donation_details WHERE status = 'approved'${only}`,
+    `SELECT mosque_id FROM mosque_donation_details WHERE status = 'approved' AND paused_at IS NULL${only}`,
     params,
   )
   const totals = new Map(sums.map((r) => [String(r.need_id), Number(r.total) || 0]))
@@ -107,6 +109,8 @@ function cleanLink(raw) {
 
 /** Returns `{ error }` for bad input, otherwise the cleaned fields. `partial` allows updates of single fields. */
 export function needFieldsFromBody(body, { partial = false } = {}) {
+  const upi = upiInText(body?.title, body?.details, body?.link)
+  if (upi) return upi
   const out = {}
   if (!partial || body?.kind !== undefined) {
     const kind = String(body?.kind || '')

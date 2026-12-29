@@ -13,7 +13,7 @@ import feedbackRoutes from './routes/feedback.js'
 import donationRoutes from './routes/donations.js'
 import announcementRoutes from './routes/announcements.js'
 import { pruneAnnouncements } from './services/mosqueAnnouncements.js'
-import { pruneScreenshots } from './services/mosqueDonations.js'
+import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
 import mosqueSheetRoutes from './routes/mosqueSheet.js'
 import { ensureDatabaseReady } from './db/ensureReady.js'
 import { isMemoryDatabase, withClient } from './db/pool.js'
@@ -157,7 +157,10 @@ const server = app.listen(port, host, () => {
   }
   // The privacy page promises payment screenshots go 30 days after the mosque decides, so check daily.
   const clearScreenshots = () =>
-    withClient(pruneScreenshots).catch((err) => console.warn('Screenshot clean-up failed:', err instanceof Error ? err.message : err))
+    withClient(async (client) => {
+      await pruneScreenshots(client)
+      await pruneProofs(client)
+    }).catch((err) => console.warn('Screenshot clean-up failed:', err instanceof Error ? err.message : err))
   void clearScreenshots()
   setInterval(clearScreenshots, 24 * 60 * 60 * 1000).unref()
   const clearAnnouncements = () =>

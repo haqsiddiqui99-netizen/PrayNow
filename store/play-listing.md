@@ -79,7 +79,7 @@ General answers:
 | App activity: Other actions | Yes | Optional | App functionality | Mosques you follow and reminder settings |
 | Messages: Other in-app messages | Yes | Optional | App functionality | Notifications and announcements sent to you |
 | Financial info: Purchase history | Yes | Optional | App functionality | Donations a user tells a mosque about: amount, UPI reference number, date. The payment itself happens in the user's own UPI app |
-| Financial info: User payment info | Yes | Optional | App functionality | Mosque admins only: the mosque's account name, number, UPI ID and QR code. Donors' bank or card details are never collected |
+| Financial info: User payment info | Yes | Optional | App functionality | Mosque admins only: the mosque's account name, UPI ID, QR code, and a photo of a cancelled cheque or passbook page, deleted about 30 days after review. Donors' bank or card details are never collected |
 | Device or other IDs | Yes | Optional | App functionality | Push notification token |
 
 Not collected: email, credit score, health, contacts, calendar, files, web history, installed apps, crash logs, diagnostics.
