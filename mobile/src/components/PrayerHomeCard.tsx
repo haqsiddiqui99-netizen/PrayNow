@@ -1317,7 +1317,9 @@ export function PrayerHomeCard({
           : before > 0
             ? (['ramadan.iftarIn', 'ramadan.iftarAt'] as const)
             : (['ramadan.iftarTitle', 'ramadan.iftarBody'] as const);
-      return { id: `${which}-${at.getTime()}`, at, title: clock.t(title, values), body: clock.t(body, values) };
+      // By day and lead, not clock time: a time that moves a minute replaces the alert instead of adding one.
+      const day = `${time.getFullYear()}-${time.getMonth() + 1}-${time.getDate()}`;
+      return { id: `${which}-${day}-${before}`, at, title: clock.t(title, values), body: clock.t(body, values) };
     },
     [clock],
   );

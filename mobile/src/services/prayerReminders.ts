@@ -3,6 +3,7 @@ import { Platform } from 'react-native'
 import { notificationBehavior } from '@/src/services/notificationDisplay'
 
 const STORAGE_KEY = 'praynow.prayerReminders.v1'
+const REMINDER_TYPE = 'prayer_reminder'
 /** Android channels are immutable once created, so lock-screen visibility needs a new id. */
 const CHANNEL_ID = 'prayer-alerts'
 const LEGACY_CHANNEL_ID = 'prayer-reminders'
@@ -84,19 +85,38 @@ function englishMessage(item: ReminderItem) {
   return { title: `${item.name} time`, body: `It's time for ${item.name} · ${clock(item.start)}` }
 }
 
+type NotificationsModule = NonNullable<Awaited<ReturnType<typeof notifications>>>
+
+/**
+ * Cancels daily alarms, for one reminder or all of them, by asking the phone what is planned.
+ * Older versions could lose track of an alarm, and it then rang every day beside the right one.
+ */
+async function cancelDaily(Notifications: NotificationsModule, store: Stored, key?: string) {
+  const ids = new Set(Object.keys(store).filter((name) => key === undefined || name === key).map((name) => store[name]))
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync().catch(() => [])
+  for (const { identifier, content } of scheduled) {
+    if (content.data?.type === REMINDER_TYPE && (key === undefined || content.data.key === key)) ids.add(identifier)
+  }
+  for (const id of ids) {
+    if (id) await Notifications.cancelScheduledNotificationAsync(id).catch(() => {})
+  }
+}
+
 async function schedule(
-  Notifications: NonNullable<Awaited<ReturnType<typeof notifications>>>,
+  Notifications: NotificationsModule,
   item: ReminderItem,
   message: ReminderMessage,
 ): Promise<string> {
   const m = ((Math.round(item.start) % 1440) + 1440) % 1440
   return Notifications.scheduleNotificationAsync({
+    // The same id each time, so a reminder can only ever be planned once.
+    identifier: `daily-${item.key}`,
     content: {
       ...message(item),
       sound: 'default',
       interruptionLevel: 'timeSensitive',
       priority: Notifications.AndroidNotificationPriority.HIGH,
-      data: { type: 'prayer_reminder', key: item.key },
+      data: { type: REMINDER_TYPE, key: item.key },
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DAILY,
@@ -119,8 +139,8 @@ function inTurn<T>(job: () => Promise<T>): Promise<T> {
 export function rememberReminder(key: string, on: boolean) {
   return inTurn(async () => {
     const store = await readStore()
-    const previous = store[key]
-    if (previous) await (await notifications())?.cancelScheduledNotificationAsync(previous).catch(() => {})
+    const Notifications = await notifications()
+    if (Notifications) await cancelDaily(Notifications, store, key)
     if (on) store[key] = null
     else delete store[key]
     await writeStore(store)
@@ -135,8 +155,7 @@ export function setReminder(item: ReminderItem, on: boolean, message: ReminderMe
 async function applyReminder(item: ReminderItem, on: boolean, message: ReminderMessage): Promise<ReminderResult> {
   const store = await readStore()
   const Notifications = await notifications()
-  const previous = store[item.key]
-  if (Notifications && previous) await Notifications.cancelScheduledNotificationAsync(previous).catch(() => {})
+  if (Notifications) await cancelDaily(Notifications, store, item.key)
 
   if (!on) {
     delete store[item.key]
@@ -173,16 +192,16 @@ export function syncReminders(items: ReminderItem[], message: ReminderMessage = 
 async function rescheduleAll(items: ReminderItem[], message: ReminderMessage) {
   const store = await readStore()
   const keys = Object.keys(store)
-  if (!keys.length) return
   const Notifications = await notifications()
   if (!Notifications) return
+  // Even with every reminder off, so a lost alarm stops too.
+  await cancelDaily(Notifications, store)
+  if (!keys.length) return
   const perm = await Notifications.getPermissionsAsync().catch(() => null)
   if (!perm?.granted) return
   for (const key of keys) {
     const item = items.find((entry) => entry.key === key)
-    const previous = store[key]
-    if (previous) await Notifications.cancelScheduledNotificationAsync(previous).catch(() => {})
-    // Sehri and iftar are planned in fastAlerts: keep the choice, stop any daily alarm from before.
+    // Sehri and iftar are planned in fastAlerts: only the choice is kept here.
     store[key] = item ? await schedule(Notifications, item, message).catch(() => null) : null
   }
   await writeStore(store)

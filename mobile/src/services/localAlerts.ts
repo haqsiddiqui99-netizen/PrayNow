@@ -69,6 +69,8 @@ async function runSync(group: string, alerts: OneShotAlert[], askPermission: boo
 
   for (const alert of upcoming) {
     await Notifications.scheduleNotificationAsync({
+      // The same id each time, so an alert can only ever be planned once.
+      identifier: `${group}-${alert.id}`,
       content: {
         title: alert.title,
         body: alert.body,
