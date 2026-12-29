@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons'
 import Constants from 'expo-constants'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { KeyboardLift } from '@/src/components/KeyboardLift'
 import { paperColors } from '@/src/constants/theme'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -81,9 +82,8 @@ export function FeedbackDialog({ visible, onClose }: { visible: boolean; onClose
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView
-        style={[styles.backdrop, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardLift
+        style={[styles.backdrop, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
         <Pressable style={styles.dismiss} onPress={onClose} accessibilityLabel={t('common.close')} />
         <View style={styles.dialog} accessibilityViewIsModal>
           {sent ? (
@@ -179,7 +179,7 @@ export function FeedbackDialog({ visible, onClose }: { visible: boolean; onClose
             </ScrollView>
           )}
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardLift>
     </Modal>
   )
 }

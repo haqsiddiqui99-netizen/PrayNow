@@ -64,6 +64,8 @@ export default function TabLayout() {
           tabBarLabelStyle: [styles.tabLabel, indicTabs && styles.tabLabelScript],
           tabBarIconStyle: styles.tabIcon,
           headerShown: false,
+          // Pages end at the keyboard, so the tabs would sit on top of it and take the room for typing.
+          tabBarHideOnKeyboard: true,
           sceneStyle: { backgroundColor: paper.page },
           tabBarBackground: () => <TabBarBackground />,
           tabBarButton: (props) => <SeparatedTabBarButton {...props} />,

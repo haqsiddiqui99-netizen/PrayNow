@@ -3,9 +3,7 @@ import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   Switch,
@@ -14,6 +12,7 @@ import {
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { KeyboardLift } from '@/src/components/KeyboardLift'
 import { showToast } from '@/src/components/AppToast'
 import { HALAL_CATEGORIES } from '@/src/constants/halalCategories'
 import { paperColors } from '@/src/constants/theme'
@@ -103,7 +102,7 @@ export function HalalJoinSheet({ visible, city, initialCategory, initialFeatured
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel={t('common.close')} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+      <KeyboardLift style={styles.wrap}>
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 14 }]}>
           <View style={styles.head}>
             <View style={styles.headIcon}>
@@ -171,7 +170,7 @@ export function HalalJoinSheet({ visible, city, initialCategory, initialFeatured
           </ScrollView>
           )}
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardLift>
     </Modal>
   )
 }

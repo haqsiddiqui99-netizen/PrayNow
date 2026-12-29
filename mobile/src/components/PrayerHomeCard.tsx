@@ -6,11 +6,9 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
-  KeyboardAvoidingView,
   LayoutAnimation,
   LayoutChangeEvent,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -19,6 +17,7 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardLift } from '@/src/components/KeyboardLift';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -961,9 +960,8 @@ const FastLeadSheet = memo(function FastLeadSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView
+      <KeyboardLift
         style={styles.slBackdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         onStartShouldSetResponder={() => true}>
         <Pressable style={styles.slDismiss} onPress={onClose} />
         <View style={[styles.slSheet, { paddingBottom: 16 + insets.bottom }]}>
@@ -1064,7 +1062,7 @@ const FastLeadSheet = memo(function FastLeadSheet({
             </Pressable>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardLift>
     </Modal>
   );
 });

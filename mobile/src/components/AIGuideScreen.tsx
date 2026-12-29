@@ -926,7 +926,8 @@ export function AIGuideScreen({ ask, topics = TOPICS, bottomInset = 0, onClose }
 
         {sheet && <Pressable style={StyleSheet.absoluteFill} onPress={() => setSheet(false)} accessibilityLabel={t('ai.closeQuestions')} />}
 
-        <View style={[styles.comp, { paddingBottom: keyboardPad > 0 ? keyboardPad + 8 : 6 + bottomInset }]}>
+        {/* On Android the whole page already ends at the keyboard (KeyboardLift). */}
+        <View style={[styles.comp, { paddingBottom: keyboardPad > 0 ? (Platform.OS === 'android' ? 8 : keyboardPad + 8) : 6 + bottomInset }]}>
           {sheet && topic && (
             <Animated.View entering={FadeInDown.duration(180)} style={[styles.sheet, { maxHeight: sheetMax }]}>
               <View style={styles.sheetHead}>
