@@ -344,13 +344,32 @@ export async function updateMosqueTaraweeh(mosqueId: string, body: TaraweehSetti
   return (await res.json()) as Mosque
 }
 
-export async function startMosqueAzan(mosqueId: string, prayerName?: BroadcastPrayer) {
+/** An azan given, or an alert sent, for one prayer in the last hours. */
+export type DoneAzan = { prayer: string; at: string; name: string; mine: boolean }
+
+/** The server refused because this prayer's azan was already given; starting again needs `again`. */
+export class AzanGivenError extends Error {
+  given: DoneAzan
+  constructor(given: DoneAzan) {
+    super('This azan was already given.')
+    this.given = given
+  }
+}
+
+export const fetchAzanDone = (mosqueId: string) =>
+  apiRequest<{ given: DoneAzan[]; alerted: DoneAzan[] }>('GET', `/manager/mosques/${mosqueId}/azan/done`)
+
+export async function startMosqueAzan(mosqueId: string, prayerName?: BroadcastPrayer, again = false) {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/azan/start`, {
     method: 'POST',
     headers: await authHeaders(),
     // heartbeat: this app reports every few seconds, so the server may end the azan when it goes silent.
-    body: JSON.stringify({ prayerName, heartbeat: true }),
+    body: JSON.stringify({ prayerName, heartbeat: true, askAgain: !again }),
   })
+  if (res.status === 409) {
+    const { given } = (await res.clone().json().catch(() => ({}))) as { given?: DoneAzan }
+    if (given) throw new AzanGivenError(given)
+  }
   if (!res.ok) await parseError(res, 'Failed to start azan')
   return (await res.json()) as {
     session: { id: string; channel: string; status: string }
@@ -770,11 +789,12 @@ export async function markAllNotificationsRead(): Promise<void> {
   if (!res.ok) await parseError(res, 'Failed to mark all read')
 }
 
-export async function sendAzanAlert(mosqueId: string, prayerName: string): Promise<{ notified: number }> {
+/** `prayer` is the English name the server compares; `prayerName` is what followers read. */
+export async function sendAzanAlert(mosqueId: string, prayer: BroadcastPrayer, prayerName: string): Promise<{ notified: number }> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/manager/mosques/${mosqueId}/azan/alert`, {
     method: 'POST',
     headers: await authHeaders(),
-    body: JSON.stringify({ prayerName }),
+    body: JSON.stringify({ prayer, prayerName }),
   })
   if (!res.ok) await parseError(res, 'Could not alert subscribers')
   return (await res.json()) as { notified: number }

@@ -128,6 +128,17 @@ ALTER TABLE mosque_live_azan_sessions ADD COLUMN IF NOT EXISTS kind VARCHAR(16) 
 CREATE INDEX IF NOT EXISTS idx_azan_sessions_mosque ON mosque_live_azan_sessions(mosque_id);
 CREATE INDEX IF NOT EXISTS idx_azan_sessions_status ON mosque_live_azan_sessions(status);
 
+-- "Azan starts soon" alerts, so a second admin does not send the same one again.
+CREATE TABLE IF NOT EXISTS mosque_azan_alerts (
+  id          UUID PRIMARY KEY,
+  mosque_id   UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  prayer_name VARCHAR(16) NOT NULL,
+  sent_by     UUID REFERENCES users(id) ON DELETE SET NULL,
+  sent_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_azan_alerts_mosque ON mosque_azan_alerts(mosque_id, sent_at);
+
 -- One row per person listening to a live azan. Minutes here (plus the broadcast
 -- minutes of the sessions) are what the owner needs to plan Agora usage.
 CREATE TABLE IF NOT EXISTS azan_listens (

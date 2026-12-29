@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native'
 import { MosqueAnnouncement } from '@/src/components/MosqueAnnouncement'
+import { AzanDoneNotice, GiveAgainButton, GiveAgainDialog } from '@/src/components/AzanDone'
 import { OnAirNotice } from '@/src/components/OnAirNotice'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -85,6 +86,7 @@ export default function AzanDashboardScreen() {
     )
   }
 
+  const given = broadcast.givenFor(broadcast.prayer)
   const mm = String(Math.floor(broadcast.elapsed / 60)).padStart(2, '0')
   const ss = String(broadcast.elapsed % 60).padStart(2, '0')
   const elapsed = `${mm}:${ss}`
@@ -141,12 +143,19 @@ export default function AzanDashboardScreen() {
             })}
           </View>
 
-          <Pressable
-            style={[styles.btn, styles.btnStart]}
-            disabled={broadcast.busy}
-            onPress={() => void broadcast.onStart()}>
-            <Text style={styles.btnText}>{broadcast.busy ? t('admin.starting') : t('admin.goLive')}</Text>
-          </Pressable>
+          {given ? (
+            <>
+              <AzanDoneNotice done={given} kind="given" />
+              <GiveAgainButton disabled={broadcast.busy} onPress={() => void broadcast.onStart()} />
+            </>
+          ) : (
+            <Pressable
+              style={[styles.btn, styles.btnStart]}
+              disabled={broadcast.busy}
+              onPress={() => void broadcast.onStart()}>
+              <Text style={styles.btnText}>{broadcast.busy ? t('admin.starting') : t('admin.goLive')}</Text>
+            </Pressable>
+          )}
         </>
       ) : (
         <Pressable
@@ -157,6 +166,7 @@ export default function AzanDashboardScreen() {
         </Pressable>
       )}
 
+      <GiveAgainDialog done={broadcast.askAgain} onCancel={broadcast.cancelAgain} onConfirm={broadcast.confirmAgain} />
       {broadcast.hint ? <Text style={styles.hint}>{broadcast.hint}</Text> : null}
       {broadcast.error ? <Text style={styles.error}>{broadcast.error}</Text> : null}
       {broadcast.busy || !can(mosque, 'messages') ? null : (

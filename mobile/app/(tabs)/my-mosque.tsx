@@ -10,6 +10,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AdminRoleCard } from '@/src/components/AdminRoleCard'
+import { showToast } from '@/src/components/AppToast'
+import { AzanDoneNotice, GiveAgainButton, GiveAgainDialog } from '@/src/components/AzanDone'
 import { GradientFill } from '@/src/components/GradientFill'
 import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MosqueAnnouncement } from '@/src/components/MosqueAnnouncement'
@@ -180,7 +182,7 @@ export default function MyMosqueTab() {
   const recordTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const recordStarted = useRef(0)
 
-  const broadcast = useAzanBroadcast(mosque?.id)
+  const broadcast = useAzanBroadcast(mosque?.id, can(mosque, 'azan'))
   const announcement = useMosqueAnnouncement(can(mosque, 'messages') ? mosque?.id : undefined, broadcast.live)
   const listeners = useLiveSession(mosque?.id || '')?.listeners ?? 0
 
@@ -240,6 +242,9 @@ export default function MyMosqueTab() {
   const focus: PrayerName = getCurrentPrayerForMosques(now)?.name ?? getLivePrayerInfo(now).next.name
   const selected = focus as BroadcastPrayer
 
+  // A note about one prayer's alert must not stay for the next.
+  useEffect(() => setAlertNote(''), [selected])
+
   const selectedTimes = (() => {
     if (!timings) return { azan: '—', jamat: '—' }
     if (selected === 'Taraweeh') return { azan: taraweeh.startTime, jamat: taraweeh.startTime }
@@ -249,6 +254,10 @@ export default function MyMosqueTab() {
       jamat: friday && jumaSessions[0]?.namaz ? jumaSessions[0].namaz : timings[selected]?.jamat || '—',
     }
   })()
+  // While an azan is on air, that is the news; what was done before it can wait.
+  const quiet = !broadcast.live && !broadcast.other
+  const azanGiven = quiet ? broadcast.givenFor(selected) : null
+  const azanAlerted = quiet && !azanGiven ? broadcast.alertedFor(selected) : null
   const azanClock = clockParts(selectedTimes.azan)
   const jamatClock = clockParts(selectedTimes.jamat)
 
@@ -262,11 +271,17 @@ export default function MyMosqueTab() {
     setAlertOn(true)
     setAlertNote(t('admin.alerting'))
     try {
-      const result = await sendAzanAlert(mosque.id, prayerName(selected))
-      setAlertNote(result.notified === 1 ? t('admin.toldOne') : t('admin.toldMany', { count: result.notified }))
+      const result = await sendAzanAlert(mosque.id, selected, prayerName(selected))
+      await broadcast.loadDone()
+      setAlertOn(false)
+      // The "already alerted" note takes the hint's place, so the count shows as a toast.
+      setAlertNote('')
+      showToast(result.notified === 1 ? t('admin.toldOne') : t('admin.toldMany', { count: result.notified }))
     } catch (e) {
       setAlertOn(false)
       setAlertNote(e instanceof Error ? e.message : t('admin.alertFail'))
+      // Another admin may have sent it a moment ago; then the note says who.
+      void broadcast.loadDone()
     }
   }
 
@@ -472,7 +487,7 @@ export default function MyMosqueTab() {
                   {jamatClock.mer ? ` ${jamatClock.mer}` : ''} {t('mosque.namaz')}
                 </Text>
               </View>
-              {mayAzan ? (
+              {mayAzan && !azanGiven && !azanAlerted ? (
               <View style={[styles.alertPill, alertOn && styles.alertPillOn]}>
                 <Ionicons
                   name={alertOn ? 'notifications' : 'notifications-outline'}
@@ -484,7 +499,9 @@ export default function MyMosqueTab() {
               </View>
               ) : null}
             </View>
-            {mayAzan ? (
+            {mayAzan && azanGiven ? <AzanDoneNotice done={azanGiven} kind="given" /> : null}
+            {mayAzan && azanAlerted ? <AzanDoneNotice done={azanAlerted} kind="alerted" /> : null}
+            {mayAzan && !azanGiven && !azanAlerted ? (
               <Text style={styles.hint}>
                 {alertNote || t('admin.alertHint')}
               </Text>
@@ -492,7 +509,9 @@ export default function MyMosqueTab() {
             {broadcast.other ? <OnAirNotice onAir={broadcast.other} /> : null}
 
             {/* One microphone: no azan button while the announcement uses it. */}
-            {mayAzan && !broadcast.other && announcement.phase === 'idle' ? (
+            {mayAzan && azanGiven && announcement.phase === 'idle' ? (
+              <GiveAgainButton disabled={broadcast.busy} onPress={() => void broadcast.onStart(selected)} />
+            ) : mayAzan && !broadcast.other && announcement.phase === 'idle' ? (
             <View style={styles.liveWrap}>
               <TabLiveButton
                 isLive={broadcast.live}
@@ -510,6 +529,7 @@ export default function MyMosqueTab() {
               />
             </View>
             ) : null}
+            <GiveAgainDialog done={broadcast.askAgain} onCancel={broadcast.cancelAgain} onConfirm={broadcast.confirmAgain} />
             {announcement.phase === 'idle' && (broadcast.live || broadcast.hint) ? (
               <Text style={styles.hint}>{broadcast.live ? t('cast.autoNote') : broadcast.hint}</Text>
             ) : null}

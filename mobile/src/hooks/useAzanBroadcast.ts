@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { PermissionsAndroid, Platform } from 'react-native'
+import { AppState, PermissionsAndroid, Platform } from 'react-native'
+import { useFocusEffect } from 'expo-router'
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { deleteAsync, EncodingType, readAsStringAsync } from 'expo-file-system/legacy'
 import { showToast } from '@/src/components/AppToast'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { AzanBroadcaster, isAgoraNativeAvailable } from '@/src/services/agoraClient'
-import { beatMosqueAzan, fetchOnAir, startMosqueAzan, stopMosqueAzan, uploadMosqueAzanRecording, type OnAir } from '@/src/services/api'
+import { AzanGivenError, beatMosqueAzan, fetchAzanDone, fetchOnAir, startMosqueAzan, stopMosqueAzan, uploadMosqueAzanRecording, type DoneAzan, type OnAir } from '@/src/services/api'
 import { useLiveSession } from '@/src/hooks/useLiveAzanSession'
 import { getLiveSession, isAzanOnAir, refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { BroadcastPrayer } from '@/src/types'
@@ -54,7 +55,8 @@ export async function ensureMicPermission(): Promise<boolean> {
   return granted === PermissionsAndroid.RESULTS.GRANTED
 }
 
-export function useAzanBroadcast(mosqueId: string | undefined) {
+/** `mayStart`: this person may give the azan here, so may also see who gave it before. */
+export function useAzanBroadcast(mosqueId: string | undefined, mayStart = true) {
   const { t } = useLanguage()
   const broadcasterRef = useRef<AzanBroadcaster | null>(null)
   /** Set only while this phone is the one broadcasting. */
@@ -67,6 +69,9 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
   /** Another admin who is live now. This phone cannot start until they finish. */
   const [other, setOther] = useState<OnAir | null>(null)
   const session = useLiveSession(mosqueId || '')
+  const [done, setDone] = useState<{ mosqueId: string; given: DoneAzan[]; alerted: DoneAzan[] } | null>(null)
+  /** Set while asking whether to give an azan a second time. */
+  const [askAgain, setAskAgain] = useState<DoneAzan | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [hint, setHint] = useState('')
@@ -119,10 +124,32 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
     void checkOnAir()
   }, [checkOnAir, sessionKey])
 
-  const onStart = useCallback(async (nextPrayer?: BroadcastPrayer) => {
+  const loadDone = useCallback(async () => {
+    if (!mosqueId || !mayStart) return
+    // Without it the buttons stay as they always were; the server still asks before a second azan.
+    const next = await fetchAzanDone(mosqueId).catch(() => null)
+    if (next && mosqueIdRef.current === mosqueId) setDone({ mosqueId, ...next })
+  }, [mosqueId, mayStart])
+
+  // Now, when any azan here starts or ends, and now and then for an alert another admin sent.
+  useFocusEffect(
+    useCallback(() => {
+      void loadDone()
+      const timer = setInterval(() => {
+        if (AppState.currentState === 'active') void loadDone()
+      }, 20000)
+      return () => clearInterval(timer)
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [loadDone, sessionKey]),
+  )
+  const doneFor = (list: DoneAzan[] | undefined, name?: BroadcastPrayer) =>
+    (name && done?.mosqueId === mosqueId && list?.find((d) => d.prayer === name)) || null
+
+  const onStart = useCallback(async (nextPrayer?: BroadcastPrayer, again = false) => {
     if (!mosqueId) return
     const chosen = nextPrayer ?? prayer
     if (nextPrayer) setPrayer(nextPrayer)
+    setAskAgain(null)
     setBusy(true)
     setError('')
     setHint('')
@@ -138,7 +165,7 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
         if (!micOk) throw new Error(t('cast.micNeeded'))
       }
 
-      const result = await startMosqueAzan(mosqueId, chosen)
+      const result = await startMosqueAzan(mosqueId, chosen, again)
       started = true
       setOther(null)
       if (!result.agora?.configured || !result.agora.appId) {
@@ -170,6 +197,11 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
       await broadcasterRef.current?.stop().catch(() => {})
       broadcasterRef.current = null
       releaseScreenAwake()
+      if (e instanceof AzanGivenError) {
+        setAskAgain(e.given)
+        void loadDone()
+        return
+      }
       if (started) await stopMosqueAzan(mosqueId).catch(() => {})
       // Someone else got there first: the notice says who, so no error is needed.
       const onAir = started ? null : await fetchOnAir(mosqueId).catch(() => null)
@@ -178,7 +210,7 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
     } finally {
       setBusy(false)
     }
-  }, [mosqueId, prayer, t])
+  }, [loadDone, mosqueId, prayer, t])
 
   /** overElsewhere: the server already ended it, so a newer azan from another device must be left alone. */
   const stopBroadcast = useCallback(async (auto: boolean, overElsewhere = false) => {
@@ -286,6 +318,15 @@ export function useAzanBroadcast(mosqueId: string | undefined) {
     live,
     other,
     onStopOther,
+    /** Who already gave this prayer's azan, or already alerted followers; null when nobody did. */
+    givenFor: (name?: BroadcastPrayer) => doneFor(done?.given, name),
+    alertedFor: (name?: BroadcastPrayer) => doneFor(done?.alerted, name),
+    loadDone,
+    askAgain,
+    cancelAgain: () => setAskAgain(null),
+    confirmAgain: () => {
+      if (askAgain) void onStart(askAgain.prayer as BroadcastPrayer, true)
+    },
     /** Seconds until a quiet broadcast stops by itself, or null. */
     stopsIn: live ? stopsIn : null,
     busy,

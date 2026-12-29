@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native'
 import { MosqueAdminTimingsTable } from '@/src/components/MosqueAdminTimingsTable'
+import { AzanDoneNotice, GiveAgainButton, GiveAgainDialog } from '@/src/components/AzanDone'
 import { OnAirNotice } from '@/src/components/OnAirNotice'
 import { MosqueStatsCard } from '@/src/components/MosqueStatsCard'
 import { useAuth } from '@/src/context/AuthContext'
@@ -105,6 +106,7 @@ export default function MosqueHubScreen() {
     )
   }
 
+  const given = broadcast.givenFor(broadcast.prayer)
   const mm = String(Math.floor(broadcast.elapsed / 60)).padStart(2, '0')
   const ss = String(broadcast.elapsed % 60).padStart(2, '0')
   const elapsed = `${mm}:${ss}`
@@ -164,12 +166,19 @@ export default function MosqueHubScreen() {
                 )
               })}
             </View>
-            <Pressable
-              style={[styles.btn, styles.btnStart]}
-              disabled={broadcast.busy}
-              onPress={() => void broadcast.onStart()}>
-              <Text style={styles.btnText}>{broadcast.busy ? t('admin.starting') : t('admin.goLive')}</Text>
-            </Pressable>
+            {given ? (
+              <>
+                <AzanDoneNotice done={given} kind="given" />
+                <GiveAgainButton disabled={broadcast.busy} onPress={() => void broadcast.onStart()} />
+              </>
+            ) : (
+              <Pressable
+                style={[styles.btn, styles.btnStart]}
+                disabled={broadcast.busy}
+                onPress={() => void broadcast.onStart()}>
+                <Text style={styles.btnText}>{broadcast.busy ? t('admin.starting') : t('admin.goLive')}</Text>
+              </Pressable>
+            )}
           </>
         ) : (
           <Pressable
@@ -180,6 +189,7 @@ export default function MosqueHubScreen() {
           </Pressable>
         )}
 
+        <GiveAgainDialog done={broadcast.askAgain} onCancel={broadcast.cancelAgain} onConfirm={broadcast.confirmAgain} />
         {broadcast.hint ? <Text style={styles.hint}>{broadcast.hint}</Text> : null}
         {broadcast.error ? <Text style={styles.errorInline}>{broadcast.error}</Text> : null}
       </View>

@@ -20,6 +20,7 @@ import {
 } from '../services/mosques.js'
 import { TEAM_PERMISSIONS, accessAt, denied, permissionsOf, savedPermissions } from '../services/mosquePermissions.js'
 import { liveAzanChanged } from '../services/liveWatch.js'
+import { alertOnce, azanDone, knownPrayer } from '../services/azanDone.js'
 import { startAzan, onAirAt, beatSession, stopSession, getLiveSessionForMosque, saveMosqueAzanRecording, sessionSecondsLeft } from '../services/liveAzanSessions.js'
 import { buildAgoraCredentials } from '../services/agora.js'
 import { notifyMosqueSubscribers, notifyUsers } from '../services/notifications.js'
@@ -1115,11 +1116,19 @@ router.post(
       const refused = await denied(client, req.user, dbId, 'azan')
       if (refused) return res.status(403).json({ error: refused })
       const mosque = await fetchMosqueById(client, dbId)
-      const result = await notifyMosqueSubscribers(client, dbId, {
-        type: 'azan_alert',
-        title: `${prayer ? `${prayer} azan` : 'Azan'} starts soon`,
-        body: `${mosque.name} is about to give the azan live. Open the app to listen.`,
-      })
+      // `prayer` is the English name; older apps send only `prayerName`, in the admin's language.
+      const once = { mosqueDbId: dbId, userId: req.user.sub, prayer: knownPrayer(req.body?.prayer) || knownPrayer(prayer) }
+      const { already, result } = await alertOnce(client, once, () =>
+        notifyMosqueSubscribers(client, dbId, {
+          type: 'azan_alert',
+          title: `${prayer ? `${prayer} azan` : 'Azan'} starts soon`,
+          body: `${mosque.name} is about to give the azan live. Open the app to listen.`,
+        }),
+      )
+      if (already) {
+        const who = already.mine ? 'You have' : `${already.name || 'Someone else'} has`
+        return res.status(409).json({ error: `${who} already alerted followers for this azan.`, alerted: already })
+      }
       res.status(201).json({ ok: true, notified: result.notified })
     } catch (err) {
       console.error('azan alert failed', err)
@@ -1146,6 +1155,16 @@ router.post(
       const refused = await denied(client, req.user, dbId, 'azan')
       if (refused) return res.status(403).json({ error: refused })
 
+      // The app asks before a second azan for one prayer. Older apps can't ask, so they just start.
+      if (req.body?.askAgain === true) {
+        const prayer = knownPrayer(req.body?.prayerName)
+        const given = prayer && (await azanDone(client, dbId, req.user.sub)).given.find((g) => g.prayer === prayer)
+        // Someone live now is the bigger news: startAzan says so.
+        if (given && !(await getLiveSessionForMosque(client, dbId))) {
+          return res.status(409).json({ error: 'This azan was already given.', given })
+        }
+      }
+
       const { session, error, onAir } = await startAzan(client, {
         mosqueDbId: dbId,
         prayerName: req.body?.prayerName || null,
@@ -1164,6 +1183,24 @@ router.post(
     }
   },
 )
+
+// Which azans were given and alerted already, so a second admin does not repeat them.
+router.get('/manager/mosques/:id/azan/done', authMiddleware, requireRole('admin', 'mosque_manager'), async (req, res) => {
+  const client = await pool.connect()
+  try {
+    await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
+    const dbId = await resolveMosqueDbId(client, req.params.id)
+    if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
+    const refused = await denied(client, req.user, dbId, 'azan')
+    if (refused) return res.status(403).json({ error: refused })
+    res.json(await azanDone(client, dbId, req.user.sub))
+  } catch (err) {
+    console.error('azan done check failed', err)
+    res.status(500).json({ error: 'Could not check earlier azans' })
+  } finally {
+    client.release()
+  }
+})
 
 // Who is on air, so a second admin knows whom they are waiting for.
 router.get('/manager/mosques/:id/on-air', authMiddleware, requireRole('admin', 'mosque_manager'), async (req, res) => {
