@@ -23,6 +23,40 @@ function latest(entries) {
   return entries.filter((e, i) => e.prayer && entries.findIndex((x) => x.prayer === e.prayer) === i)
 }
 
+/**
+ * When the sound stopped. The phone saves its recording before it says "stopped", so its last
+ * sign of life (every 4 seconds while on air) is nearer the truth. Older apps send none.
+ */
+function stoppedAt(row) {
+  const ended = new Date(row.ended_at).getTime()
+  const seen = row.last_seen_at ? new Date(row.last_seen_at).getTime() : ended
+  return Math.min(ended, seen)
+}
+
+function isRealAzan(row) {
+  return row.ended_at != null && stoppedAt(row) - new Date(row.started_at).getTime() >= REAL_AZAN_MS
+}
+
+/** The last azan each mosque gave live in the past hours, and when it stopped. For everyone's app. */
+export async function endedAzans(client) {
+  const { rows } = await client.query(
+    `SELECT s.mosque_id, s.prayer_name, s.started_at, s.ended_at, s.last_seen_at, m.legacy_id
+     FROM mosque_live_azan_sessions s INNER JOIN mosques m ON m.id = s.mosque_id
+     WHERE s.kind = 'azan' AND s.status = 'ended' AND s.started_at > $1
+     ORDER BY s.started_at DESC`,
+    [new Date(Date.now() - SAME_PRAYER_MS)],
+  )
+  const seen = new Set()
+  const ended = []
+  for (const row of rows) {
+    const prayer = knownPrayer(row.prayer_name)
+    if (!prayer || seen.has(row.mosque_id) || !isRealAzan(row)) continue
+    seen.add(row.mosque_id)
+    ended.push({ mosqueId: row.legacy_id || row.mosque_id, prayer, endedAt: new Date(stoppedAt(row)).toISOString() })
+  }
+  return ended
+}
+
 export async function azanDone(client, mosqueDbId, userId) {
   // Also closes an azan whose phone went silent.
   await getLiveSessionForMosque(client, mosqueDbId)
@@ -41,12 +75,8 @@ export async function azanDone(client, mosqueDbId, userId) {
      ORDER BY a.sent_at DESC`,
     [mosqueDbId, since],
   )
-  const heard = (row) => {
-    const end = row.end_reason === 'lost' && row.last_seen_at ? row.last_seen_at : row.ended_at
-    return end ? new Date(end).getTime() - new Date(row.started_at).getTime() : 0
-  }
   return {
-    given: latest(azans.filter((r) => heard(r) >= REAL_AZAN_MS).map((r) => entry(knownPrayer(r.prayer_name), r.started_at, r, userId))),
+    given: latest(azans.filter(isRealAzan).map((r) => entry(knownPrayer(r.prayer_name), r.started_at, r, userId))),
     alerted: latest(alerts.map((r) => entry(knownPrayer(r.prayer_name), r.sent_at, r, userId))),
   }
 }

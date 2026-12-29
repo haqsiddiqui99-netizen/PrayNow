@@ -43,7 +43,7 @@ import { SchoolLabel } from '@/src/components/SchoolLabel'
 import { mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 import { scriptFontSize } from '@/src/utils/scriptText'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
-import { useLiveSession, useMosqueLive } from '@/src/hooks/useLiveAzanSession'
+import { useEndedAzan, useLiveSession, useMosqueLive } from '@/src/hooks/useLiveAzanSession'
 import { isMosqueLive, refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { Mosque, PrayerName, TravelMode } from '@/src/types'
 import { fetchLastAzan, type LastAzanRecording } from '@/src/services/api'
@@ -113,7 +113,7 @@ function endClock(config: CityPrayerConfig, name: PrayerName) {
 }
 
 /** Last azan that has already been called, and the clock of the one after it. */
-function azanBookends(mosque: Mosque, now: Date): { ended: string; nextClock: string } | null {
+function azanBookends(mosque: Mosque, now: Date): { ended: string; endedClock: string; nextClock: string } | null {
   const friday = isFriday(now)
   const marks: { name: string; clock: string; min: number }[] = []
   for (const name of PRAYERS) {
@@ -139,7 +139,7 @@ function azanBookends(mosque: Mosque, now: Date): { ended: string; nextClock: st
   const past = marks.filter((mark) => mark.min <= nowMin)
   const ended = past.length ? past[past.length - 1] : marks[marks.length - 1]
   const next = marks.find((mark) => mark.min > nowMin) ?? marks[0]
-  return { ended: ended.name, nextClock: next.clock }
+  return { ended: ended.name, endedClock: ended.clock, nextClock: next.clock }
 }
 
 function prayerIcon(name: PrayerName) {
@@ -208,6 +208,18 @@ function secondsUntil(clock: string, now: Date): number | null {
   return diff
 }
 
+/** An azan may be given this much before its set time and still be that one, not an earlier Juma's. */
+const EARLY_LIMIT_S = 30 * 60
+
+/** "8:03 PM" when the live azan stopped, if the mosque gave the azan the card calls over. */
+function stoppedClock(last: { ended: string; endedClock: string } | null, live: { prayer: string; endedAt: string } | null) {
+  if (!last || !live || live.prayer !== (last.ended === 'Juma' ? 'Dhuhr' : last.ended)) return null
+  const at = new Date(live.endedAt)
+  const early = secondsUntil(last.endedClock, at)
+  if (early !== null && early > EARLY_LIMIT_S) return null
+  return { time: `${at.getHours() % 12 || 12}:${String(at.getMinutes()).padStart(2, '0')}`, mer: at.getHours() < 12 ? 'AM' : 'PM' }
+}
+
 function clockText(totalSeconds: number) {
   const s = Math.abs(totalSeconds)
   const h = Math.floor(s / 3600)
@@ -247,6 +259,8 @@ type TabLiveButtonProps = {
   azanTime?: string
   /** Shown on the quiet button, e.g. "Maghrib azan is over". */
   idleHeadline?: string
+  /** The headline is long, so the quiet wave leaves it the room. */
+  idleWide?: boolean
   /** Shown under the headline, e.g. "Next azan at 8:04 PM". */
   idleNote?: string
   /** Shown when a saved azan can be played, e.g. "Play last Maghrib azan". */
@@ -273,6 +287,7 @@ const LiveButtonBody = memo(function LiveButtonBody({
   listeners = 0,
   azanTime = '',
   idleHeadline,
+  idleWide = false,
   idleNote,
   replayLabel,
   title: titleOverride,
@@ -453,7 +468,7 @@ const LiveButtonBody = memo(function LiveButtonBody({
           </View>
           {countdown && !playing && azanTime ? (
             <AzanCountdown azanTime={azanTime} />
-          ) : (
+          ) : idle && idleWide ? null : (
             <View style={btn.wave} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               {WAVE_HEIGHTS.map((h, i) => (
                 <WaveBar
@@ -616,6 +631,7 @@ export function MosqueTabCard({
   const now = useSharedNow()
   const { config: cityPrayer } = useCityPrayer()
   const broadcast = useMosqueLive(mosque.id)
+  const endedAzan = useEndedAzan(mosque.id)
   const liveSession = useLiveSession(mosque.id)
   const listeners = liveSession?.listeners ?? 0
   const announcing = liveSession?.kind === 'announcement'
@@ -686,9 +702,12 @@ export function MosqueTabCard({
   }
 
   const quietAzan = azanBookends(mosque, now)
-  const idleHeadline = quietAzan
-    ? t('live.azanOver', { name: prayerName(quietAzan.ended) })
-    : t('live.idleTitle')
+  const stopped = stoppedClock(quietAzan, endedAzan)
+  const idleHeadline = !quietAzan
+    ? t('live.idleTitle')
+    : stopped
+      ? t('live.azanEndedAt', { name: prayerName(quietAzan.ended), time: `${digits(stopped.time)}\u00A0${merLabel(stopped.mer)}` })
+      : t('live.azanOver', { name: prayerName(quietAzan.ended) })
   const nextClock = quietAzan ? clockParts(quietAzan.nextClock) : null
   const nextClockLabel = nextClock
     ? [digits(nextClock.time), nextClock.mer ? merLabel(nextClock.mer) : ''].filter(Boolean).join(' ')
@@ -964,6 +983,7 @@ export function MosqueTabCard({
             listeners={listeners}
             azanTime={azanLabel}
             idleHeadline={idleHeadline}
+            idleWide={stopped !== null}
             idleNote={idleNote}
             replayLabel={replayLabel}
           />

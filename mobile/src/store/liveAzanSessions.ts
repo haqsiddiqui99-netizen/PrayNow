@@ -1,5 +1,5 @@
 import { AppState } from 'react-native'
-import { fetchLiveAzanList, type LiveAzanSession } from '@/src/services/api'
+import { fetchLiveAzanList, type EndedAzan, type LiveAzanSession } from '@/src/services/api'
 
 /**
  * Which mosques are live now. While a screen needs it, one request is kept waiting at the server,
@@ -16,6 +16,7 @@ const FAILURES_TO_CLEAR = 4
 
 let sessions: LiveAzanSession[] = []
 let byMosqueId: Map<string, LiveAzanSession> = new Map()
+let endedByMosqueId: Map<string, EndedAzan> = new Map()
 let key = ''
 /** Each watch has its own number; an older one stops when it sees a newer number. */
 let watchRun = 0
@@ -31,10 +32,19 @@ function notify() {
   onlookers.forEach((cb) => cb())
 }
 
-function apply(next: { sessions: LiveAzanSession[]; key: string }) {
+function apply(next: { sessions: LiveAzanSession[]; key: string; ended?: EndedAzan[] }) {
   sessions = next.sessions
   key = next.key
   byMosqueId = new Map(next.sessions.map((s) => [String(s.mosqueId), s]))
+  if (next.ended) {
+    // The same object while nothing changed, so cards don't draw again for nothing.
+    endedByMosqueId = new Map(
+      next.ended.map((e) => {
+        const old = endedByMosqueId.get(String(e.mosqueId))
+        return [String(e.mosqueId), old?.endedAt === e.endedAt && old.prayer === e.prayer ? old : e]
+      }),
+    )
+  }
   notify()
 }
 
@@ -124,6 +134,11 @@ export function refreshLiveSessions() {
 
 export function getLiveSession(mosqueId: string): LiveAzanSession | null {
   return byMosqueId.get(String(mosqueId)) ?? null
+}
+
+/** The last azan this mosque gave live in the past hours, or null. */
+export function getEndedAzan(mosqueId: string): EndedAzan | null {
+  return endedByMosqueId.get(String(mosqueId)) ?? null
 }
 
 export function isMosqueLive(mosqueId: string): boolean {

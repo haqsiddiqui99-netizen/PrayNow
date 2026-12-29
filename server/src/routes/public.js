@@ -12,7 +12,7 @@ import { listUpcomingEvents } from '../services/mosqueEvents.js'
 import { listActiveJanaza } from '../services/mosqueJanaza.js'
 import { listNeeds, listOpenNeeds } from '../services/mosqueNeeds.js'
 import { getLiveSessionForMosque, getLatestRecording, getMosqueAzanRecording, listMosqueAzanRecordings, getMosqueAzanAudio, joinLiveListener, leaveLiveListener, sessionSecondsLeft } from '../services/liveAzanSessions.js'
-import { waitForLiveChange } from '../services/liveWatch.js'
+import { endedFor, waitForLiveChange } from '../services/liveWatch.js'
 import { buildAgoraCredentials } from '../services/agora.js'
 import { askOpenAiIslamicQuestion, transcribeOpenAiAudio } from '../services/islamicChat.js'
 import {
@@ -373,7 +373,10 @@ router.get('/live-azan/sessions', async (req, res) => {
   try {
     const known = typeof req.query.known === 'string' ? req.query.known : ''
     const { sessions, key } = await waitForLiveChange(known, (stop) => res.on('close', stop))
-    if (!res.writableEnded && !res.destroyed) res.json({ sessions, key, serverTime: new Date().toISOString() })
+    if (res.writableEnded || res.destroyed) return
+    // Which azans ended lately, and when. The live list must still arrive if this can't be read.
+    const ended = await endedFor(key).catch(() => [])
+    if (!res.writableEnded && !res.destroyed) res.json({ sessions, key, ended, serverTime: new Date().toISOString() })
   } catch (err) {
     console.error('live azan list failed', err)
     res.status(500).json({ error: 'Could not load live azans' })

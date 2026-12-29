@@ -1,5 +1,6 @@
 import { withClient } from '../db/pool.js'
 import { getLiveSessions } from './liveAzanSessions.js'
+import { endedAzans } from './azanDone.js'
 
 /**
  * Lets an open app hear about a starting or ending azan at once. The app says which list it has, and
@@ -21,6 +22,22 @@ function keyOf(sessions) {
 async function readLive() {
   const sessions = await withClient(getLiveSessions)
   return { sessions, key: keyOf(sessions) }
+}
+
+/** An azan ends only when the live list changes, so one answer per list serves every phone. */
+const ENDED_CACHE_MS = 20_000
+let ended = { key: null, at: 0, list: null }
+
+export function endedFor(key) {
+  if (ended.key !== key || Date.now() - ended.at > ENDED_CACHE_MS) {
+    const entry = { key, at: Date.now(), list: withClient(endedAzans) }
+    // A failed read must not be kept.
+    entry.list.catch(() => {
+      if (ended === entry) ended = { key: null, at: 0, list: null }
+    })
+    ended = entry
+  }
+  return ended.list
 }
 
 function finish(entry, result) {

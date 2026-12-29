@@ -211,6 +211,9 @@ export interface LiveAzanSession {
 }
 
 /** Mosques currently broadcasting azan live. Returns [] when offline/unavailable. */
+/** The last live azan a mosque gave, and when it stopped. */
+export type EndedAzan = { mosqueId: string; prayer: string; endedAt: string }
+
 export async function fetchLiveAzanSessions(): Promise<LiveAzanSession[]> {
   return (await fetchLiveAzanList())?.sessions ?? []
 }
@@ -220,13 +223,13 @@ export async function fetchLiveAzanSessions(): Promise<LiveAzanSession[]> {
  * has), the server answers as soon as an azan starts or ends, or after about 12 seconds.
  * An older server sends no key and answers at once.
  */
-export async function fetchLiveAzanList(known = ''): Promise<{ sessions: LiveAzanSession[]; key: string } | null> {
+export async function fetchLiveAzanList(known = ''): Promise<{ sessions: LiveAzanSession[]; key: string; ended?: EndedAzan[] } | null> {
   try {
     const query = known ? `?known=${encodeURIComponent(known)}` : ''
     const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/live-azan/sessions${query}`, undefined, known ? 25000 : undefined)
     if (!res.ok) return null
-    const data = (await res.json()) as { sessions?: LiveAzanSession[]; key?: string }
-    return { sessions: data.sessions ?? [], key: data.key ?? '' }
+    const data = (await res.json()) as { sessions?: LiveAzanSession[]; key?: string; ended?: EndedAzan[] }
+    return { sessions: data.sessions ?? [], key: data.key ?? '', ended: data.ended ?? [] }
   } catch {
     return null
   }
