@@ -267,7 +267,7 @@ type QuietAzanProps = {
   headline: string
   /** e.g. "Next azan at 8:04 PM". */
   note: string
-  /** Set when a saved azan can be played, e.g. "Play last Maghrib azan". */
+  /** Set when a saved azan can be played, e.g. "Play last Maghrib azan". Without it the button is dimmed. */
   replayLabel?: string
   /** e.g. "Playing last Maghrib azan". */
   playingLabel: string
@@ -277,6 +277,7 @@ type QuietAzanProps = {
 
 /**
  * Shown while no azan is live: the status is only to read, and the saved azan has a button of its own.
+ * Every mosque gets the same box, also one with no azan times or saved azan yet.
  * It is kept apart from the live button because phones can keep old border and background drawing when
  * one view switches between the two looks.
  */
@@ -310,29 +311,28 @@ const QuietAzan = memo(function QuietAzan({ headline, note, replayLabel, playing
           {playing ? playingLabel : note}
         </ScriptText>
       </View>
-      {replayLabel ? (
-        <Pressable
-          onPress={(event) => {
-            event?.stopPropagation?.()
-            onReplay()
-          }}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={playing ? playingLabel : replayLabel}
-          accessibilityState={{ selected: playing }}
-          style={({ pressed }) => [
-            btn.replay,
-            playing
-              ? { backgroundColor: dark ? '#EEF1FA' : '#0F1F2E', borderColor: dark ? '#EEF1FA' : '#0F1F2E' }
-              : { backgroundColor: dark ? '#2A3454' : '#FFFFFF', borderColor: dark ? 'rgba(255,255,255,0.16)' : '#D9D2C4' },
-            pressed && { opacity: 0.75 },
-          ]}>
-          <Ionicons name={playing ? 'pause' : 'play'} size={15} color={actionInk} />
-          <ScriptText style={[btn.replayText, { color: actionInk }]} numberOfLines={1}>
-            {playing ? digits(formatElapsed(elapsed)) : t('live.lastAzan')}
-          </ScriptText>
-        </Pressable>
-      ) : null}
+      <Pressable
+        onPress={(event) => {
+          event?.stopPropagation?.()
+          onReplay()
+        }}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={playing ? playingLabel : replayLabel ?? t('live.noSavedAzan')}
+        accessibilityState={{ selected: playing }}
+        style={({ pressed }) => [
+          btn.replay,
+          playing
+            ? { backgroundColor: dark ? '#EEF1FA' : '#0F1F2E', borderColor: dark ? '#EEF1FA' : '#0F1F2E' }
+            : { backgroundColor: dark ? '#2A3454' : '#FFFFFF', borderColor: dark ? 'rgba(255,255,255,0.16)' : '#D9D2C4' },
+          !playing && !replayLabel && { opacity: 0.5 },
+          pressed && { opacity: 0.75 },
+        ]}>
+        <Ionicons name={playing ? 'pause' : 'play'} size={15} color={actionInk} />
+        <ScriptText style={[btn.replayText, { color: actionInk }]} numberOfLines={1}>
+          {playing ? digits(formatElapsed(elapsed)) : t('live.lastAzan')}
+        </ScriptText>
+      </Pressable>
     </View>
   )
 })
@@ -718,7 +718,7 @@ export function MosqueTabCard({
   const quietAzan = azanBookends(mosque, now)
   const stopped = stoppedClock(quietAzan, endedAzan)
   const idleHeadline = !quietAzan
-    ? t('live.idleTitle')
+    ? t('live.azanNotLive', { name: prayerName(focus) })
     : stopped
       ? t('live.azanEndedAt', { name: prayerName(quietAzan.ended), time: `${digits(stopped.time)}\u00A0${merLabel(stopped.mer)}` })
       : t('live.azanOver', { name: prayerName(quietAzan.ended) })
@@ -726,7 +726,7 @@ export function MosqueTabCard({
   const nextClockLabel = nextClock
     ? [digits(nextClock.time), nextClock.mer ? merLabel(nextClock.mer) : ''].filter(Boolean).join(' ')
     : ''
-  const idleNote = nextClockLabel ? t('live.nextAzan', { time: nextClockLabel }) : t('live.idleDetail')
+  const idleNote = nextClockLabel ? t('live.nextAzan', { time: nextClockLabel }) : t('live.noAzanTimes')
 
   const replayLabel = lastAzan
     ? lastAzan.prayerName
@@ -747,7 +747,10 @@ export function MosqueTabCard({
   }
 
   const onLastAzan = () => {
-    if (!lastAzan) return
+    if (!lastAzan) {
+      showToast(t('live.noSavedAzan'), 'information-circle-outline')
+      return
+    }
     // The list can be a little old; if the mosque has just gone live, the live button takes over.
     void refreshLiveSessions()
     void toggleLastAzan(mosque.id, lastAzan.url).catch(liveFailed)
