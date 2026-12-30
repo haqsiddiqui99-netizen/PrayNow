@@ -24,6 +24,7 @@ import { CityPickerSheet } from '@/src/components/CityPickerSheet'
 import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
 import { EidHomeCard } from '@/src/components/EidParts'
 import { RamadanHomeCard } from '@/src/components/RamadanParts'
+import { JamaatHomeCard } from '@/src/components/JamaatParts'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { MosqueCard } from '@/src/components/MosqueCard'
 import { ScrollbarInset } from '@/src/components/ScrollbarInset'
@@ -396,6 +397,7 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
+        <JamaatHomeCard mosques={mosques} />
         <RamadanHomeCard />
         <EidHomeCard mosques={mosques} />
 

@@ -1,0 +1,112 @@
+import type { Mosque, PrayerName, TravelMode } from '@/src/types'
+import { getJumaSessions } from '@/src/utils/jumaTimings'
+
+export type ReachMode = Extract<TravelMode, 'walking' | 'driving'> | 'bike'
+export const REACH_MODES: ReachMode[] = ['walking', 'bike', 'driving']
+
+/** Roads are longer than the straight line, and a car needs time to park. Slow on purpose: arriving early is fine. */
+const ROAD_FACTOR = 1.3
+const PACE: Record<ReachMode, { kmh: number; extra: number }> = {
+  walking: { kmh: 4.8, extra: 0 },
+  bike: { kmh: 22, extra: 1 },
+  driving: { kmh: 22, extra: 3 },
+}
+/** Minutes to park, make wudu and settle. The same as in the mosque reminders. */
+const SETTLE_MIN = 5
+/** A mosque counts as near when it takes no longer than this. */
+const NEAR_MIN = 30
+/** Shown from this long before the first jamaat nearby. */
+const SHOW_BEFORE_MIN = 45
+
+const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
+
+export function travelMinutes(km: number, mode: ReachMode): number {
+  const { kmh, extra } = PACE[mode]
+  return Math.max(1, Math.ceil(((km * ROAD_FACTOR) / kmh) * 60) + extra)
+}
+
+/** Minutes from midnight for "4:30 PM"; null when the mosque has not set a time. */
+export function minutesOf(clock: string | undefined): number | null {
+  const m = String(clock ?? '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
+  return m ? (Number(m[1]) % 12) * 60 + Number(m[2]) + (m[3].toUpperCase() === 'PM' ? 720 : 0) : null
+}
+
+export type Jamaat = {
+  mosque: Mosque
+  /** The clock shown to people, and the same in minutes from midnight. */
+  time: string
+  at: number
+  travel: number
+  /** When to set off. For Juma that is in time for the khutba, when the mosque gives one. */
+  leaveAt: number
+  /** `soon`: there is time. `now`: leave at once. `missed`: the jamaat starts before one could get there. */
+  state: 'soon' | 'now' | 'missed'
+  /** Minutes until `leaveAt`, 0 when it is time. */
+  left: number
+}
+
+export type JamaatList = { prayer: PrayerName; juma: boolean; list: Jamaat[] }
+
+/** The clocks of one prayer at a mosque: one, or each sitting on a Friday. */
+function clocksOf(mosque: Mosque, prayer: PrayerName, friday: boolean) {
+  const venue = mosque.venueType
+  if (venue === 'taraweeh_only' || (venue === 'juma_only' && !(friday && prayer === 'Dhuhr'))) return []
+  const found: { time: string; at: number; from: number }[] = []
+  const add = (time: string | undefined, khutba?: string) => {
+    const at = minutesOf(time)
+    if (at === null || !time) return
+    const talk = minutesOf(khutba)
+    found.push({ time, at, from: talk !== null && talk < at && at - talk <= 60 ? talk : at })
+  }
+  if (friday && prayer === 'Dhuhr') for (const session of getJumaSessions(mosque.jumaTimings)) add(session.namaz, session.khutba)
+  else add(mosque.timings?.[prayer]?.jamat)
+  return found.sort((a, b) => a.at - b.at)
+}
+
+function jamaatAt(mosque: Mosque, prayer: PrayerName, mode: ReachMode, minute: number, friday: boolean): Jamaat | null {
+  const travel = travelMinutes(mosque.distance, mode)
+  if (travel > NEAR_MIN) return null
+  const clocks = clocksOf(mosque, prayer, friday)
+  if (!clocks.length) return null
+  // The next sitting that can still be reached, else the last one.
+  const clock = clocks.find(({ at }) => minute + travel <= at) ?? clocks[clocks.length - 1]
+  const leaveAt = clock.from - travel - SETTLE_MIN
+  const state = minute + travel > clock.at ? 'missed' : minute >= leaveAt ? 'now' : 'soon'
+  return { mosque, time: clock.time, at: clock.at, travel, leaveAt, state, left: Math.max(0, leaveAt - minute) }
+}
+
+/**
+ * The prayer whose jamaats people can go to now: from 45 minutes before the first one nearby until the last
+ * one starts. `next` looks ahead to the first one still to come today, for the page itself. Null when there is none.
+ */
+export function jamaatsNow(mosques: Mosque[], mode: ReachMode, now: Date, next = false): JamaatList | null {
+  const minute = now.getHours() * 60 + now.getMinutes()
+  const friday = now.getDay() === 5
+  let shown: JamaatList | null = null
+  for (const prayer of PRAYERS) {
+    const list = mosques.flatMap((mosque) => jamaatAt(mosque, prayer, mode, minute, friday) ?? [])
+    if (!list.length) continue
+    const first = Math.min(...list.map(({ mosque, at }) => clocksOf(mosque, prayer, friday)[0]?.at ?? at))
+    const last = Math.max(...list.map(({ at }) => at))
+    if (minute >= last || (minute < first - SHOW_BEFORE_MIN && !(next && !shown))) continue
+    const found = { prayer, juma: friday && prayer === 'Dhuhr', list }
+    // Two prayers can overlap when one mosque is very late. The later one wins once the earlier can't be reached.
+    if (!shown || !shown.list.some((row) => row.state !== 'missed')) shown = found
+  }
+  if (!shown) return null
+  shown.list.sort(
+    (a, b) =>
+      Number(a.state === 'missed') - Number(b.state === 'missed') || a.at - b.at || a.mosque.distance - b.mosque.distance,
+  )
+  return shown
+}
+
+/** Those still in reach, nearest first, for the card on Home. */
+export function reachable({ list }: JamaatList): Jamaat[] {
+  return list.filter((row) => row.state !== 'missed').sort((a, b) => a.travel - b.travel || a.mosque.distance - b.mosque.distance || a.at - b.at)
+}
+
+/** Today at this many minutes from midnight. */
+export function todayAt(minute: number, now: Date): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, minute)
+}

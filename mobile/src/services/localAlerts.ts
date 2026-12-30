@@ -3,7 +3,7 @@ import { notificationBehavior } from '@/src/services/notificationDisplay'
 
 const CHANNEL_ID = 'event-reminders'
 
-export type OneShotAlert = { id: string; at: Date; title: string; body: string }
+export type OneShotAlert = { id: string; at: Date; title: string; body: string; /** Adds a button to this mosque's page. */ mosqueId?: string }
 
 export type AlertSyncResult = 'scheduled' | 'off' | 'denied' | 'unsupported'
 
@@ -77,7 +77,7 @@ async function runSync(group: string, alerts: OneShotAlert[], askPermission: boo
         sound: 'default',
         interruptionLevel: 'timeSensitive',
         priority: Notifications.AndroidNotificationPriority.HIGH,
-        data: { type: 'event_reminder', group, id: alert.id, refId: group },
+        data: { type: 'event_reminder', group, id: alert.id, refId: group, ...(alert.mosqueId ? { mosqueId: alert.mosqueId } : {}) },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,

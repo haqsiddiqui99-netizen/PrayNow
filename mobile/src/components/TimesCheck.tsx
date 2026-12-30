@@ -28,7 +28,7 @@ const jamatOf = (mosque: Mosque, prayer: PrayerName) =>
 const hasTimes = (mosque: Mosque) => PRAYERS.some((prayer) => jamatOf(mosque, prayer))
 
 /** "Times checked 3 days ago" on a mosque's card, amber when that is long ago. */
-export function TimesCheckedTag({ mosque }: { mosque: Mosque }) {
+export function TimesCheckedTag({ mosque, oldOnly = false }: { mosque: Mosque; oldOnly?: boolean }) {
   const styles = useStyles()
   const { mode } = useTheme()
   const { t } = useLanguage()
@@ -38,6 +38,7 @@ export function TimesCheckedTag({ mosque }: { mosque: Mosque }) {
   // No date yet: say nothing until the mosque had time to check.
   if (!checked && days < DUE_DAYS) return null
   const old = !checked || days > OLD_DAYS
+  if (oldOnly && !old) return null
   const label = !checked
     ? t('checked.never')
     : old
