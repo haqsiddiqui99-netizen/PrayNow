@@ -1,57 +1,13 @@
 import { upiInText } from './bankAccount.js'
+import { moonDates, saveMoonDate } from './moonDates.js'
 import { notifyMosqueSubscribers, notifyUsers } from './notifications.js'
 
-/** Eid shows in the app from this many days before until the end of Eid day. */
-const DAYS_AHEAD = 10
 const MAX_JAMATS = 6
-const DAY_MS = 24 * 60 * 60 * 1000
 export const EID_NAME = { fitr: 'Eid al-Fitr', adha: 'Eid al-Adha' }
-
-const HIJRI = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', {
-  day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC',
-})
-
-/** Days are kept as "2027-03-10", with no time zone to shift them. */
-const addDays = (ymd, days) => new Date(Date.parse(`${ymd}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
-const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS)
-const todayInIndia = (now) => new Date(now.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10)
 
 /** "Wed 10 March" */
 export const dayText = (ymd) =>
   new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '')
-
-/** Testing only: EID_PREVIEW=true makes Eid three days away. Never on the live server. */
-const previewOn = () => process.env.EID_PREVIEW === 'true' && process.env.NODE_ENV !== 'production'
-
-/** Eids around `today`, soonest first, with the day each is expected in India. */
-function eidsFrom(today, days) {
-  const found = previewOn() ? [{ key: 'preview', kind: 'fitr', expected: addDays(today, 3) }] : []
-  for (let i = -4; i <= days; i++) {
-    const day = addDays(today, i)
-    const parts = Object.fromEntries(HIJRI.formatToParts(new Date(`${day}T00:00:00Z`)).map((p) => [p.type, p.value]))
-    const kind = parts.month === '10' && parts.day === '1' ? 'fitr' : parts.month === '12' && parts.day === '10' ? 'adha' : null
-    // The calendar follows Makkah. The moon is usually sighted a day later in India.
-    if (kind) found.push({ key: `${parts.year}-${kind}`, kind, expected: addDays(day, 1) })
-  }
-  return found
-}
-
-/** `eid` is the one to show now, or null. `next` is the coming one, for the owner's page. */
-export async function currentEid(client, now = new Date()) {
-  const today = todayInIndia(now)
-  const list = eidsFrom(today, 380)
-  const { rows } = await client.query(`SELECT eid_key, day FROM eid_dates`)
-  const saved = new Map(rows.map((r) => [r.eid_key, r.day]))
-  const next = list
-    .map((eid) => {
-      const day = saved.get(eid.key)
-      // A preview date saved on an earlier day is no use any more.
-      const confirmed = Boolean(day) && (eid.key !== 'preview' || day >= today)
-      return { ...eid, date: confirmed ? day : eid.expected, confirmed }
-    })
-    .find((eid) => eid.date >= today) || null
-  return { next, eid: next && daysBetween(today, next.date) <= DAYS_AHEAD ? next : null, today }
-}
 
 const minutesOf = (clock) => {
   const m = String(clock ?? '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
@@ -89,11 +45,10 @@ export async function listEidTimes(client, eidKey) {
   return rows.map(timesFromRow)
 }
 
-/** The public answer: this Eid, and the mosques that added their times. */
+/** The public answer: this Eid, the mosques that added their times, and the dates of Ramadan. */
 export async function eidNow(client) {
-  const { eid, next } = await currentEid(client)
-  const shown = (e) => e && { key: e.key, kind: e.kind, date: e.date, expected: e.expected, confirmed: e.confirmed }
-  return { eid: shown(eid), next: shown(next), mosques: eid ? await listEidTimes(client, eid.key) : [] }
+  const { eid, nextEid, ramadan } = await moonDates(client)
+  return { eid, next: nextEid, ramadan, mosques: eid ? await listEidTimes(client, eid.key) : [] }
 }
 
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n] || 'th'}`
@@ -135,12 +90,7 @@ export async function saveEidTimes(client, mosque, eid, fields, userId) {
 
 /** The owner sets the day once the moon is sighted. Followers hear about it only if it is not the day they were shown. */
 export async function saveEidDate(client, eid, day, userId) {
-  if (eid.confirmed) {
-    await client.query(`UPDATE eid_dates SET day = $2, confirmed_by = $3, confirmed_at = NOW() WHERE eid_key = $1`, [eid.key, day, userId])
-  } else {
-    await client.query(`DELETE FROM eid_dates WHERE eid_key = $1`, [eid.key])
-    await client.query(`INSERT INTO eid_dates (eid_key, day, confirmed_by) VALUES ($1, $2, $3)`, [eid.key, day, userId])
-  }
+  await saveMoonDate(client, eid.key, day, userId)
   if (day === eid.date) return 0
   try {
     // One message each, however many of these mosques a person follows.
@@ -160,7 +110,3 @@ export async function saveEidDate(client, eid, day, userId) {
     return 0
   }
 }
-
-/** The moon can move Eid by a day, so the owner may pick from a few days around the expected one. */
-export const eidDayAllowed = (eid, day, today) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) && day >= today && Math.abs(daysBetween(eid.expected, day)) <= 2

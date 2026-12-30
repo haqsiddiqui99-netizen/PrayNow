@@ -4,6 +4,7 @@ import { useGoBack } from '@/src/hooks/useGoBack'
 import { useCallback, useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { MyFasts } from '@/src/components/RamadanParts'
 import { showToast } from '@/src/components/AppToast'
 import { useCityPrayer } from '@/src/context/CityPrayerContext'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -263,6 +264,10 @@ export default function TrackerScreen() {
         })}
       </View>
       <Text style={styles.footnote}>{t('qaza.footnote')}</Text>
+
+      <View style={styles.fasts}>
+        <MyFasts />
+      </View>
     </ScrollView>
   )
 }
@@ -327,6 +332,7 @@ const useStyles = makeStyles(({ mode }) => {
     prayer: { flex: 1, fontFamily: 'Figtree_700Bold', fontSize: 16, color: ink },
     prayerOn: { color: muted },
     time: { fontFamily: 'Figtree_600SemiBold', fontSize: 14, color: muted },
+    fasts: { marginHorizontal: 16, marginTop: 20 },
     footnote: { fontFamily: 'Figtree_500Medium', fontSize: 12, lineHeight: 17, color: muted, marginHorizontal: 16, marginTop: 12 },
     qazaHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginHorizontal: 16, marginTop: 26 },
     qazaTitle: { fontFamily: 'Newsreader_600SemiBold', fontSize: 22, color: ink, letterSpacing: -0.2 },

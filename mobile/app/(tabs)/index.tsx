@@ -23,6 +23,7 @@ import { AppHeader, APP_HEADER_CONTENT_HEIGHT } from '@/src/components/AppHeader
 import { CityPickerSheet } from '@/src/components/CityPickerSheet'
 import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
 import { EidHomeCard } from '@/src/components/EidParts'
+import { RamadanHomeCard } from '@/src/components/RamadanParts'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { MosqueCard } from '@/src/components/MosqueCard'
 import { ScrollbarInset } from '@/src/components/ScrollbarInset'
@@ -47,9 +48,9 @@ import { useCityPrayer } from '@/src/context/CityPrayerContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import type { TranslationKey } from '@/src/i18n/translations'
 import { filterMosquesByFacilities, type FacilityFilterId } from '@/src/utils/facilities'
-import { hijriOf } from '@/src/utils/hijriCalendar'
+import { localHijri } from '@/src/utils/ramadanDates'
 import { needsScriptRoom, scriptTextStyle } from '@/src/utils/scriptText'
-import { refreshEid } from '@/src/hooks/useEid'
+import { refreshEid, useRamadanStamp } from '@/src/hooks/useEid'
 import { useLocation } from '@/src/hooks/useLocation'
 import { useMosques } from '@/src/hooks/useMosques'
 import type { Mosque } from '@/src/types'
@@ -116,7 +117,9 @@ export default function HomeScreen() {
   const [radiusKm, setRadiusKm] = useState<MosqueRadiusKm>(DEFAULT_MOSQUE_RADIUS_KM)
   const [cityPickerOpen, setCityPickerOpen] = useState(false)
   const [now, setNow] = useState(new Date())
-  const hijriParts = hijriOf(now)
+  // Drawn again when the dates of Ramadan change.
+  useRamadanStamp()
+  const hijriParts = localHijri(now)
   const hijriToday = digits(`${hijriParts.day} ${t(`hijri.${hijriParts.month}` as TranslationKey)} ${hijriParts.year}`)
   const prayerDay = useMemo(() => prayerDayFromConfig(cityPrayer, hijriToday), [cityPrayer, hijriToday])
   const [mosqueSearch, setMosqueSearch] = useState('')
@@ -378,6 +381,7 @@ export default function HomeScreen() {
             lat={cityPrayer.lat}
             lon={cityPrayer.lng}
             storage={AsyncStorage}
+            onOpenRamadan={() => router.push('/ramadan')}
           />
           <Pressable
             onPress={() =>
@@ -392,6 +396,7 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
+        <RamadanHomeCard />
         <EidHomeCard mosques={mosques} />
 
         <View style={styles.mosqueList} onLayout={(e) => (searchY.current.list = e.nativeEvent.layout.y)}>

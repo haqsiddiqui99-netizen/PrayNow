@@ -4,30 +4,28 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 import { paperColors } from '@/src/constants/theme'
 import { useAuth } from '@/src/context/AuthContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
-import { dayOf, publishEid, refreshEid, useEid } from '@/src/hooks/useEid'
-import { saveEidDate } from '@/src/services/eid'
+import { publishEid, refreshEid, useEid } from '@/src/hooks/useEid'
+import { saveMoonDate } from '@/src/services/eid'
 import { daysUntil } from '@/src/utils/hijriCalendar'
+import { dayOf } from '@/src/utils/ramadanDates'
 import { isAppAdmin } from '@/src/utils/roles'
 
-const NAME = { fitr: 'Eid al-Fitr', adha: 'Eid al-Adha' }
+const OPENS_BEFORE = 10
 
-const ymdOf = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-const long = (date: Date) => date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+const long = (ymd: string) => dayOf(ymd).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 
-/** The app owner confirms the day of Eid here once the moon is sighted. */
-export default function EidDateScreen() {
+type Moon = { key: string; date: string; confirmed: boolean; days?: string[] }
+
+/** The app owner confirms the first day of Ramadan and the day of Eid here once the moon is sighted. */
+export default function MoonDatesScreen() {
   const styles = useStyles()
   const { mode } = useTheme()
   const paper = paperColors(mode)
   const { user } = useAuth()
   const router = useRouter()
   const isOwner = isAppAdmin(user)
-  const { data, eid } = useEid()
+  const { data } = useEid()
   const [loaded, setLoaded] = useState(false)
-  const [picked, setPicked] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
 
   useFocusEffect(
     useCallback(() => {
@@ -39,28 +37,46 @@ export default function EidDateScreen() {
   if (!data) {
     return (
       <View style={[styles.page, styles.content]}>
-        {loaded ? <Text style={styles.sub}>Could not load the date. Go back and try again.</Text> : <ActivityIndicator color={paper.ink} />}
+        {loaded ? <Text style={styles.sub}>Could not load the dates. Go back and try again.</Text> : <ActivityIndicator color={paper.ink} />}
       </View>
     )
   }
 
-  const next = eid ?? data.next
-  const day = picked ?? eid?.date ?? ''
-  // The moon moves Eid by a day at most, so these are enough.
-  const days = eid
-    ? [-1, 0, 1].map((offset) => {
-        const date = dayOf(eid.expected)
-        date.setDate(date.getDate() + offset)
-        return date
-      }).filter((date) => daysUntil(date) >= 0)
-    : []
+  const { ramadan, next } = data
+  const count = data.mosques.length
+  return (
+    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+      {ramadan ? (
+        <MoonCard key={ramadan.key} moon={ramadan} title="Ramadan" question="Once the moon is sighted, choose the first fast" />
+      ) : null}
+      {next ? (
+        <MoonCard
+          key={next.key}
+          moon={next}
+          title={next.kind === 'fitr' ? 'Eid al-Fitr' : 'Eid al-Adha'}
+          question="Once the moon is sighted, choose the day"
+          extra={data.eid ? `${count} ${count === 1 ? 'mosque has' : 'mosques have'} added times` : undefined}
+        />
+      ) : null}
+      <Text style={styles.sub}>Dates open here 10 days before. Ramadan always has 29 or 30 days, so one date limits the other.</Text>
+    </ScrollView>
+  )
+}
+
+function MoonCard({ moon, title, question, extra }: { moon: Moon; title: string; question: string; extra?: string }) {
+  const styles = useStyles()
+  const [picked, setPicked] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const day = picked ?? moon.date
+  const open = daysUntil(dayOf(moon.date)) <= OPENS_BEFORE
+  const settled = moon.confirmed && day === moon.date
 
   const save = async () => {
-    if (!eid) return
     setBusy(true)
     setMessage('')
     try {
-      const result = await saveEidDate(eid.key, day)
+      const result = await saveMoonDate(moon.key, day)
       publishEid(result)
       setPicked(null)
       setMessage(result.notified ? `Confirmed. ${result.notified} followers were told about the new date.` : 'Confirmed. The app now shows this date.')
@@ -72,37 +88,28 @@ export default function EidDateScreen() {
   }
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
-      <View style={styles.card}>
-        <Text style={styles.title}>{next ? NAME[next.kind] : 'Eid'}</Text>
-        {next ? <Text style={styles.sub}>{`${next.confirmed ? 'Confirmed' : 'Expected'}: ${long(dayOf(next.date))}`}</Text> : null}
-        {eid ? (
-          <>
-            <Text style={styles.sub}>{`${data.mosques.length} ${data.mosques.length === 1 ? 'mosque has' : 'mosques have'} added times`}</Text>
-            <Text style={styles.label}>Once the moon is sighted, choose the day</Text>
-            {days.map((date) => {
-              const ymd = ymdOf(date)
-              const on = ymd === day
-              return (
-                <Pressable key={ymd} onPress={() => setPicked(ymd)} accessibilityRole="radio" aria-checked={on} style={[styles.day, on && styles.dayOn]}>
-                  <Text style={[styles.dayText, on && styles.dayTextOn]}>{long(date)}</Text>
-                </Pressable>
-              )
-            })}
-            <Pressable
-              onPress={() => void save()}
-              disabled={busy || (eid.confirmed && day === eid.date)}
-              accessibilityRole="button"
-              style={[styles.save, (busy || (eid.confirmed && day === eid.date)) && styles.dim]}>
-              <Text style={styles.saveText}>{busy ? 'Saving…' : eid.confirmed && day === eid.date ? 'Date confirmed' : 'Confirm this date'}</Text>
-            </Pressable>
-          </>
-        ) : (
-          <Text style={styles.sub}>You can confirm the date here from 10 days before Eid. Mosques can add their times from then too.</Text>
-        )}
-        {message ? <Text style={styles.message}>{message}</Text> : null}
-      </View>
-    </ScrollView>
+    <View style={styles.card}>
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.sub}>{`${moon.confirmed ? 'Confirmed' : 'Expected'}: ${long(moon.date)}`}</Text>
+      {extra ? <Text style={styles.sub}>{extra}</Text> : null}
+      {open && moon.days?.length ? (
+        <>
+          <Text style={styles.label}>{question}</Text>
+          {moon.days.map((ymd) => {
+            const on = ymd === day
+            return (
+              <Pressable key={ymd} onPress={() => setPicked(ymd)} accessibilityRole="radio" aria-checked={on} style={[styles.day, on && styles.dayOn]}>
+                <Text style={[styles.dayText, on && styles.dayTextOn]}>{long(ymd)}</Text>
+              </Pressable>
+            )
+          })}
+          <Pressable onPress={() => void save()} disabled={busy || settled} accessibilityRole="button" style={[styles.save, (busy || settled) && styles.dim]}>
+            <Text style={styles.saveText}>{busy ? 'Saving…' : settled ? 'Date confirmed' : 'Confirm this date'}</Text>
+          </Pressable>
+        </>
+      ) : null}
+      {message ? <Text style={styles.message}>{message}</Text> : null}
+    </View>
   )
 }
 
@@ -112,7 +119,7 @@ const useStyles = makeStyles(({ mode }) => {
   const bold = { fontFamily: 'Figtree_700Bold' } as const
   return {
     page: { flex: 1, backgroundColor: paper.page },
-    content: { padding: 16, width: '100%', maxWidth: 720, alignSelf: 'center' },
+    content: { padding: 16, gap: 12, width: '100%', maxWidth: 720, alignSelf: 'center' },
     card: { backgroundColor: paper.card, borderWidth: 1, borderColor: paper.line, borderRadius: 20, padding: 16 },
     title: { fontFamily: 'Newsreader_600SemiBold', fontSize: 24, color: paper.ink },
     sub: { ...med, fontSize: 14, lineHeight: 20, color: paper.muted, marginTop: 4 },

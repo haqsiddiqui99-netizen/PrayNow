@@ -168,11 +168,13 @@ export async function fetchCitySettings(city?: string, dateYmd?: string): Promis
 
 export type CityPrayerDay = {
   date: string
+  /** When sehri ends, e.g. "5:19 AM". */
+  sehriEnd: string
   schedule: { name: PrayerName; start: string; end: string }[]
 }
 
 type ApiCityDaysResponse = {
-  days?: { date: string; schedule?: { prayer_name: string; start_time: string; end_time: string }[] }[]
+  days?: { date: string; nightTimings?: { sehri?: { end?: string } }; schedule?: { prayer_name: string; start_time: string; end_time: string }[] }[]
 }
 
 /** Per-day prayer windows for a date range (YYYY-MM-DD, inclusive). */
@@ -183,6 +185,7 @@ export async function fetchCityDays(city: string, from: string, to: string): Pro
   const json = (await res.json()) as ApiCityDaysResponse
   return (json.days ?? []).map((day) => ({
     date: day.date,
+    sehriEnd: day.nightTimings?.sehri?.end ?? '',
     schedule: (day.schedule ?? []).map((slot) => ({
       name: slot.prayer_name as PrayerName,
       start: slot.start_time,

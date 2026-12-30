@@ -12,6 +12,7 @@ import {
 import { AppState, Platform } from 'react-native'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
+import { useRamadanStamp } from '@/src/hooks/useEid'
 import {
   fetchMySubscriptions,
   saveMosqueReminders,
@@ -156,10 +157,12 @@ export function MosqueNotifyProvider({ children }: { children: ReactNode }) {
     }
   }, [user, reload])
 
+  // Again when the dates of Ramadan change, for the Taraweeh reminders.
+  const ramadanStamp = useRamadanStamp()
   useEffect(() => {
     if (!ready) return
     void syncMosqueReminders(subs, text).catch(() => {})
-  }, [ready, subs, text])
+  }, [ready, subs, text, ramadanStamp])
 
   const subscribedIds = useMemo(() => new Set(subs.map((s) => String(s.mosqueId))), [subs])
 

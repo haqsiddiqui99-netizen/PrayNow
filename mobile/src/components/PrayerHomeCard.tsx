@@ -33,7 +33,9 @@ import { Cloud, FastLine, MoonDisc, MoonOrb, Skyline, SunArc, SunOrb, moonShape,
 import type { CityPrayerConfig } from '@/src/config/cityPrayerConfig';
 import type { PrayerName } from '@/src/types';
 import { parseTime } from '@/src/utils/prayerSchedule';
-import { ramadanDayOf } from '@/src/utils/hijriCalendar';
+import { useRamadanStamp } from '@/src/hooks/useEid';
+import { onFastSheetAsked } from '@/src/services/fastSheet';
+import { ramadanDayOf } from '@/src/utils/ramadanDates';
 import {
   loadReminderKeys,
   rememberReminder,
@@ -453,7 +455,7 @@ const NOTE_KEYS: Record<string, TranslationKey> = {
 };
 
 function useClock() {
-  const { t, prayerName, formatDuration, language, digits } = useLanguage();
+  const { t, prayerName, formatDuration, language, digits, isRTL } = useLanguage();
   return useMemo(() => {
     const am = t('time.am');
     const pm = t('time.pm');
@@ -476,8 +478,8 @@ function useClock() {
     const locale = language === 'hi' ? 'hi-IN' : language === 'ur' ? 'ur-PK' : language === 'ar' ? 'ar' : 'en-US';
     // 1 January 2023 was a Sunday.
     const weekday = (day: number) => new Date(2023, 0, 1 + day).toLocaleDateString(locale, { weekday: 'short' });
-    return { t, formatDuration, locale, weekday, mer: merL, t12: t12L, range: rangeL, nameOf, noteOf, moonOf, hm: hmL, mmss: mmssL, digits };
-  }, [t, prayerName, formatDuration, language, digits]);
+    return { t, formatDuration, locale, weekday, mer: merL, t12: t12L, range: rangeL, nameOf, noteOf, moonOf, hm: hmL, mmss: mmssL, digits, rtl: isRTL };
+  }, [t, prayerName, formatDuration, language, digits, isRTL]);
 }
 
 
@@ -1071,10 +1073,12 @@ const RamadanStrip = memo(function RamadanStrip({
   sun,
   nowMin,
   day,
+  onOpen,
 }: {
   sun: PrayerDay['sun'];
   nowMin: number;
   day: number;
+  onOpen?: () => void;
 }) {
   const styles = useStyles();
   const colors = useColors();
@@ -1084,15 +1088,16 @@ const RamadanStrip = memo(function RamadanStrip({
   const fasting = toSehri <= 0 && toIftar > 0;
   const left = fasting ? toIftar : toSehri > 0 ? toSehri : sun.sehri + 1440 - nowMin;
   return (
-    <View style={styles.ram}>
+    <Pressable onPress={onOpen} disabled={!onOpen} accessibilityRole="button" style={({ pressed }) => [styles.ram, pressed && { opacity: 0.8 }]}>
       <View style={styles.ramHead}>
         <MaterialCommunityIcons name="moon-waning-crescent" size={16} color={colors.sehri} />
         <Text style={styles.ramTitle}>{clock.t('ramadan.day', { day })}</Text>
         <Text style={styles.ramCount} numberOfLines={1}>
           {clock.t(fasting ? 'ramadan.iftarIn' : 'ramadan.sehriIn', { duration: clock.formatDuration(left) })}
         </Text>
+        {onOpen ? <MaterialCommunityIcons name={clock.rtl ? 'chevron-left' : 'chevron-right'} size={18} color={colors.muted} /> : null}
       </View>
-    </View>
+    </Pressable>
   );
 });
 
@@ -1194,6 +1199,8 @@ export type PrayerHomeCardProps = {
   initialReminders?: SkyKey[];
   onToggleReminder?: (prayer: SkyKey, on: boolean) => void;
   onToast?: (message: string) => void;
+  /** Opens the Ramadan page from the strip. */
+  onOpenRamadan?: () => void;
   nowOverride?: number; // seconds since midnight (for testing)
 };
 
@@ -1205,6 +1212,7 @@ export function PrayerHomeCard({
   initialReminders = [],
   onToggleReminder,
   onToast,
+  onOpenRamadan,
   nowOverride,
 }: PrayerHomeCardProps) {
   const styles = useStyles();
@@ -1251,11 +1259,13 @@ export function PrayerHomeCard({
       },
     );
   }, []);
+  useEffect(() => onFastSheetAsked(setSheet), []);
+  const ramadanStamp = useRamadanStamp();
   const ramadanDay = useMemo(() => {
     return ramadanDayOf(new Date());
     // Re-check as the clock moves so the strip appears on 1 Ramadan without a restart.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nowMin]);
+  }, [nowMin, ramadanStamp]);
   const reminderItems = useMemo<ReminderItem[]>(
     () => [
       ...data.prayers.map((w) => ({ key: w.key, name: w.name, start: w.start, end: w.end, kind: 'prayer' as const })),
@@ -1301,7 +1311,9 @@ export function PrayerHomeCard({
         on,
         days,
       }),
-    [lat, lon, data],
+    // The stamp plans the alerts again when the dates of Ramadan change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lat, lon, data, ramadanStamp],
   );
   const fastAlert = useCallback(
     ({ which, at, time }: FastMoment) => {
@@ -1549,7 +1561,7 @@ export function PrayerHomeCard({
       </View>
 
       {ramadanDay ? (
-        <RamadanStrip sun={data.sun} nowMin={nowMin} day={ramadanDay} />
+        <RamadanStrip sun={data.sun} nowMin={nowMin} day={ramadanDay} onOpen={onOpenRamadan} />
       ) : null}
       <SunFasting
         sun={data.sun}

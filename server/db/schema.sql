@@ -754,7 +754,8 @@ CREATE TABLE IF NOT EXISTS password_resets (
   sent_by       UUID REFERENCES users(id) ON DELETE SET NULL
 );
 
--- The day of each Eid once the app owner confirms it, e.g. ('1448-fitr', '2027-03-10'). Until then the app shows the expected day.
+-- The day of each Eid, and the first day of Ramadan, once the app owner confirms it, e.g. ('1448-fitr', '2027-03-10')
+-- or ('1448-ramadan', '2027-02-09'). Until then the app shows the expected day.
 CREATE TABLE IF NOT EXISTS eid_dates (
   eid_key       VARCHAR(16) PRIMARY KEY,
   day           VARCHAR(10) NOT NULL,

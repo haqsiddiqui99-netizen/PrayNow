@@ -1,7 +1,8 @@
 import { Router } from 'express'
 import { withClient } from '../db/pool.js'
 import { authMiddleware, requireRole } from '../middleware/auth.js'
-import { currentEid, eidDayAllowed, eidFieldsFromBody, eidNow, saveEidDate, saveEidTimes } from '../services/eid.js'
+import { eidFieldsFromBody, eidNow, saveEidDate, saveEidTimes } from '../services/eid.js'
+import { DAYS_AHEAD, daysBetween, moonDates, saveMoonDate } from '../services/moonDates.js'
 import { denied } from '../services/mosquePermissions.js'
 import { resolveMosqueDbId } from '../services/mosques.js'
 
@@ -31,7 +32,7 @@ router.put(
     if (!dbId) return { status: 404, error: 'Mosque not found' }
     const refused = await denied(client, req.user, dbId, 'times')
     if (refused) return { status: 403, error: refused }
-    const { eid } = await currentEid(client)
+    const { eid } = await moonDates(client)
     // The key says which Eid the form was filled in for.
     if (!eid || eid.key !== req.body?.key) return { status: 409, error: NOT_OPEN }
     const { rows } = await client.query(`SELECT name FROM mosques WHERE id = $1`, [dbId])
@@ -40,16 +41,21 @@ router.put(
   }),
 )
 
+/** The owner confirms the first day of Ramadan or the day of Eid. The key says which. */
 router.put(
   '/admin/eid/date',
   authMiddleware,
   requireRole('admin'),
   handle('Eid date save', async (client, req) => {
-    const { eid, today } = await currentEid(client)
-    if (!eid || eid.key !== req.body?.key) return { status: 409, error: 'You can confirm the date from 10 days before Eid.' }
+    const { eid, ramadan, today } = await moonDates(client)
+    const isRamadan = Boolean(ramadan) && ramadan.key === req.body?.key && daysBetween(today, ramadan.date) <= DAYS_AHEAD
+    const moon = isRamadan ? ramadan : eid?.key === req.body?.key ? eid : null
+    if (!moon) return { status: 409, error: 'You can confirm a date from 10 days before.' }
     const day = String(req.body?.date ?? '')
-    if (!eidDayAllowed(eid, day, today)) return { status: 400, error: 'Pick a day close to the expected one.' }
-    const notified = await saveEidDate(client, eid, day, req.user.sub)
+    if (!moon.days.includes(day)) return { status: 400, error: 'Pick one of the days shown. Ramadan has 29 or 30 days.' }
+    let notified = 0
+    if (isRamadan) await saveMoonDate(client, moon.key, day, req.user.sub)
+    else notified = await saveEidDate(client, moon, day, req.user.sub)
     return { ...(await eidNow(client)), notified }
   }),
 )

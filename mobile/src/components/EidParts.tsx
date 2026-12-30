@@ -11,6 +11,12 @@ import type { Mosque } from '@/src/types'
 import { eidMessage, shareToWhatsApp } from '@/src/utils/share'
 
 /** "Expected" until the app owner confirms the day, then "Confirmed". */
+export function MoonTag({ confirmed }: { confirmed: boolean }) {
+  const styles = useStyles()
+  const { t } = useLanguage()
+  return <Text style={[styles.tag, confirmed ? styles.tagSure : styles.tagMaybe]}>{t(confirmed ? 'eid.confirmed' : 'eid.expected')}</Text>
+}
+
 export function EidHeading({ eid }: { eid: Eid }) {
   const styles = useStyles()
   const { t } = useLanguage()
@@ -19,9 +25,7 @@ export function EidHeading({ eid }: { eid: Eid }) {
     <View>
       <View style={styles.head}>
         <Text style={styles.title}>{t(EID_KIND[eid.kind])}</Text>
-        <Text style={[styles.tag, eid.confirmed ? styles.tagSure : styles.tagMaybe]}>
-          {t(eid.confirmed ? 'eid.confirmed' : 'eid.expected')}
-        </Text>
+        <MoonTag confirmed={eid.confirmed} />
       </View>
       <Text style={styles.sub}>{eid.confirmed ? eidDay(eid.date) : t('eid.moon', { day: eidDay(eid.date) })}</Text>
     </View>

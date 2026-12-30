@@ -23,15 +23,16 @@ import {
   type QuranGoal,
   type QuranStore,
 } from '@/src/services/quranTracker'
-import { gregorianOf, hijriOf, monthLength } from '@/src/utils/hijriCalendar'
+import { plusDays, ramadanFrom } from '@/src/utils/ramadanDates'
 
 const GOALS: QuranGoal[] = ['ramadan', 'month', 'twoMonths']
 
 function goalDate(kind: QuranGoal, today = new Date()): Date {
   if (kind === 'ramadan') {
-    const hijri = hijriOf(today)
-    const year = hijri.month <= 9 ? hijri.year : hijri.year + 1
-    return gregorianOf({ year, month: 9, day: monthLength(year, 9) })
+    const { start, last, endKnown } = ramadanFrom(today)
+    // Day 30 may not come, so plan for the 29th.
+    const goal = endKnown ? last : plusDays(start, 28)
+    return goal < plusDays(today, 0) ? last : goal
   }
   const date = new Date(today.getFullYear(), today.getMonth(), today.getDate())
   date.setDate(date.getDate() + (kind === 'month' ? 29 : 59))

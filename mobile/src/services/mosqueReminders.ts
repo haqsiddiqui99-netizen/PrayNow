@@ -1,7 +1,7 @@
 import { Platform } from 'react-native'
 import type { MosqueSubscription } from '@/src/services/api'
 import type { PrayerName } from '@/src/types'
-import { ramadanDayOf } from '@/src/utils/hijriCalendar'
+import { ramadanDayOf } from '@/src/utils/ramadanDates'
 import { getJumaSessions } from '@/src/utils/jumaTimings'
 
 const CHANNEL_ID = 'mosque-reminders'

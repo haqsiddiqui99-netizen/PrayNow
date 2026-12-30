@@ -340,7 +340,10 @@ router.get('/city/days', async (req, res) => {
     const from = String(req.query.from || `${year}-01-01`).slice(0, 10)
     const to = String(req.query.to || `${year}-12-31`).slice(0, 10)
     try {
-      await ensureCityDay(client, city, formatDateYmd(new Date()))
+      const today = formatDateYmd(new Date())
+      await ensureCityDay(client, city, today)
+      // Ramadan early next year is looked at before the year starts. No further ahead than that.
+      if (Number(from.slice(0, 4)) === Number(today.slice(0, 4)) + 1) await ensureCityDay(client, city, from)
     } catch (err) {
       console.warn(`ensureCityDay before /city/days ${city}:`, err instanceof Error ? err.message : err)
     }

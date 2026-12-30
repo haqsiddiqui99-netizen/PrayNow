@@ -63,16 +63,6 @@ export function hijriOf(date: Date): HijriDate {
   return { year: hy, month: hm, day: hd }
 }
 
-/** Testing only: set to true to treat every day as Ramadan (shows the Sehri and Iftar strip year-round). Keep false for release. */
-export const RAMADAN_PREVIEW = false
-
-/** Day of Ramadan (1-30) for the date, or 0 outside Ramadan. */
-export function ramadanDayOf(date: Date): number {
-  const hijri = hijriOf(date)
-  if (hijri.month === 9 || RAMADAN_PREVIEW) return hijri.day
-  return 0
-}
-
 export function gregorianOf(hijri: HijriDate): Date {
   const { gy, gm, gd } = toGregorian(hijri.year, hijri.month, hijri.day)
   return new Date(gy, gm - 1, gd)

@@ -108,6 +108,27 @@ export function eidMessage(lang: ShareLang, mosque: Mosque, eid: EidTimes, name:
   return lines.join('\n')
 }
 
+/** The whole month of sehri and iftar for WhatsApp. The rows are ready to read. */
+export function ramadanMessage(
+  lang: ShareLang,
+  city: string,
+  rows: { day: number; date: string; sehri: string; iftar: string }[],
+  { startKnown, endKnown }: { startKnown: boolean; endKnown: boolean },
+): string {
+  const notes = [startKnown ? '' : lang.t('ramadan.startMoon'), endKnown ? '' : lang.t('ramadan.lastDay')].filter(Boolean)
+  return [
+    `*${lang.t('ramadan.shareTitle', { city: lang.placeName(city) })}*`,
+    `${lang.t('share.sehriEnds')} – ${lang.t('timings.eftari')}`,
+    '',
+    ...rows.map((row) => `${lang.digits(row.day)}${row.day === 30 && !endKnown ? '*' : ''}. ${row.date}: ${row.sehri} – ${row.iftar}`),
+    '',
+    ...notes,
+    ...(notes.length ? [''] : []),
+    lang.t('share.appFooter'),
+    PLAY_STORE_URL,
+  ].join('\n')
+}
+
 /** "After Asr · Today 5:10 PM", "Before Asr · …", or just the time. */
 export function janazaTimeLine(
   lang: Pick<ShareLang, 't' | 'prayerName'>,

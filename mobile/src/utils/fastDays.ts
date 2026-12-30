@@ -1,5 +1,5 @@
 import { sunShift } from '@/src/utils/haramainTimes'
-import { hijriOf, ramadanDayOf } from '@/src/utils/hijriCalendar'
+import { isNoFastDay, ramadanDayOf } from '@/src/utils/ramadanDates'
 
 export type FastAlert = 'sehri' | 'iftar'
 
@@ -12,15 +12,10 @@ export type FastDays = {
 
 export const RAMADAN_ONLY: FastDays = { every: false, weekdays: [] }
 
-/** Both Eids and the three days after Eid al-Adha, when no one fasts. */
-const isNoFastDay = (month: number, day: number) =>
-  (month === 10 && day === 1) || (month === 12 && day >= 10 && day <= 13)
-
 /** Every day of Ramadan is a fast, whatever was chosen. */
 export function isFastDay(date: Date, days: FastDays): boolean {
   if (ramadanDayOf(date)) return true
-  const { month, day } = hijriOf(date)
-  if (isNoFastDay(month, day)) return false
+  if (isNoFastDay(date)) return false
   return days.every || days.weekdays.includes(date.getDay())
 }
 

@@ -176,7 +176,7 @@ export default function AdminIndex() {
     { title: 'Azan usage', desc: 'Minutes broadcast and listened, per mosque and per user, to plan Agora minutes', href: '/admin/azan-usage', icon: 'mic-outline', tone: 'warning' },
     { title: t('owner.admins'), desc: t('owner.adminsDesc'), href: '/admin/managers', icon: 'people-outline', tone: 'accent' },
     { title: t('owner.city'), desc: t('owner.cityDesc'), href: '/admin/city', icon: 'calendar-outline', tone: 'neutral' },
-    { title: 'Eid date', desc: 'Confirm the day of Eid once the moon is sighted', href: '/admin/eid', icon: 'moon-outline', tone: 'warning' },
+    { title: 'Moon dates', desc: 'Confirm when Ramadan and Eid are, once the moon is sighted', href: '/admin/eid', icon: 'moon-outline', tone: 'warning' },
     { title: t('owner.broadcast'), desc: t('owner.broadcastDesc'), href: '/admin/my-mosques', icon: 'radio-outline', tone: 'accent' },
   ]
 
