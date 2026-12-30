@@ -18,12 +18,14 @@ import { FacilityToggles } from '@/src/components/FacilityToggles'
 import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MembersEditor } from '@/src/components/MembersEditor'
 import { fromEditorMembers, toEditorMembers, type EditorMember } from '@/src/utils/members'
+import { getSupportedCities } from '@/src/constants/cities'
 import { paperColors, radius } from '@/src/constants/theme'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { createAdminMosque, fetchManagerMosques, updateAdminMosque, updateAssignedMosque } from '@/src/services/api'
 import type { JumaSession, Mosque, MosqueTimings, PrayerName, VenueType } from '@/src/types'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
+import { haversineKm } from '@/src/utils/geo'
 import { isAppAdmin } from '@/src/utils/roles'
 
 const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
@@ -41,6 +43,12 @@ const EMPTY_JUMA: JumaSession = { azan: '', khutba: '', namaz: '' }
 const DEFAULT_JUMA: JumaSession = { azan: '12:15 PM', khutba: '12:30 PM', namaz: '1:00 PM' }
 
 const isTime = (v: string) => /^(1[0-2]|[1-9]):[0-5]\d (AM|PM)$/.test(v.trim())
+/** Empty text is no place, not 0. */
+const coordinate = (v: string) => (v.trim() ? Number(v) : NaN)
+const isPlace = (lat: number, lng: number) => Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0)
+/** The city a new mosque is listed under. */
+const cityAt = (lat: number, lng: number) =>
+  [...getSupportedCities()].sort((a, b) => haversineKm(lat, lng, a.lat, a.lng) - haversineKm(lat, lng, b.lat, b.lng))[0]?.name
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export default function MosqueFormScreen() {
@@ -67,8 +75,9 @@ export default function MosqueFormScreen() {
   const [phone, setPhone] = useState('')
   const [sect, setSect] = useState('')
   const [locating, setLocating] = useState(false)
-  const [lat, setLat] = useState('28.6139')
-  const [lng, setLng] = useState('77.2090')
+  const [lat, setLat] = useState('')
+  const [lng, setLng] = useState('')
+  const [shown, setShown] = useState(true)
   const [capacity, setCapacity] = useState('500')
   const [timings, setTimings] = useState<MosqueTimings>(DEFAULT_TIMINGS)
   const [juma, setJuma] = useState<JumaSession[]>([DEFAULT_JUMA])
@@ -123,6 +132,7 @@ export default function MosqueFormScreen() {
     setSect(m.sect || '')
     setLat(String(m.lat))
     setLng(String(m.lng))
+    setShown(m.isActive !== false)
     setCapacity(m.capacity ? String(m.capacity) : '')
     setTimings(m.timings || DEFAULT_TIMINGS)
     setVenueType(m.venueType ?? 'mosque')
@@ -165,8 +175,9 @@ export default function MosqueFormScreen() {
       area: area.trim(),
       phone: phone.trim(),
       sect: sect.trim(),
-      lat: Number(lat) || 28.6139,
-      lng: Number(lng) || 77.2090,
+      lat: coordinate(lat),
+      lng: coordinate(lng),
+      isActive: shown,
       capacity: Number(capacity) || 500,
       timings,
       venueType,
@@ -207,6 +218,9 @@ export default function MosqueFormScreen() {
   const problemWith = (payload: ReturnType<typeof buildPayload>, before: ReturnType<typeof buildPayload> | null) => {
     const needed = ['name', 'address', 'area'] as const
     if (needed.some((key) => !payload[key] && (!before || before[key]))) return t('owner.formRequired')
+    const moved = !before || !same([payload.lat, payload.lng], [before.lat, before.lng])
+    const appearing = payload.isActive && before?.isActive === false
+    if ((moved || appearing) && !isPlace(payload.lat, payload.lng)) return t('owner.needPlace')
 
     const badTime = (value: string | undefined, old: string | undefined, blankOk: boolean) =>
       before && (value ?? '') === (old ?? '') ? false : value?.trim() ? !isTime(value) : !blankOk
@@ -259,6 +273,7 @@ export default function MosqueFormScreen() {
       } else {
         await createAdminMosque({
           ...payload,
+          city: cityAt(payload.lat, payload.lng),
           nightTimings: {
             tahajjud: { start: '12:30 AM', end: '4:40 AM' },
             sehri: { start: '3:10 AM', end: '4:50 AM' },
@@ -308,6 +323,12 @@ export default function MosqueFormScreen() {
 
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {editing && isAppAdmin(user) ? (
+        <View style={styles.jumaSwitch}>
+          <Text style={styles.jumaSwitchText}>{shown ? t('owner.shownInApp') : t('owner.hiddenFromApp')}</Text>
+          <Switch value={shown} onValueChange={setShown} accessibilityLabel={t('owner.shownInApp')} />
+        </View>
+      ) : null}
       <Text style={styles.label}>{t('venue.type')}</Text>
       <View style={styles.venueRow}>
         {(['mosque', 'juma_only', 'taraweeh_only', 'musalla'] as VenueType[]).map((v) => {

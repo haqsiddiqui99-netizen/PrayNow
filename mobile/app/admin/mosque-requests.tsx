@@ -126,7 +126,7 @@ export default function MosqueRequestsScreen() {
         const out = leftOut[request.id] ?? []
         const keep = request.photoUrls.filter((url) => !out.includes(url)).map(photoIdOf)
         const mosque = await approveMosqueRequest(request.id, note, keep)
-        showToast(t('owner.createdBody', { name: mosque.name }))
+        showToast(t(mosque.isActive === false ? 'owner.createdHidden' : 'owner.createdBody', { name: mosque.name }))
       } else {
         await rejectMosqueRequest(request.id, note)
       }

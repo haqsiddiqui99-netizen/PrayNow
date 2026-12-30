@@ -124,7 +124,7 @@ export default function AdminMosquesScreen() {
   const edit = (m: Mosque) => router.push({ pathname: '/admin/mosque-form', params: { id: m.id } })
 
   const renderMosque = (m: Mosque) => {
-    const meta = [placeName(m.area), pinOf(m)].filter(Boolean).join(' · ')
+    const meta = [m.isActive === false ? t('owner.hiddenFromApp') : '', placeName(m.area), pinOf(m)].filter(Boolean).join(' · ')
     return (
       <Pressable key={m.id} style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={() => edit(m)}>
         <View style={styles.avatar}>

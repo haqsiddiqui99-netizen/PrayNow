@@ -1604,8 +1604,8 @@ router.post('/admin/mosque-requests/:id/approve', authMiddleware, requireRole('a
         f.imam, f.imam_mobile, f.imam_photo, f.moazzin_name, f.moazzin_mobile, f.moazzin_photo,
         f.imams, f.moazzins, f.juma_khutba, f.juma_namaz, f.juma_sessions, f.sermon_language,
         f.facilities, f.events, f.photos, f.capacity,
-        // Hidden until an admin fills in timings, so the app never shows a blank mosque.
-        false,
+        // Shown at once, also without times, like other mosques. Without a map location it cannot be placed, so it waits.
+        Boolean(f.lat && f.lng),
       ],
     )
 

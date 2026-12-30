@@ -8,8 +8,9 @@ const SCHEMA = 'praynow'
 const SAVE_DELAY_MS = 1500
 const WRITE_RE = /\b(insert|update|delete)\b/i
 
+/** Only the everyday local database is kept. Tests use other names, such as memory://test, and never touch its file. */
 export function snapshotEnabled() {
-  return process.env.MEMORY_SNAPSHOT !== 'false'
+  return process.env.MEMORY_SNAPSHOT !== 'false' && process.env.DATABASE_URL === 'memory://local'
 }
 
 export function snapshotPath() {

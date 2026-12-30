@@ -192,7 +192,7 @@ export function QueuesDesk() {
                       type="button"
                       className="solid slim"
                       disabled={acting === item.id}
-                      onClick={() => void act(item.id, () => desk.approveRequest(item.id, notes[item.id] || ''), 'Mosque created. It stays hidden until you fill its times and turn it on.')}
+                      onClick={() => void act(item.id, () => desk.approveRequest(item.id, notes[item.id] || ''), 'Mosque created. It shows in the app now, unless it has no map location yet.')}
                     >
                       Approve
                     </button>
