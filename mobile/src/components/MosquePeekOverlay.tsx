@@ -190,7 +190,7 @@ export function MosquePeekOverlay({
                 <Text style={styles.primaryBtnText}>View full details</Text>
               </Pressable>
             ) : null}
-            <GoogleMapsButton mosque={mosque} travelMode={travelMode} variant="button" />
+            <GoogleMapsButton mosque={mosque} variant="button" />
           </View>
         </Animated.View>
       </View>

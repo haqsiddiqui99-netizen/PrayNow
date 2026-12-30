@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mosqueBelongsToCity } from '@/src/constants/cities'
 import { fetchMosques } from '@/src/services/api'
+import { useRoadDistances } from '@/src/hooks/useRoadDistances'
 import type { Mosque, MosqueTimings, PrayerName } from '@/src/types'
 import { applyUserDistances } from '@/src/utils/geo'
 import type { UserLocation } from '@/src/hooks/useLocation'
@@ -80,9 +81,10 @@ export function useMosques(location: UserLocation) {
     void load()
   }, [load])
 
+  const roads = useRoadDistances(location.lat, location.lng)
   const allMosques = useMemo(
-    () => applyUserDistances(loaded, location.lat, location.lng),
-    [loaded, location.lat, location.lng],
+    () => applyUserDistances(loaded, location.lat, location.lng, roads),
+    [loaded, location.lat, location.lng, roads],
   )
 
   const citySupported = location.supportedCity !== null

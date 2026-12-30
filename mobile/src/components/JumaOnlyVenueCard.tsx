@@ -30,7 +30,7 @@ export function JumaOnlyVenueCard({ mosque, travelMode }: { mosque: Mosque; trav
           </ScriptText>
         </View>
         <MosqueNotifyToggle mosqueId={mosque.id} />
-        <GoogleMapsButton mosque={mosque} travelMode={travelMode} />
+        <GoogleMapsButton mosque={mosque} />
       </View>
 
       {taraweehOnly ? (

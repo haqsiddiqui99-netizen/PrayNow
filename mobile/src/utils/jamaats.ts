@@ -4,8 +4,7 @@ import { getJumaSessions } from '@/src/utils/jumaTimings'
 export type ReachMode = Extract<TravelMode, 'walking' | 'driving'> | 'bike'
 export const REACH_MODES: ReachMode[] = ['walking', 'bike', 'driving']
 
-/** Roads are longer than the straight line, and a car needs time to park. Slow on purpose: arriving early is fine. */
-const ROAD_FACTOR = 1.3
+/** A car needs time to park. Slow on purpose: arriving early is fine. */
 const PACE: Record<ReachMode, { kmh: number; extra: number }> = {
   walking: { kmh: 4.8, extra: 0 },
   bike: { kmh: 22, extra: 1 },
@@ -22,7 +21,7 @@ const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 
 export function travelMinutes(km: number, mode: ReachMode): number {
   const { kmh, extra } = PACE[mode]
-  return Math.max(1, Math.ceil(((km * ROAD_FACTOR) / kmh) * 60) + extra)
+  return Math.max(1, Math.ceil((km / kmh) * 60) + extra)
 }
 
 /** Minutes from midnight for "4:30 PM"; null when the mosque has not set a time. */
@@ -64,7 +63,7 @@ function clocksOf(mosque: Mosque, prayer: PrayerName, friday: boolean) {
 }
 
 function jamaatAt(mosque: Mosque, prayer: PrayerName, mode: ReachMode, minute: number, friday: boolean): Jamaat | null {
-  const travel = travelMinutes(mosque.distance, mode)
+  const travel = travelMinutes((mode === 'walking' ? mosque.walkKm : mosque.driveKm) ?? mosque.distance, mode)
   if (travel > NEAR_MIN) return null
   const clocks = clocksOf(mosque, prayer, friday)
   if (!clocks.length) return null

@@ -109,10 +109,10 @@ const GPS_TIMEOUT_MS = 15000
 const KEEP_PICK_MS = 30 * 60_000
 
 /** Smaller moves than this are not worth redrawing every list for. */
-const SAME_SPOT_KM = 0.1
+const SAME_SPOT_KM = 0.03
 
 /** While the app is open the phone reports a move of this many metres, at most once in this time. */
-const WATCH = { distanceInterval: 300, timeInterval: 30_000 }
+const WATCH = { distanceInterval: 40, timeInterval: 15_000 }
 
 /** Within this distance of the last place we looked up, the area and city are taken to be the same. */
 const SAME_AREA_KM = 0.5
@@ -164,7 +164,7 @@ const readRecentPosition = (minutes: number) =>
 /** Where the phone is now. An older fix is used only when a new one cannot be had. */
 async function readFreshPosition(): Promise<Location.LocationObject | null> {
   // The web accepts a fix of any age unless told otherwise; phones ignore maximumAge.
-  const options = { accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false, maximumAge: 0 }
+  const options = { accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false, maximumAge: 0 }
   try {
     return await withTimeout(Location.getCurrentPositionAsync(options), GPS_TIMEOUT_MS, 'Location')
   } catch {
@@ -441,7 +441,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       if (stopped) return
       void readFreshPosition().then(take)
       // Also brings the first fix when the check above gave up, e.g. indoors or with GPS just turned on.
-      const options = { accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false, maximumAge: 0, ...WATCH }
+      const options = { accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false, maximumAge: 0, ...WATCH }
       watch = await Location.watchPositionAsync(options, take)
       if (stopped) watch.remove()
     })().catch(() => {})

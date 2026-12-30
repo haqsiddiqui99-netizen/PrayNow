@@ -824,3 +824,10 @@ CREATE TABLE IF NOT EXISTS mosque_time_answers (
   answered_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (mosque_id, user_id, prayer)
 );
+
+-- OpenStreetMap roads, one map square each (gzip, base64). Fetched again by itself when missing or old.
+CREATE TABLE IF NOT EXISTS road_tiles (
+  tile        VARCHAR(24) PRIMARY KEY,
+  data        TEXT NOT NULL,
+  fetched_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

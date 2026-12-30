@@ -126,7 +126,6 @@ function MosqueCardImpl({
               <View style={styles.sideDivider} />
               <GoogleMapsButton
                 mosque={mosque}
-                travelMode={travelMode}
                 caption={`${travelMinutes} ${t('units.min')}`}
               />
             </View>

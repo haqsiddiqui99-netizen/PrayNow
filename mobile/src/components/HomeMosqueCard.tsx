@@ -133,7 +133,7 @@ export function HomeMosqueCard({
         style={styles.route}
         onPress={(event) => {
           event.stopPropagation?.()
-          void openGoogleMaps(mosque, travelMode)
+          void openGoogleMaps(mosque)
         }}>
         <View style={styles.pin}>
           <Image source={mapsPin} style={styles.pinImage} resizeMode="contain" />

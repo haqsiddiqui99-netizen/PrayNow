@@ -17,6 +17,7 @@ import { announceStartedNeeds } from './services/mosqueNeeds.js'
 import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
 import passwordResetRoutes from './routes/passwordResets.js'
 import eidRoutes from './routes/eid.js'
+import roadRoutes from './routes/roads.js'
 import timesCheckRoutes from './routes/timesCheck.js'
 import { remindOldTimes } from './services/timesCheck.js'
 import ramadanBoardRoutes from './routes/ramadanBoard.js'
@@ -105,6 +106,13 @@ const halalLimiter = rateLimit({
   message: { error: 'Too many requests. Please wait a moment.' },
 })
 
+const roadLimiter = rateLimit({
+  ...limitJson,
+  windowMs: 60 * 1000,
+  limit: 90,
+  message: { error: 'Too many requests. Please wait a moment.' },
+})
+
 const feedbackLimiter = rateLimit({
   ...limitJson,
   windowMs: 60 * 60 * 1000,
@@ -141,6 +149,7 @@ app.use('/api/password-reset/complete', passwordLimiter)
 app.use('/api/halal', halalLimiter)
 app.use('/api/itikaf', itikafLimiter)
 app.use('/api/feedback', feedbackLimiter)
+app.use('/api/road-distances', roadLimiter)
 app.use('/api/me/admin-request', adminRequestLimiter)
 app.use('/api/me/admin-changes', adminChangeLimiter)
 
@@ -169,6 +178,7 @@ app.use('/api', passwordResetRoutes)
 app.use('/api', eidRoutes)
 app.use('/api', ramadanBoardRoutes)
 app.use('/api', timesCheckRoutes)
+app.use('/api', roadRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)

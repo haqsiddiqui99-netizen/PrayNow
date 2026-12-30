@@ -1,7 +1,8 @@
 import { Linking } from 'react-native'
 import type { Mosque, TravelMode } from '@/src/types'
 
-export async function openGoogleMaps(mosque: Mosque, mode: TravelMode = 'driving') {
+/** The same way the shown distance was measured, unless the person chose how to travel. */
+export async function openGoogleMaps(mosque: Mosque, mode: TravelMode = mosque.distanceBy ?? 'driving') {
   const url = `https://www.google.com/maps/dir/?api=1&destination=${mosque.lat},${mosque.lng}&travelmode=${mode}`
   await Linking.openURL(url)
 }

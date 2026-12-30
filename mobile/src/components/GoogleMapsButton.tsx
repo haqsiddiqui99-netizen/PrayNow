@@ -18,7 +18,7 @@ type Variant = 'compact' | 'chip' | 'button' | 'distance' | 'panel' | 'bar' | 'p
 
 export function GoogleMapsButton({
   mosque,
-  travelMode = 'driving',
+  travelMode,
   caption,
   style,
   light = false,

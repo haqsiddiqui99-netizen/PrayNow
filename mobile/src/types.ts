@@ -75,7 +75,13 @@ export interface Mosque {
   addressUr?: string
   addressAr?: string
   area: string
+  /** Km by road, the shortest way: on foot when that is a walk, else by car. `distanceBy` says which. */
   distance: number
+  distanceBy?: 'walking' | 'driving'
+  /** True until the server has worked out the road: then it is the straight line and a bit more. */
+  distanceIsEstimate?: boolean
+  walkKm?: number
+  driveKm?: number
   rating: number
   reviewCount: number
   phone: string

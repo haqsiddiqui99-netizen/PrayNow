@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -15,15 +15,25 @@ import { PageHeader, pageBackground } from '@/src/components/PageHeader'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useLocation } from '@/src/hooks/useLocation'
+import { useRoadDistances } from '@/src/hooks/useRoadDistances'
 import { fetchMosques } from '@/src/services/api'
 import type { Mosque, PrayerName } from '@/src/types'
+import { applyUserDistances } from '@/src/utils/geo'
+
 export default function MosqueDetailScreen() {
   const styles = useStyles()
   const { colors } = useTheme()
   const { id } = useLocalSearchParams<{ id: string }>()
   const insets = useSafeAreaInsets()
   const { t, mosqueName } = useLanguage()
-  const [mosque, setMosque] = useState<Mosque | null>(null)
+  const { location } = useLocation()
+  const roads = useRoadDistances(location.lat, location.lng)
+  const [found, setFound] = useState<Mosque | null>(null)
+  const mosque = useMemo(
+    () => (found ? applyUserDistances([found], location.lat, location.lng, roads)[0] : null),
+    [found, location.lat, location.lng, roads],
+  )
   const [loading, setLoading] = useState(true)
   const [correctionOpen, setCorrectionOpen] = useState(false)
   const [wrongPrayer, setWrongPrayer] = useState<PrayerName>()
@@ -32,7 +42,7 @@ export default function MosqueDetailScreen() {
   useEffect(() => {
     void (async () => {
       const list = await fetchMosques()
-      setMosque(list.find((m) => m.id === id) ?? null)
+      setFound(list.find((m) => m.id === id) ?? null)
       setLoading(false)
     })()
   }, [id])

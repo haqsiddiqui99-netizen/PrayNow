@@ -4,7 +4,7 @@ import { getMinutesUntilMosqueDeadline } from '@/src/utils/prayerSchedule'
 export function getTravelMinutes(mosque: Mosque, mode: TravelMode): number {
   switch (mode) {
     case 'walking':
-      return Math.round((mosque.distance / 5) * 60)
+      return Math.round(((mosque.walkKm ?? mosque.distance) / 5) * 60)
     case 'transit':
       return Math.round(mosque.travelMinutes * 1.45)
     default:

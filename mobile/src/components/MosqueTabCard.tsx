@@ -897,7 +897,7 @@ export function MosqueTabCard({
           <Pressable
             onPress={(event) => {
               event.stopPropagation?.()
-              void openGoogleMaps(mosque, travelMode)
+              void openGoogleMaps(mosque)
             }}
             accessibilityRole="link"
             accessibilityLabel={t('mosque.directionsAway', { distance: formatDistance(mosque.distance) })}
@@ -905,7 +905,7 @@ export function MosqueTabCard({
             style={({ pressed }) => [styles.btn, styles.btnMain, pressed && styles.pressed]}>
             <Ionicons name="navigate" size={15} color={dark ? '#0F1F2E' : '#FFFFFF'} />
             <Text style={[styles.btnText, styles.btnMainText]} numberOfLines={1}>
-              {`${t('mosque.directionsBtn')} · ${formatDistance(mosque.distance)}`}
+              {`${t('mosque.directionsBtn')} · ${mosque.distanceIsEstimate ? '~' : ''}${formatDistance(mosque.distance)}`}
             </Text>
           </Pressable>
           <Pressable

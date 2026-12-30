@@ -200,6 +200,20 @@ export async function fetchMosques(): Promise<Mosque[]> {
   return (await res.json()) as Mosque[]
 }
 
+/** Metres on foot and by car, by mosque id; null where the map knows no way. */
+export type RoadDistances = Record<string, [number | null, number | null]>
+
+/** Sent without the account, so the place can't be tied to a person. */
+export async function fetchRoadDistances(lat: number, lng: number): Promise<{ ready: boolean; distances: RoadDistances }> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/road-distances`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ lat, lng }),
+  })
+  if (!res.ok) throw new Error(`API ${res.status}`)
+  return (await res.json()) as { ready: boolean; distances: RoadDistances }
+}
+
 export interface LiveAzanSession {
   sessionId: string
   /** Missing from an older server, which only has azans. */

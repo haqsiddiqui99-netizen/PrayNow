@@ -65,6 +65,9 @@ export default function AboutScreen() {
           </Pressable>
         ))}
       </View>
+      <Pressable onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')} accessibilityRole="link" style={styles.credit}>
+        <Text style={styles.creditText}>Map data © OpenStreetMap contributors</Text>
+      </Pressable>
     </ScrollView>
   )
 }
@@ -85,6 +88,8 @@ const useStyles = makeStyles(({ mode }) => {
     body: { fontFamily: 'Figtree_400Regular', fontSize: 14.5, lineHeight: 22, color: paper.ink },
     mission: { fontFamily: 'Newsreader_600SemiBold', fontSize: 18, lineHeight: 24, color: paper.ink, marginTop: 12 },
     linksCard: { marginTop: 12, padding: 0, overflow: 'hidden' },
+    credit: { alignItems: 'center', justifyContent: 'center', minHeight: 40, marginTop: 8 },
+    creditText: { fontFamily: 'Figtree_500Medium', fontSize: 12, color: paper.muted },
     rowLine: { borderTopWidth: 1, borderTopColor: paper.line },
     link: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16 },
     linkText: { flex: 1, fontFamily: 'Figtree_600SemiBold', fontSize: 15, color: paper.ink },
