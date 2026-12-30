@@ -277,7 +277,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   mosque_id   UUID REFERENCES mosques(id) ON DELETE SET NULL,
-  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check')),
+  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem')),
   title       VARCHAR(255) NOT NULL,
   body        TEXT NOT NULL DEFAULT '',
   voice_note_id UUID,
@@ -504,7 +504,7 @@ CREATE INDEX IF NOT EXISTS idx_mosque_needs_mosque ON mosque_needs(mosque_id, st
 -- Existing installs: widen the notification types for correction, janaza and mosque request alerts.
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
-  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check'));
+  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem'));
 
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS facilities TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS timings TEXT NOT NULL DEFAULT '';
@@ -842,4 +842,32 @@ CREATE TABLE IF NOT EXISTS mosque_pin_reports (
   accuracy_m  INTEGER NOT NULL,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (mosque_id, user_id)
+);
+
+-- Pages that broke on people's phones, each problem once. Nothing in here says who had it.
+CREATE TABLE IF NOT EXISTS app_problems (
+  id            UUID PRIMARY KEY,
+  fingerprint   VARCHAR(64) NOT NULL UNIQUE,
+  page          VARCHAR(80) NOT NULL,
+  message       TEXT NOT NULL,
+  stack         TEXT NOT NULL DEFAULT '',
+  is_fixed      BOOLEAN NOT NULL DEFAULT FALSE,
+  fixed_at      TIMESTAMPTZ,
+  came_back     BOOLEAN NOT NULL DEFAULT FALSE,
+  newest_build  TIMESTAMPTZ,
+  alerted_at    TIMESTAMPTZ,
+  first_seen    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- One row for each phone that had it. `phone` is a random number the app made up, not tied to an account.
+CREATE TABLE IF NOT EXISTS app_problem_phones (
+  problem_id    UUID NOT NULL REFERENCES app_problems(id) ON DELETE CASCADE,
+  phone         VARCHAR(64) NOT NULL,
+  model         VARCHAR(80) NOT NULL DEFAULT '',
+  os            VARCHAR(40) NOT NULL DEFAULT '',
+  version       VARCHAR(60) NOT NULL DEFAULT '',
+  note          VARCHAR(300) NOT NULL DEFAULT '',
+  seen_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (problem_id, phone)
 );

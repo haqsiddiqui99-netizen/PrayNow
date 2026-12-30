@@ -7,6 +7,7 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import { radius } from '@/src/constants/theme'
 import { useTheme } from '@/src/context/ThemeContext'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
+import { fetchProblems } from '@/src/services/problems'
 import { fetchPins } from '@/src/services/mosquePins'
 import { fetchAdminCorrections, fetchAdminMosqueRequests, fetchFeedback, fetchManagerMosques } from '@/src/services/api'
 import { fetchDonationOverview } from '@/src/services/donations'
@@ -23,6 +24,7 @@ type Href =
   | '/admin/feedback'
   | '/admin/password-resets'
   | '/admin/old-times'
+  | '/admin/app-problems'
   | '/admin/donations'
   | '/admin/managers'
   | '/admin/users'
@@ -52,6 +54,7 @@ export default function AdminIndex() {
   const [pendingRequests, setPendingRequests] = useState<number | null>(null)
   const [pendingFixes, setPendingFixes] = useState<number | null>(null)
   const [newFeedback, setNewFeedback] = useState<number | null>(null)
+  const [problems, setProblems] = useState<number | null>(null)
   const [resets, setResets] = useState<number | null>(null)
   const [payDetails, setPayDetails] = useState<number | null>(null)
   const [mosques, setMosques] = useState<Mosque[] | null>(null)
@@ -83,6 +86,9 @@ export default function AdminIndex() {
       let alive = true
       fetchFeedback('new')
         .then((result) => alive && setNewFeedback(result.newCount))
+        .catch(() => {})
+      fetchProblems(false)
+        .then((rows) => alive && setProblems(rows.length))
         .catch(() => {})
       fetchPasswordResets()
         .then((result) => alive && setResets(result.waiting))
@@ -167,6 +173,14 @@ export default function AdminIndex() {
       icon: 'chatbubbles-outline',
       tone: 'warning',
       badge: newFeedback,
+    },
+    {
+      title: 'App problems',
+      desc: 'Pages that broke on people\'s phones',
+      href: '/admin/app-problems',
+      icon: 'bug-outline',
+      tone: 'warning',
+      badge: problems,
     },
     {
       title: 'Donations',

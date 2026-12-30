@@ -1,10 +1,11 @@
-import { Stack } from 'expo-router'
+import { Stack, useSegments } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Platform } from 'react-native'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { AppToastHost } from '@/src/components/AppToast'
+import { PageProblem } from '@/src/components/ProblemPage'
 import { KeyboardLift } from '@/src/components/KeyboardLift'
 import { AuthProvider } from '@/src/context/AuthContext'
 import { CityPrayerProvider } from '@/src/context/CityPrayerContext'
@@ -15,10 +16,16 @@ import { InboxProvider } from '@/src/context/InboxContext'
 import { LanguageProvider, useLanguage } from '@/src/context/LanguageContext'
 import { ThemeProvider, useTheme } from '@/src/context/ThemeContext'
 import { paperColors } from '@/src/constants/theme'
+import { pageOf, setCurrentPage, watchProblems } from '@/src/services/problems'
 import { loadAppFonts } from '@/src/utils/loadAppFonts'
 import 'react-native-reanimated'
 
-export { ErrorBoundary } from 'expo-router'
+export { AppProblemPage as ErrorBoundary } from '@/src/components/ProblemPage'
+
+/** Every page gets its own, so one broken page leaves the rest of the app working. */
+export const unstable_settings = { screenErrorBoundary: PageProblem }
+
+watchProblems()
 
 SplashScreen.preventAutoHideAsync()
 
@@ -30,6 +37,8 @@ function AppStatusBar() {
 
 function RootStack() {
   const { t } = useLanguage()
+  const page = pageOf(useSegments())
+  useEffect(() => setCurrentPage(page), [page])
   const { mode } = useTheme()
   // Every page, so whatever box is being typed in stays above the keyboard.
   return (

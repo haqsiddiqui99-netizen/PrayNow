@@ -17,6 +17,8 @@ import { announceStartedNeeds } from './services/mosqueNeeds.js'
 import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
 import passwordResetRoutes from './routes/passwordResets.js'
 import eidRoutes from './routes/eid.js'
+import appProblemRoutes from './routes/appProblems.js'
+import { pruneProblems } from './services/appProblems.js'
 import mosquePinRoutes from './routes/mosquePins.js'
 import roadRoutes from './routes/roads.js'
 import timesCheckRoutes from './routes/timesCheck.js'
@@ -114,6 +116,13 @@ const roadLimiter = rateLimit({
   message: { error: 'Too many requests. Please wait a moment.' },
 })
 
+const problemLimiter = rateLimit({
+  ...limitJson,
+  windowMs: 60 * 60 * 1000,
+  limit: 60,
+  message: { error: 'Too many reports. Please try again in an hour.' },
+})
+
 const feedbackLimiter = rateLimit({
   ...limitJson,
   windowMs: 60 * 60 * 1000,
@@ -150,6 +159,7 @@ app.use('/api/password-reset/complete', passwordLimiter)
 app.use('/api/halal', halalLimiter)
 app.use('/api/itikaf', itikafLimiter)
 app.use('/api/feedback', feedbackLimiter)
+app.use('/api/app-problems', problemLimiter)
 app.use('/api/road-distances', roadLimiter)
 app.use('/api/me/admin-request', adminRequestLimiter)
 app.use('/api/me/admin-changes', adminChangeLimiter)
@@ -181,6 +191,7 @@ app.use('/api', ramadanBoardRoutes)
 app.use('/api', timesCheckRoutes)
 app.use('/api', roadRoutes)
 app.use('/api', mosquePinRoutes)
+app.use('/api', appProblemRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)
@@ -208,6 +219,10 @@ const server = app.listen(port, host, () => {
     withClient(pruneItikaf).catch((err) => console.warn('Itikaf clean-up failed:', err instanceof Error ? err.message : err))
   void clearItikaf()
   setInterval(clearItikaf, 24 * 60 * 60 * 1000).unref()
+  const clearProblems = () =>
+    withClient(pruneProblems).catch((err) => console.warn('Problem clean-up failed:', err instanceof Error ? err.message : err))
+  void clearProblems()
+  setInterval(clearProblems, 24 * 60 * 60 * 1000).unref()
   const remindTimes = () =>
     withClient((client) => remindOldTimes(client)).catch((err) => console.warn('Times reminder failed:', err instanceof Error ? err.message : err))
   void remindTimes()

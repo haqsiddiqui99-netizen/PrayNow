@@ -62,6 +62,7 @@ export default function AdminLayout() {
       <Stack.Screen name="donations" options={{ title: 'Donations' }} />
       <Stack.Screen name="feedback" options={{ title: 'Feedback' }} />
       <Stack.Screen name="old-times" options={{ title: 'Old times' }} />
+      <Stack.Screen name="app-problems" options={{ title: 'App problems' }} />
       <Stack.Screen name="password-resets" options={{ title: 'Password resets' }} />
       <Stack.Screen name="mosque-list" options={{ title: 'Mosque list' }} />
       <Stack.Screen name="managers" options={{ title: t('owner.admins') }} />

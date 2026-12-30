@@ -20,6 +20,7 @@ export const TYPE_LABEL: Record<AppNotification['type'], TranslationKey> = {
   itikaf: 'inbox.typeItikaf',
   itikaf_request: 'inbox.typeItikaf',
   times_check: 'inbox.typeTimings',
+  app_problem: 'inbox.typeProblem',
 }
 
 type RoleUser = Parameters<typeof isAppAdmin>[0]
@@ -33,6 +34,7 @@ export function notificationHref(item: { type: string; mosqueId: string | null }
   if (item.type === 'itikaf_request' && isMosqueAdmin(user) && !isAppAdmin(user)) return '/(tabs)/my-mosque'
   if (item.type === 'itikaf_request' && isAppAdmin(user) && item.mosqueId) return `/admin/mosque/${item.mosqueId}`
   if (item.type === 'times_check' && isMosqueAdmin(user)) return item.mosqueId ? `/admin/mosque/${item.mosqueId}` : '/admin/my-mosques'
+  if (item.type === 'app_problem') return isAppAdmin(user) ? '/admin/app-problems' : null
   if (item.type === 'receipt') return '/donations'
   if (item.type === 'donation' || item.type === 'pay_details') return isAppAdmin(user) ? '/admin/donations' : '/(tabs)/my-mosque'
   if (item.mosqueId) return `/mosque/${item.mosqueId}`
