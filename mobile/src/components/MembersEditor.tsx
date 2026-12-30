@@ -3,8 +3,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { paperColors } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
-import type { TranslationKey } from '@/src/i18n/translations'
-import { blankEditorMember, MEMBER_ROLES, type EditorMember, type Gender } from '@/src/utils/members'
+import { blankEditorMember, MEMBER_ROLES, memberRoleName, toggleMemberRole, type EditorMember, type Gender } from '@/src/utils/members'
 
 const GENDERS: Gender[] = ['male', 'female']
 
@@ -24,9 +23,6 @@ export function MembersEditor({
   const { t } = useLanguage()
   const paper = paperColors(mode)
 
-  const roleLabel = (role: string) =>
-    role === 'imam' ? t('mosque.imam') : role === 'moazzin' ? t('mosque.moazzin') : t(`committee.role.${role}` as TranslationKey)
-
   const update = (index: number, patch: Partial<EditorMember>) =>
     onChange(members.map((m, i) => (i === index ? { ...m, ...patch } : m)))
 
@@ -41,7 +37,7 @@ export function MembersEditor({
   return (
     <View style={styles.wrap}>
       <Text style={styles.title}>{t('members.title')}</Text>
-      <Text style={styles.hint}>{t('members.orderHint')}</Text>
+      <Text style={styles.hint}>{t('members.orderHint')} {t('members.rolesHint')}</Text>
       <View style={styles.card}>
         {members.map((member, index) => (
           <View key={index} style={[styles.row, index > 0 && styles.rowBorder]}>
@@ -68,17 +64,19 @@ export function MembersEditor({
             </View>
 
             <View style={styles.inputs}>
+              <Text style={styles.picked}>{member.roles.map((role) => memberRoleName(role, t)).join(' · ')}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                 {MEMBER_ROLES.map((key) => {
-                  const on = member.role === key
+                  const on = member.roles.includes(key)
                   return (
                     <Pressable
                       key={key}
-                      onPress={() => update(index, { role: key })}
+                      onPress={() => update(index, { roles: toggleMemberRole(member.roles, key) })}
                       style={[styles.chip, on && styles.chipOn]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: on }}>
-                      <Text style={[styles.chipText, on && styles.chipTextOn]}>{roleLabel(key)}</Text>
+                      accessibilityRole="checkbox"
+                      aria-checked={on}>
+                      {on ? <Ionicons name="checkmark" size={13} color={paper.onInk} /> : null}
+                      <Text style={[styles.chipText, on && styles.chipTextOn]}>{memberRoleName(key, t)}</Text>
                     </Pressable>
                   )
                 })}
@@ -163,8 +161,12 @@ const useStyles = makeStyles(({ mode }) => {
     arrow: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: paper.chip },
     arrowOff: { opacity: 0.35 },
     inputs: { flex: 1, gap: 8, minWidth: 0 },
+    picked: { fontFamily: 'Figtree_700Bold', fontSize: 13, lineHeight: 18, color: paper.ink, marginTop: 4 },
     chips: { gap: 6, paddingVertical: 2 },
     chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
       paddingHorizontal: 11,
       paddingVertical: 6,
       borderRadius: 999,

@@ -6,9 +6,24 @@ export const ADMIN_ROLES = ['imam', 'moazzin', ...COMMITTEE_ROLES, 'other'] as c
 
 export type AdminRole = (typeof ADMIN_ROLES)[number]
 
-/** Translated role, or '' when none has been chosen yet. */
-export function adminRoleLabel(role: string | null | undefined, t: (key: TranslationKey) => string) {
-  if (!role || !ADMIN_ROLES.includes(role as AdminRole)) return ''
+/** An admin's roles are saved as one text separated by commas, e.g. "imam,secretary". */
+export const splitRoles = (roles: string | null | undefined) => ADMIN_ROLES.filter((role) => (roles ?? '').split(',').includes(role))
+
+/** Adds or takes off one role, in the usual order. The last one stays, as an admin always has a role. */
+export function toggleRole(roles: string, role: AdminRole) {
+  const now = splitRoles(roles)
+  const next = ADMIN_ROLES.filter((r) => (r === role ? !now.includes(r) : now.includes(r)))
+  return (next.length ? next : now).join(',')
+}
+
+/** Translated roles, or '' when none has been chosen yet. */
+export function adminRoleLabel(roles: string | null | undefined, t: (key: TranslationKey) => string) {
+  return splitRoles(roles)
+    .map((role) => oneRoleLabel(role, t))
+    .join(', ')
+}
+
+function oneRoleLabel(role: AdminRole, t: (key: TranslationKey) => string) {
   if (role === 'imam') return t('mosque.imam')
   if (role === 'moazzin') return t('mosque.moazzin')
   if (role === 'other') return t('manage.roleOther')

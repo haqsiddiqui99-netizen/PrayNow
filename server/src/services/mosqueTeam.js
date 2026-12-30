@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { tell, unassignMosque } from './adminChanges.js'
-import { ADMIN_ROLES, tenDigits } from './mosqueAdmins.js'
+import { cleanRoles, tenDigits } from './mosqueAdmins.js'
 import { TEAM_PERMISSIONS, cleanPermissions, defaultPermissions, permissionsOf, savedPermissions } from './mosquePermissions.js'
 
 const MAX_TEAM = 20
@@ -57,10 +57,10 @@ const firstWord = (name) => String(name || '').trim().toLowerCase().split(/\s+/)
 export async function addMember(client, mosqueDbId, actor, body) {
   const name = String(body?.fullName || '').trim().slice(0, 120)
   const mobile = tenDigits(body?.mobile)
-  const role = body?.role
+  const role = cleanRoles(body?.role)
   if (!name) return fail('Enter their full name', 400, 'name')
   if (mobile.length !== 10) return fail('Enter a 10-digit mobile number', 400, 'mobile')
-  if (!ADMIN_ROLES.includes(role)) return fail('Choose their role', 400, 'role')
+  if (!role) return fail('Choose their role', 400, 'role')
   const { rows: size } = await client.query('SELECT user_id FROM mosque_assignments WHERE mosque_id = $1', [mosqueDbId])
   if (size.length >= MAX_TEAM) return fail(`A mosque can have up to ${MAX_TEAM} admins`)
 
@@ -119,12 +119,13 @@ async function changeable(client, mosqueDbId, actor, userId) {
 export async function updateMember(client, mosqueDbId, actor, userId, body) {
   const { row, ...problem } = await changeable(client, mosqueDbId, actor, userId)
   if (!row) return problem
-  if (!ADMIN_ROLES.includes(body?.role)) return fail('Choose their role')
+  const role = cleanRoles(body?.role)
+  if (!role) return fail('Choose their role')
   if (!Array.isArray(body?.permissions)) return fail('Choose what they can do')
   const before = permissionsOf(row)
   const next = [...forTeam(body.permissions), ...(before.includes('donations') ? ['donations'] : [])]
   await client.query(`UPDATE mosque_assignments SET role_at_mosque = $3, permissions = $4 WHERE user_id = $1 AND mosque_id = $2`, [
-    row.id, mosqueDbId, body.role, savedPermissions(next),
+    row.id, mosqueDbId, role, savedPermissions(next),
   ])
   if (savedPermissions(before) !== savedPermissions(next)) {
     const mosque = await nameOfMosque(client, mosqueDbId)
@@ -164,8 +165,9 @@ export async function askDonations(client, mosqueDbId, actor, userId) {
 export async function setAccess(client, mosqueDbId, userId, body) {
   const row = await memberRow(client, mosqueDbId, userId)
   if (!row) return fail('This person is not an admin of this mosque', 404)
-  const { role, permissions, isMain, declineDonations } = body || {}
-  if (role !== undefined && !ADMIN_ROLES.includes(role)) return fail('Choose their role')
+  const { permissions, isMain, declineDonations } = body || {}
+  const role = body?.role === undefined ? undefined : cleanRoles(body.role)
+  if (role === '') return fail('Choose their role')
   if (permissions !== undefined && !Array.isArray(permissions)) return fail('Choose what they can do')
   if (role === undefined && permissions === undefined && typeof isMain !== 'boolean' && declineDonations !== true) return fail('Choose their role')
   const before = permissionsOf(row)

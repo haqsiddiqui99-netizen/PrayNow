@@ -21,7 +21,19 @@ const ROLE_DEFAULTS: Record<string, Permission[]> = {
   treasurer: ['board', 'donations'],
 }
 
-export const defaultPermissions = (role: string): Permission[] => ROLE_DEFAULTS[role] ?? ['board']
+/** Everything that any of the roles needs. `roles` is one role or several separated by commas. */
+export function defaultPermissions(roles: string): Permission[] {
+  const wanted = roles.split(',').flatMap((role) => ROLE_DEFAULTS[role] ?? ['board'])
+  return PERMISSIONS.filter((p) => wanted.includes(p))
+}
+
+/** The switches after the roles change. Ones that were set by hand for this person stay as they are. */
+export function permissionsAfter(before: string, after: string, current: Permission[]): Permission[] {
+  const next = defaultPermissions(after)
+  if (!before) return next
+  const usual = defaultPermissions(before)
+  return PERMISSIONS.filter((p) => (usual.includes(p) === next.includes(p) || current.includes(p) !== usual.includes(p) ? current.includes(p) : next.includes(p)))
+}
 
 /** The main admin always has everything except Donations, which stays a switch of its own. */
 export const withMain = (permissions: Permission[]) => PERMISSIONS.filter((p) => p !== 'donations' || permissions.includes(p))

@@ -13,8 +13,8 @@ import { useTheme } from '@/src/context/ThemeContext'
 import { AdminRowError, createMosqueAdmins, fetchAdminUsers, fetchManagerMosques, type AdminUserRow } from '@/src/services/api'
 import type { Mosque } from '@/src/types'
 import { adminLoginText, makePassword } from '@/src/utils/adminLogin'
-import { defaultPermissions, withMain, type Permission } from '@/src/utils/adminAccess'
-import { adminRoleLabel, type AdminRole } from '@/src/utils/adminRoles'
+import { permissionsAfter, withMain, type Permission } from '@/src/utils/adminAccess'
+import { adminRoleLabel } from '@/src/utils/adminRoles'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { pinOf, searchWords } from '@/src/utils/mosqueSearch'
 import { isAppAdmin } from '@/src/utils/roles'
@@ -31,8 +31,8 @@ function tenDigits(value: string) {
 }
 
 type RowErrors = { name?: string; mobile?: string; role?: string; password?: string }
-type Row = { key: number; name: string; mobile: string; role: AdminRole | ''; password: string; permissions: Permission[]; isMain: boolean; show: boolean; errors: RowErrors }
-type Created = { name: string; mobile: string; role: AdminRole; password: string }
+type Row = { key: number; name: string; mobile: string; role: string; password: string; permissions: Permission[]; isMain: boolean; show: boolean; errors: RowErrors }
+type Created = { name: string; mobile: string; role: string; password: string }
 
 const blankRow = (key: number): Row => ({ key, name: '', mobile: '', role: '', password: '', permissions: [], isMain: false, show: false, errors: {} })
 
@@ -404,7 +404,7 @@ export default function AddMosqueAdminScreen() {
                 </Field>
                 <Field label={t('owner.adm.role')} error={row.errors.role}>
                   <AdminRoleField value={row.role} bad={Boolean(row.errors.role)} onPick={(role) =>
-                    updateRow(row.key, { role, permissions: row.isMain ? withMain(row.permissions) : defaultPermissions(role) })
+                    updateRow(row.key, { role, permissions: row.isMain ? withMain(row.permissions) : permissionsAfter(row.role, role, row.permissions) })
                   } />
                 </Field>
                 <Field label={t('owner.password')} error={row.errors.password}>

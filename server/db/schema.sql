@@ -94,8 +94,11 @@ CREATE TABLE IF NOT EXISTS mosque_assignments (
   PRIMARY KEY (user_id, mosque_id)
 );
 
--- What this admin is at the mosque (imam, moazzin, secretary…). It only suggests permissions; '' until the owner picks one.
-ALTER TABLE mosque_assignments ADD COLUMN IF NOT EXISTS role_at_mosque VARCHAR(32) NOT NULL DEFAULT '';
+-- What this admin is at the mosque: one or more of imam, moazzin, secretary… separated by commas.
+-- It only suggests permissions; '' until the owner picks one.
+ALTER TABLE mosque_assignments ADD COLUMN IF NOT EXISTS role_at_mosque VARCHAR(255) NOT NULL DEFAULT '';
+-- It was 32 letters long, enough for one role.
+ALTER TABLE mosque_assignments ALTER COLUMN role_at_mosque TYPE VARCHAR(255);
 -- What they may do: azan, messages, times, board, donations, separated by commas. NULL is everything (admins from before permissions).
 ALTER TABLE mosque_assignments ADD COLUMN IF NOT EXISTS permissions VARCHAR(80);
 -- The one person who manages this mosque's team. Only the app owner chooses them.

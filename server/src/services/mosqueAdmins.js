@@ -6,6 +6,12 @@ import { COMMITTEE_ROLES, resolveMosqueDbId } from './mosques.js'
 /** What a mosque admin is at their mosque. It fills in their first permissions; the switches decide. */
 export const ADMIN_ROLES = ['imam', 'moazzin', ...COMMITTEE_ROLES, 'other']
 
+/** One role or several separated by commas, each once and in the usual order. '' when any of them is unknown. */
+export function cleanRoles(value) {
+  const picked = typeof value === 'string' ? value.split(',').map((role) => role.trim()) : []
+  return picked.every((role) => ADMIN_ROLES.includes(role)) ? ADMIN_ROLES.filter((role) => picked.includes(role)).join(',') : ''
+}
+
 const MAX_ADMINS = 20
 
 /** "I manage a mosque" requests use their own, older role names. */
@@ -47,14 +53,15 @@ export async function createMosqueAdmins(client, { mosqueIds, admins }) {
     const password = String(row?.password || '').trim()
     if (!name) return bad('name', 'Enter their full name')
     if (mobile.length !== 10) return bad('mobile', 'Enter a 10-digit mobile number')
-    if (!ADMIN_ROLES.includes(row?.role)) return bad('role', 'Choose their role')
+    const role = cleanRoles(row?.role)
+    if (!role) return bad('role', 'Choose their role')
     if (password.length < 6) return bad('password', 'Password must be at least 6 characters')
     if (clean.some((c) => c.mobile === mobile)) return bad('mobile', 'This mobile number is used twice')
     const { rows: existing } = await client.query(`SELECT id FROM users WHERE mobile = $1`, [mobile])
     if (existing.length) return bad('mobile', 'Mobile number already registered', 409)
     clean.push({
-      name, mobile, role: row.role, isMain: row.isMain === true, hash: await bcrypt.hash(password, 10),
-      permissions: savedPermissions(Array.isArray(row.permissions) ? row.permissions : defaultPermissions(row.role)),
+      name, mobile, role, isMain: row.isMain === true, hash: await bcrypt.hash(password, 10),
+      permissions: savedPermissions(Array.isArray(row.permissions) ? row.permissions : defaultPermissions(role)),
     })
   }
 

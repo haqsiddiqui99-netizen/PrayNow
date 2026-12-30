@@ -10,7 +10,7 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { addTeamMember, askForDonations, fetchTeam, removeTeamMember, updateTeamMember, type TeamMember } from '@/src/services/mosqueTeam'
 import type { Mosque } from '@/src/types'
-import { defaultPermissions, permissionLabel, type Permission } from '@/src/utils/adminAccess'
+import { permissionLabel, permissionsAfter, type Permission } from '@/src/utils/adminAccess'
 import { adminLoginText, makePassword } from '@/src/utils/adminLogin'
 import { adminRoleLabel } from '@/src/utils/adminRoles'
 
@@ -104,11 +104,15 @@ export function MosqueTeamManager({ mosque }: { mosque: Mosque }) {
     void Linking.openURL(`${whatsappUrl(person.mobile)}?text=${encodeURIComponent(text)}`)
   }
 
+  /** Donations stays as it was: only the app owner changes it. */
   const pickRole = (role: string, keep: Permission[] = []) =>
-    setDraft({
+    setDraft((prev) => ({
       role,
-      permissions: [...defaultPermissions(role).filter((p) => p !== 'donations'), ...(keep.includes('donations') ? (['donations'] as const) : [])],
-    })
+      permissions: [
+        ...permissionsAfter(prev.role, role, prev.permissions).filter((p) => p !== 'donations'),
+        ...(keep.includes('donations') ? (['donations'] as const) : []),
+      ],
+    }))
 
   return (
     <View>

@@ -33,7 +33,7 @@ import type { TranslationKey } from '@/src/i18n/translations'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { adminLoginText, makePassword } from '@/src/utils/adminLogin'
-import { PERMISSIONS, defaultPermissions, permissionLabel, withMain, type Permission } from '@/src/utils/adminAccess'
+import { PERMISSIONS, permissionLabel, permissionsAfter, withMain, type Permission } from '@/src/utils/adminAccess'
 import { adminRoleLabel } from '@/src/utils/adminRoles'
 import { pinOf, searchWords } from '@/src/utils/mosqueSearch'
 import { isAppAdmin } from '@/src/utils/roles'
@@ -542,7 +542,7 @@ export default function ManagersScreen() {
                                   setDraft((prev) => ({
                                     ...prev,
                                     role: next,
-                                    permissions: prev.isMain ? withMain(prev.permissions) : defaultPermissions(next),
+                                    permissions: prev.isMain ? withMain(prev.permissions) : permissionsAfter(prev.role, next, prev.permissions),
                                   }))
                                 }
                               />

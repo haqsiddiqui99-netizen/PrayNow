@@ -17,8 +17,14 @@ const ROLE_DEFAULTS = {
   treasurer: ['board', 'donations'],
 }
 
-/** Starting settings for a role. Every role that is not listed gets the mosque board only. */
-export const defaultPermissions = (role) => ROLE_DEFAULTS[role] || ['board']
+/**
+ * Starting settings for a role, or for several separated by commas: everything any of them needs.
+ * A role that is not listed gets the mosque board only.
+ */
+export function defaultPermissions(roles) {
+  const wanted = String(roles || '').split(',').flatMap((role) => ROLE_DEFAULTS[role] || ['board'])
+  return PERMISSIONS.filter((p) => wanted.includes(p))
+}
 
 export const cleanPermissions = (list) => PERMISSIONS.filter((p) => Array.isArray(list) && list.includes(p))
 export const savedPermissions = (list) => cleanPermissions(list).join(',')

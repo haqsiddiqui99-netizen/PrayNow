@@ -167,7 +167,7 @@ export function StaffPersonRow({
         <Text style={name ? styles.name : styles.nameEmpty} numberOfLines={1}>
           {name || t('mosque.nameUnlisted')}
         </Text>
-        <Text style={styles.meta} numberOfLines={1}>
+        <Text style={styles.meta} numberOfLines={2}>
           {meta}
         </Text>
         <View style={styles.mobileRow}>
