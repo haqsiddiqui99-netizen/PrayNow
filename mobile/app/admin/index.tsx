@@ -9,6 +9,7 @@ import { useTheme } from '@/src/context/ThemeContext'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { fetchAdminCorrections, fetchAdminMosqueRequests, fetchFeedback, fetchManagerMosques } from '@/src/services/api'
 import { fetchDonationOverview } from '@/src/services/donations'
+import { fetchPasswordResets } from '@/src/services/passwordReset'
 import type { Mosque } from '@/src/types'
 import { isPlainSunni, madhabIdOf, MOSQUE_MADHAB_OPTIONS, mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 import { isAppAdmin, isMosqueAdmin } from '@/src/utils/roles'
@@ -19,6 +20,7 @@ type Href =
   | '/admin/mosque-requests'
   | '/admin/corrections'
   | '/admin/feedback'
+  | '/admin/password-resets'
   | '/admin/donations'
   | '/admin/managers'
   | '/admin/users'
@@ -47,6 +49,7 @@ export default function AdminIndex() {
   const [pendingRequests, setPendingRequests] = useState<number | null>(null)
   const [pendingFixes, setPendingFixes] = useState<number | null>(null)
   const [newFeedback, setNewFeedback] = useState<number | null>(null)
+  const [resets, setResets] = useState<number | null>(null)
   const [payDetails, setPayDetails] = useState<number | null>(null)
   const [mosques, setMosques] = useState<Mosque[] | null>(null)
 
@@ -76,6 +79,9 @@ export default function AdminIndex() {
       let alive = true
       fetchFeedback('new')
         .then((result) => alive && setNewFeedback(result.newCount))
+        .catch(() => {})
+      fetchPasswordResets()
+        .then((result) => alive && setResets(result.waiting))
         .catch(() => {})
       fetchDonationOverview()
         .then((result) => alive && setPayDetails(result.review.length))
@@ -134,6 +140,14 @@ export default function AdminIndex() {
       icon: 'flag-outline',
       tone: 'warning',
       badge: pendingFixes,
+    },
+    {
+      title: 'Password resets',
+      desc: 'People who forgot their password and need a code from you',
+      href: '/admin/password-resets',
+      icon: 'key-outline',
+      tone: 'warning',
+      badge: resets,
     },
     {
       title: 'Feedback',

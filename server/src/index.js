@@ -15,6 +15,7 @@ import announcementRoutes from './routes/announcements.js'
 import { pruneAnnouncements } from './services/mosqueAnnouncements.js'
 import { announceStartedNeeds } from './services/mosqueNeeds.js'
 import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
+import passwordResetRoutes from './routes/passwordResets.js'
 import mosqueSheetRoutes from './routes/mosqueSheet.js'
 import { ensureDatabaseReady } from './db/ensureReady.js'
 import { isMemoryDatabase, withClient } from './db/pool.js'
@@ -98,6 +99,13 @@ const feedbackLimiter = rateLimit({
   message: { error: 'Too many messages. Please try again in an hour.' },
 })
 
+const resetRequestLimiter = rateLimit({
+  ...limitJson,
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  message: { error: 'Too many requests. Please try again in an hour.' },
+})
+
 app.use(cors({
   origin(origin, callback) {
     if (!origin) return callback(null, true)
@@ -115,6 +123,8 @@ app.use('/api/register', authLimiter)
 app.use('/api/chat', chatLimiter)
 app.use('/api/me', deleteLimiter)
 app.use('/api/me/password', passwordLimiter)
+app.use('/api/password-reset/request', resetRequestLimiter)
+app.use('/api/password-reset/complete', passwordLimiter)
 app.use('/api/halal', halalLimiter)
 app.use('/api/feedback', feedbackLimiter)
 app.use('/api/me/admin-request', adminRequestLimiter)
@@ -141,6 +151,7 @@ app.use('/api', feedbackRoutes)
 app.use('/api', donationRoutes)
 app.use('/api', announcementRoutes)
 app.use('/api', mosqueSheetRoutes)
+app.use('/api', passwordResetRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)
