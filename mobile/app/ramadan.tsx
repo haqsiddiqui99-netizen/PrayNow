@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MoonTag } from '@/src/components/EidParts'
 import { PageHeader } from '@/src/components/PageHeader'
+import { IftarNear } from '@/src/components/RamadanBoardParts'
 import { MyFasts } from '@/src/components/RamadanParts'
 import { paperColors } from '@/src/constants/theme'
 import { useCityPrayer } from '@/src/context/CityPrayerContext'
@@ -139,6 +140,8 @@ export default function RamadanScreen() {
         </View>
 
         <MyFasts />
+
+        <IftarNear mosques={mosques} today={today} />
 
         <View style={styles.card}>
           <Text style={styles.title}>{t('ramadan.taraweehNear')}</Text>

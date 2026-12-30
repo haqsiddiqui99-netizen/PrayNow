@@ -17,6 +17,8 @@ import { announceStartedNeeds } from './services/mosqueNeeds.js'
 import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
 import passwordResetRoutes from './routes/passwordResets.js'
 import eidRoutes from './routes/eid.js'
+import ramadanBoardRoutes from './routes/ramadanBoard.js'
+import { pruneItikaf } from './services/ramadanBoard.js'
 import mosqueSheetRoutes from './routes/mosqueSheet.js'
 import { ensureDatabaseReady } from './db/ensureReady.js'
 import { isMemoryDatabase, withClient } from './db/pool.js'
@@ -85,6 +87,14 @@ const passwordLimiter = rateLimit({
   skip: (req) => req.method !== 'POST',
   message: { error: 'Too many attempts. Try again in a few minutes.' },
 })
+// Many people may ask over the same mosque Wi-Fi.
+const itikafLimiter = rateLimit({
+  ...limitJson,
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  skip: (req) => req.method !== 'POST',
+  message: { error: 'Too many requests. Please try again in an hour.' },
+})
 const halalLimiter = rateLimit({
   ...limitJson,
   windowMs: 60 * 1000,
@@ -127,6 +137,7 @@ app.use('/api/me/password', passwordLimiter)
 app.use('/api/password-reset/request', resetRequestLimiter)
 app.use('/api/password-reset/complete', passwordLimiter)
 app.use('/api/halal', halalLimiter)
+app.use('/api/itikaf', itikafLimiter)
 app.use('/api/feedback', feedbackLimiter)
 app.use('/api/me/admin-request', adminRequestLimiter)
 app.use('/api/me/admin-changes', adminChangeLimiter)
@@ -154,6 +165,7 @@ app.use('/api', announcementRoutes)
 app.use('/api', mosqueSheetRoutes)
 app.use('/api', passwordResetRoutes)
 app.use('/api', eidRoutes)
+app.use('/api', ramadanBoardRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)
@@ -177,6 +189,10 @@ const server = app.listen(port, host, () => {
     }).catch((err) => console.warn('Screenshot clean-up failed:', err instanceof Error ? err.message : err))
   void clearScreenshots()
   setInterval(clearScreenshots, 24 * 60 * 60 * 1000).unref()
+  const clearItikaf = () =>
+    withClient(pruneItikaf).catch((err) => console.warn('Itikaf clean-up failed:', err instanceof Error ? err.message : err))
+  void clearItikaf()
+  setInterval(clearItikaf, 24 * 60 * 60 * 1000).unref()
   const clearAnnouncements = () =>
     withClient(pruneAnnouncements).catch((err) => console.warn('Announcement clean-up failed:', err instanceof Error ? err.message : err))
   void clearAnnouncements()

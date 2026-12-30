@@ -23,8 +23,8 @@ function show(data: EidNow, at: number) {
 }
 
 /** Shows an answer the server just gave, everywhere at once, and keeps it for when there is no internet. */
-export function publishEid({ eid, next, mosques, ramadan }: EidNow) {
-  const data = { eid, next, mosques, ramadan }
+export function publishEid({ eid, next, mosques, ramadan, boards }: EidNow) {
+  const data = { eid, next, mosques, ramadan, boards }
   show(data, Date.now())
   void AsyncStorage.setItem(CACHE_KEY, JSON.stringify(data)).catch(() => {})
 }

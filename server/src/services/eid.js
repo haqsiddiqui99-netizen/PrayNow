@@ -1,6 +1,7 @@
 import { upiInText } from './bankAccount.js'
 import { moonDates, saveMoonDate } from './moonDates.js'
 import { notifyMosqueSubscribers, notifyUsers } from './notifications.js'
+import { listBoards } from './ramadanBoard.js'
 
 const MAX_JAMATS = 6
 export const EID_NAME = { fitr: 'Eid al-Fitr', adha: 'Eid al-Adha' }
@@ -45,10 +46,11 @@ export async function listEidTimes(client, eidKey) {
   return rows.map(timesFromRow)
 }
 
-/** The public answer: this Eid, the mosques that added their times, and the dates of Ramadan. */
+/** The public answer: this Eid, the mosques that added their times, the dates of Ramadan, and what mosques offer in it. */
 export async function eidNow(client) {
-  const { eid, nextEid, ramadan } = await moonDates(client)
-  return { eid, next: nextEid, ramadan, mosques: eid ? await listEidTimes(client, eid.key) : [] }
+  const moon = await moonDates(client)
+  const { eid, nextEid, ramadan } = moon
+  return { eid, next: nextEid, ramadan, mosques: eid ? await listEidTimes(client, eid.key) : [], boards: await listBoards(client, moon) }
 }
 
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n] || 'th'}`

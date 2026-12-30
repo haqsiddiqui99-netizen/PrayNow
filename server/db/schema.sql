@@ -277,7 +277,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   mosque_id   UUID REFERENCES mosques(id) ON DELETE SET NULL,
-  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset')),
+  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request')),
   title       VARCHAR(255) NOT NULL,
   body        TEXT NOT NULL DEFAULT '',
   voice_note_id UUID,
@@ -504,7 +504,7 @@ CREATE INDEX IF NOT EXISTS idx_mosque_needs_mosque ON mosque_needs(mosque_id, st
 -- Existing installs: widen the notification types for correction, janaza and mosque request alerts.
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
-  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset'));
+  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request'));
 
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS facilities TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS timings TEXT NOT NULL DEFAULT '';
@@ -774,3 +774,35 @@ CREATE TABLE IF NOT EXISTS mosque_eid_times (
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (mosque_id, eid_key)
 );
+
+-- What a mosque offers in Ramadan. 0, 'none' and '' mean not shown. `iftar_days` is weekdays such as '05' (Sunday and Friday).
+CREATE TABLE IF NOT EXISTS mosque_ramadan (
+  mosque_id     UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  ramadan_key   VARCHAR(16) NOT NULL,
+  fitrah        INTEGER NOT NULL DEFAULT 0,
+  khatam_night  INTEGER NOT NULL DEFAULT 0,
+  iftar         VARCHAR(8) NOT NULL DEFAULT 'none',
+  iftar_days    VARCHAR(7) NOT NULL DEFAULT '',
+  iftar_for     VARCHAR(12) NOT NULL DEFAULT 'all',
+  iftar_note    VARCHAR(200) NOT NULL DEFAULT '',
+  itikaf        VARCHAR(8) NOT NULL DEFAULT 'none',
+  itikaf_places INTEGER NOT NULL DEFAULT 0,
+  itikaf_note   VARCHAR(200) NOT NULL DEFAULT '',
+  updated_by    UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (mosque_id, ramadan_key)
+);
+
+-- People asking a mosque for an itikaf place. One open request each. Deleted after Eid.
+CREATE TABLE IF NOT EXISTS itikaf_requests (
+  id            UUID PRIMARY KEY,
+  mosque_id     UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  ramadan_key   VARCHAR(16) NOT NULL,
+  user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  stay          VARCHAR(8) NOT NULL,
+  note          VARCHAR(200) NOT NULL DEFAULT '',
+  status        VARCHAR(12) NOT NULL DEFAULT 'waiting',
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_itikaf_requests_mosque ON itikaf_requests(mosque_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_itikaf_requests_open ON itikaf_requests(user_id) WHERE status <> 'declined';

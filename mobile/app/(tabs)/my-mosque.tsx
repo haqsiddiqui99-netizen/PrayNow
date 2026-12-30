@@ -16,6 +16,7 @@ import { GradientFill } from '@/src/components/GradientFill'
 import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MosqueAnnouncement } from '@/src/components/MosqueAnnouncement'
 import { EidTimesManager } from '@/src/components/EidTimesManager'
+import { RamadanBoardManager } from '@/src/components/RamadanBoardManager'
 import { MosqueCorrectionsManager } from '@/src/components/MosqueCorrectionsManager'
 import { MosqueEventsManager } from '@/src/components/MosqueEventsManager'
 import { MosqueJanazaManager } from '@/src/components/MosqueJanazaManager'
@@ -602,6 +603,8 @@ export default function MyMosqueTab() {
           ) : null}
 
           {mayTimes ? <EidTimesManager key={`eid-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
+
+          {mayBoard ? <RamadanBoardManager key={`ramadan-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
 
           {mayDonations ? <MosqueDonationsManager key={`donations-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
 

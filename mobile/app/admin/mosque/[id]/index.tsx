@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native'
 import { EidTimesManager } from '@/src/components/EidTimesManager'
+import { RamadanBoardManager } from '@/src/components/RamadanBoardManager'
 import { MosqueAdminTimingsTable } from '@/src/components/MosqueAdminTimingsTable'
 import { AzanDoneNotice, GiveAgainButton, GiveAgainDialog } from '@/src/components/AzanDone'
 import { OnAirNotice } from '@/src/components/OnAirNotice'
@@ -139,6 +140,7 @@ export default function MosqueHubScreen() {
       </Pressable> : null}
 
       {can(mosque, 'times') ? <EidTimesManager mosqueId={String(mosque.id)} Box={EidBox} /> : null}
+      {can(mosque, 'board') ? <RamadanBoardManager key={String(mosque.id)} mosqueId={String(mosque.id)} Box={EidBox} /> : null}
 
       <Text style={styles.sectionLabel}>{t('stats.title')}</Text>
       <MosqueStatsCard mosqueId={String(mosque.id)} />

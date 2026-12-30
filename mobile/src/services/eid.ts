@@ -1,4 +1,5 @@
 import { apiRequest } from '@/src/services/api'
+import type { MosqueBoard } from '@/src/services/ramadanBoard'
 
 /** `date` and `expected` are days such as "2027-03-10". `date` is the confirmed one once the moon is sighted. */
 export type Eid = {
@@ -25,7 +26,7 @@ export type RamadanDates = {
 export type EidTimes = { mosqueId: string; jamats: string[]; place: string; note: string }
 
 /** `eid` is set only from 10 days before until Eid day. `next` is the coming one at any time of year. */
-export type EidNow = { eid: Eid | null; next: Eid | null; mosques: EidTimes[]; ramadan?: RamadanDates | null }
+export type EidNow = { eid: Eid | null; next: Eid | null; mosques: EidTimes[]; ramadan?: RamadanDates | null; boards?: MosqueBoard[] }
 
 export const fetchEid = () => apiRequest<EidNow>('GET', '/eid')
 
