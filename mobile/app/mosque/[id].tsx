@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MosqueCard } from '@/src/components/MosqueCard'
 import { MosqueEidCard } from '@/src/components/EidParts'
+import { MosqueClassesCard } from '@/src/components/ClassParts'
 import { MosqueRamadanCard } from '@/src/components/RamadanBoardParts'
 import { TimeQuestion } from '@/src/components/TimesCheck'
 import { MosqueNeedsSection } from '@/src/components/MosqueNeeds'
@@ -89,6 +90,8 @@ export default function MosqueDetailScreen() {
         />
         <MosqueEidCard mosque={mosque} />
         <MosqueRamadanCard key={mosque.id} mosqueId={mosque.id} />
+
+        <MosqueClassesCard key={`classes-${mosque.id}`} mosque={mosque} />
 
         <MosqueStaffSection mosque={mosque} />
 

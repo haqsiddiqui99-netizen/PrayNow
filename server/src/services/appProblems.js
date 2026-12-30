@@ -12,7 +12,7 @@ const WEB_GRACE_MS = 24 * 60 * 60 * 1000
 
 const PAGE_NAMES = {
   '': 'Home', index: 'Home', login: 'Sign in', 'mosque/[id]': 'Mosque page', 'live-azan': 'Azan', halal: 'Halal', duas: 'Duas', more: 'More',
-  qibla: 'Qibla', 'my-mosque': 'My mosque', jamaats: 'Jamaats near you', eid: 'Eid', ramadan: 'Ramadan', quran: 'Quran', tracker: 'Prayer tracker',
+  qibla: 'Qibla', 'my-mosque': 'My mosque', jamaats: 'Jamaats near you', classes: 'Quran classes', eid: 'Eid', ramadan: 'Ramadan', quran: 'Quran', tracker: 'Prayer tracker',
   calendar: 'Calendar', zakat: 'Zakat', donations: 'My donations', notifications: 'Notifications', help: 'Help', about: 'About', app: 'Whole app',
 }
 const pageName = (page) => PAGE_NAMES[page] ?? (page.startsWith('admin') ? `Admin: ${page.slice(6) || 'home'}` : page)

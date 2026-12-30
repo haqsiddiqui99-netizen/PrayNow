@@ -298,6 +298,17 @@ export function MoreFeed({
           ))}
         </Animated.View>
 
+        <Animated.View entering={FadeInDown.duration(280).delay(170)}>
+          <Pressable onPress={() => router.push('/classes')} accessibilityRole="button" style={[styles.card, styles.qibla]}>
+            <IconChip icon="school-outline" size={42} bg={paper.chip} fg={paper.ink} />
+            <View style={styles.flex}>
+              <Text style={styles.rowTitle}>{t('class.near')}</Text>
+              <Text style={styles.rowSub}>{t('class.nearSub')}</Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={20} color={paper.muted} />
+          </Pressable>
+        </Animated.View>
+
         {managePrompt && manageHidden === false ? (
           <Animated.View entering={FadeInDown.duration(280).delay(180)}>
             <ManageMosqueCard onHide={() => setManageHidden(true)} />

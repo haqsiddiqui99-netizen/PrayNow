@@ -21,6 +21,8 @@ export const TYPE_LABEL: Record<AppNotification['type'], TranslationKey> = {
   itikaf_request: 'inbox.typeItikaf',
   times_check: 'inbox.typeTimings',
   app_problem: 'inbox.typeProblem',
+  class_place: 'inbox.typeClass',
+  class_request: 'inbox.typeClass',
 }
 
 type RoleUser = Parameters<typeof isAppAdmin>[0]
@@ -31,8 +33,8 @@ export function notificationHref(item: { type: string; mosqueId: string | null }
   if (item.type === 'correction' && isAppAdmin(user)) return '/admin/corrections'
   if (item.type === 'correction' && isMosqueAdmin(user)) return '/(tabs)/my-mosque'
   if (item.type === 'password_reset') return isAppAdmin(user) ? '/admin/password-resets' : null
-  if (item.type === 'itikaf_request' && isMosqueAdmin(user) && !isAppAdmin(user)) return '/(tabs)/my-mosque'
-  if (item.type === 'itikaf_request' && isAppAdmin(user) && item.mosqueId) return `/admin/mosque/${item.mosqueId}`
+  if ((item.type === 'itikaf_request' || item.type === 'class_request') && isMosqueAdmin(user) && !isAppAdmin(user)) return '/(tabs)/my-mosque'
+  if ((item.type === 'itikaf_request' || item.type === 'class_request') && isAppAdmin(user) && item.mosqueId) return `/admin/mosque/${item.mosqueId}`
   if (item.type === 'times_check' && isMosqueAdmin(user)) return item.mosqueId ? `/admin/mosque/${item.mosqueId}` : '/admin/my-mosques'
   if (item.type === 'app_problem') return isAppAdmin(user) ? '/admin/app-problems' : null
   if (item.type === 'receipt') return '/donations'

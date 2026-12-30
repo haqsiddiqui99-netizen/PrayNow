@@ -17,6 +17,8 @@ import { announceStartedNeeds } from './services/mosqueNeeds.js'
 import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
 import passwordResetRoutes from './routes/passwordResets.js'
 import eidRoutes from './routes/eid.js'
+import classRoutes from './routes/classes.js'
+import { pruneClassRequests, remindClasses } from './services/classes.js'
 import appProblemRoutes from './routes/appProblems.js'
 import { pruneProblems } from './services/appProblems.js'
 import mosquePinRoutes from './routes/mosquePins.js'
@@ -192,6 +194,7 @@ app.use('/api', timesCheckRoutes)
 app.use('/api', roadRoutes)
 app.use('/api', mosquePinRoutes)
 app.use('/api', appProblemRoutes)
+app.use('/api', classRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)
@@ -223,6 +226,14 @@ const server = app.listen(port, host, () => {
     withClient(pruneProblems).catch((err) => console.warn('Problem clean-up failed:', err instanceof Error ? err.message : err))
   void clearProblems()
   setInterval(clearProblems, 24 * 60 * 60 * 1000).unref()
+  const clearClassRequests = () =>
+    withClient(pruneClassRequests).catch((err) => console.warn('Class request clean-up failed:', err instanceof Error ? err.message : err))
+  void clearClassRequests()
+  setInterval(clearClassRequests, 24 * 60 * 60 * 1000).unref()
+  const askClasses = () =>
+    withClient((client) => remindClasses(client)).catch((err) => console.warn('Class reminder failed:', err instanceof Error ? err.message : err))
+  void askClasses()
+  setInterval(askClasses, 60 * 60 * 1000).unref()
   const remindTimes = () =>
     withClient((client) => remindOldTimes(client)).catch((err) => console.warn('Times reminder failed:', err instanceof Error ? err.message : err))
   void remindTimes()

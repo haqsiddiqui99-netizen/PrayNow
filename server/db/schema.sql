@@ -277,7 +277,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   mosque_id   UUID REFERENCES mosques(id) ON DELETE SET NULL,
-  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem')),
+  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem', 'class_place', 'class_request')),
   title       VARCHAR(255) NOT NULL,
   body        TEXT NOT NULL DEFAULT '',
   voice_note_id UUID,
@@ -504,7 +504,7 @@ CREATE INDEX IF NOT EXISTS idx_mosque_needs_mosque ON mosque_needs(mosque_id, st
 -- Existing installs: widen the notification types for correction, janaza and mosque request alerts.
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
-  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem'));
+  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem', 'class_place', 'class_request'));
 
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS facilities TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS timings TEXT NOT NULL DEFAULT '';
@@ -871,3 +871,38 @@ CREATE TABLE IF NOT EXISTS app_problem_phones (
   seen_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (problem_id, phone)
 );
+
+-- Quran and maktab classes at a mosque. Hidden when nobody said in 7 months that they still run.
+CREATE TABLE IF NOT EXISTS mosque_classes (
+  id            UUID PRIMARY KEY,
+  mosque_id     UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  kind          VARCHAR(12) NOT NULL,
+  audience      VARCHAR(12) NOT NULL,
+  age_from      INTEGER NOT NULL DEFAULT 0,
+  age_to        INTEGER NOT NULL DEFAULT 0,
+  days          VARCHAR(7) NOT NULL,
+  after_prayer  VARCHAR(10) NOT NULL DEFAULT '',
+  start_time    VARCHAR(10) NOT NULL DEFAULT '',
+  fee           INTEGER NOT NULL DEFAULT 0,
+  note          VARCHAR(200) NOT NULL DEFAULT '',
+  is_full       BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_by    UUID REFERENCES users(id) ON DELETE SET NULL,
+  confirmed_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  reminded_at   TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_mosque_classes_mosque ON mosque_classes(mosque_id);
+
+-- People asking for a place in a class. `age` is the child's, 0 when they ask for themselves; never a child's name.
+CREATE TABLE IF NOT EXISTS class_requests (
+  id            UUID PRIMARY KEY,
+  class_id      UUID NOT NULL REFERENCES mosque_classes(id) ON DELETE CASCADE,
+  user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  age           INTEGER NOT NULL DEFAULT 0,
+  note          VARCHAR(200) NOT NULL DEFAULT '',
+  status        VARCHAR(12) NOT NULL DEFAULT 'waiting',
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  answered_at   TIMESTAMPTZ,
+  UNIQUE (class_id, user_id, age)
+);
+CREATE INDEX IF NOT EXISTS idx_class_requests_user ON class_requests(user_id);
