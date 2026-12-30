@@ -514,7 +514,6 @@ export default function MyMosqueTab() {
             ) : mayAzan && !broadcast.other && announcement.phase === 'idle' ? (
             <View style={styles.liveWrap}>
               <TabLiveButton
-                isLive={broadcast.live}
                 isPlaying={broadcast.live}
                 listeners={listeners}
                 azanTime={selectedTimes.azan}

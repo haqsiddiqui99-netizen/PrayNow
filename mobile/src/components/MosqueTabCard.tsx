@@ -44,10 +44,10 @@ import { mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 import { scriptFontSize } from '@/src/utils/scriptText'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { useEndedAzan, useLiveSession, useMosqueLive } from '@/src/hooks/useLiveAzanSession'
-import { isMosqueLive, refreshLiveSessions } from '@/src/store/liveAzanSessions'
+import { refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { Mosque, PrayerName, TravelMode } from '@/src/types'
 import { fetchLastAzan, type LastAzanRecording } from '@/src/services/api'
-import { getAzanState, subscribeAzan, toggleLastAzan, toggleLiveAzan } from '@/src/utils/azanAudio'
+import { getAzanState, stopAzan, subscribeAzan, toggleLastAzan, toggleLiveAzan } from '@/src/utils/azanAudio'
 import { getJumaSessions } from '@/src/utils/jumaTimings'
 import { openGoogleMaps } from '@/src/utils/maps'
 import { mosqueMessage, shareToWhatsApp } from '@/src/utils/share'
@@ -150,20 +150,19 @@ function prayerIcon(name: PrayerName) {
   return 'moon' as const
 }
 
-type WaveBarProps = { base: number; index: number; active: boolean; color?: string }
+type WaveBarProps = { base: number; index: number; active: boolean }
 
 /** Moving bars change their height on every frame, which phones handle badly, so there they stay still. */
 const WaveBar = memo(function WaveBar(props: WaveBarProps) {
   const btn = useButtonStyles()
   if (LIVE_PILL_MOVES) return <MovingWaveBar {...props} />
-  return <View style={[btn.bar, props.color ? { backgroundColor: props.color } : null, { height: props.base }]} />
+  return <View style={[btn.bar, { height: props.base }]} />
 })
 
 const MovingWaveBar = memo(function MovingWaveBar({
   base,
   index,
   active,
-  color,
 }: WaveBarProps) {
   const btn = useButtonStyles()
   const h = useSharedValue(base)
@@ -187,7 +186,7 @@ const MovingWaveBar = memo(function MovingWaveBar({
     }
   }, [active, base, index, h])
   const style = useAnimatedStyle(() => ({ height: h.value }))
-  return <Animated.View style={[btn.bar, color ? { backgroundColor: color } : null, style]} />
+  return <Animated.View style={[btn.bar, style]} />
 })
 
 const LATE_LIMIT_S = 60 * 60
@@ -252,59 +251,107 @@ function AzanCountdown({ azanTime }: { azanTime: string }) {
 }
 
 type TabLiveButtonProps = {
-  isLive: boolean
   isPlaying: boolean
   onPress: () => void
   listeners?: number
   azanTime?: string
-  /** Shown on the quiet button, e.g. "Maghrib azan is over". */
-  idleHeadline?: string
-  /** The headline is long, so the quiet wave leaves it the room. */
-  idleWide?: boolean
-  /** Shown under the headline, e.g. "Next azan at 8:04 PM". */
-  idleNote?: string
-  /** Shown when a saved azan can be played, e.g. "Play last Maghrib azan". */
-  replayLabel?: string
   title?: string
   icon?: 'play' | 'pause' | 'mic' | 'stop'
   actionLabel?: string
-  /** Shows a countdown to `azanTime` in place of the wave while not live. */
+  /** Shows a countdown to `azanTime` in place of the wave until it plays. */
   countdown?: boolean
 }
 
+type QuietAzanProps = {
+  /** e.g. "Maghrib azan is over". */
+  headline: string
+  /** e.g. "Next azan at 8:04 PM". */
+  note: string
+  /** Set when a saved azan can be played, e.g. "Play last Maghrib azan". */
+  replayLabel?: string
+  /** e.g. "Playing last Maghrib azan". */
+  playingLabel: string
+  playing: boolean
+  onReplay: () => void
+}
+
 /**
- * The quiet and the live look use separate views. Phones can keep old border and background drawing
- * when one view switches between them, which left the button dark the second time a mosque went live.
+ * Shown while no azan is live: the status is only to read, and the saved azan has a button of its own.
+ * It is kept apart from the live button because phones can keep old border and background drawing when
+ * one view switches between the two looks.
  */
-export const TabLiveButton = memo(function TabLiveButton(props: TabLiveButtonProps) {
-  return <LiveButtonBody key={props.isLive || props.title ? 'live' : 'quiet'} {...props} />
+const QuietAzan = memo(function QuietAzan({ headline, note, replayLabel, playingLabel, playing, onReplay }: QuietAzanProps) {
+  const btn = useButtonStyles()
+  const { t, digits, language } = useLanguage()
+  const { mode } = useTheme()
+  const dark = mode === 'dark'
+  const [elapsed, setElapsed] = useState(0)
+
+  useEffect(() => {
+    setElapsed(0)
+    if (!playing) return
+    const id = setInterval(() => setElapsed((s) => s + 1), 1000)
+    return () => clearInterval(id)
+  }, [playing])
+
+  const ink = dark ? '#BDC7E3' : '#6B645A'
+  const actionInk = playing ? (dark ? '#0F1F2E' : '#FFFFFF') : dark ? '#EEF1FA' : '#0F1F2E'
+
+  return (
+    <View style={[btn.quiet, { backgroundColor: dark ? '#18213D' : '#F3F0E8', borderColor: dark ? 'rgba(255,255,255,0.08)' : '#E4DDD0' }]}>
+      <View style={[btn.quietIcon, { backgroundColor: dark ? '#2A3454' : '#E7E2D6' }]}>
+        <Ionicons name="moon-outline" size={18} color={ink} />
+      </View>
+      <View style={btn.textCol} accessible accessibilityLabel={`${headline}. ${playing ? playingLabel : note}`}>
+        <ScriptText numberOfLines={2} style={[btn.quietTitle, { color: dark ? '#C9D0E6' : '#5C564E', fontSize: scriptFontSize(15, language) }]}>
+          {headline}
+        </ScriptText>
+        <ScriptText numberOfLines={2} style={[btn.quietNote, { color: ink }]}>
+          {playing ? playingLabel : note}
+        </ScriptText>
+      </View>
+      {replayLabel ? (
+        <Pressable
+          onPress={(event) => {
+            event?.stopPropagation?.()
+            onReplay()
+          }}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={playing ? playingLabel : replayLabel}
+          accessibilityState={{ selected: playing }}
+          style={({ pressed }) => [
+            btn.replay,
+            playing
+              ? { backgroundColor: dark ? '#EEF1FA' : '#0F1F2E', borderColor: dark ? '#EEF1FA' : '#0F1F2E' }
+              : { backgroundColor: dark ? '#2A3454' : '#FFFFFF', borderColor: dark ? 'rgba(255,255,255,0.16)' : '#D9D2C4' },
+            pressed && { opacity: 0.75 },
+          ]}>
+          <Ionicons name={playing ? 'pause' : 'play'} size={15} color={actionInk} />
+          <ScriptText style={[btn.replayText, { color: actionInk }]} numberOfLines={1}>
+            {playing ? digits(formatElapsed(elapsed)) : t('live.lastAzan')}
+          </ScriptText>
+        </Pressable>
+      ) : null}
+    </View>
+  )
 })
 
-const LiveButtonBody = memo(function LiveButtonBody({
-  isLive,
+/** The bright button: listen to a live azan, or give one. */
+export const TabLiveButton = memo(function TabLiveButton({
   isPlaying,
   onPress,
   listeners = 0,
   azanTime = '',
-  idleHeadline,
-  idleWide = false,
-  idleNote,
-  replayLabel,
   title: titleOverride,
   icon,
   actionLabel,
   countdown = false,
 }: TabLiveButtonProps) {
   const btn = useButtonStyles()
-  const { t, digits, language } = useLanguage()
-  const { mode } = useTheme()
-  const dark = mode === 'dark'
+  const { t, digits } = useLanguage()
   const reduce = useReducedMotion() || !LIVE_PILL_MOVES
   const playing = isPlaying
-  const idle = !isLive && !playing && !titleOverride
-  const replaying = playing && !isLive && !titleOverride
-  const canReplay = idle && Boolean(replayLabel)
-  const vivid = isLive || Boolean(titleOverride)
   const [box, setBox] = useState({ w: 0, h: 0 })
   const [elapsed, setElapsed] = useState(0)
   const spin = useSharedValue(0)
@@ -315,18 +362,18 @@ const LiveButtonBody = memo(function LiveButtonBody({
   useEffect(() => {
     cancelAnimation(spin)
     spin.value = 0
-    if (reduce || !vivid) return
+    if (reduce) return
     spin.value = withRepeat(
       withTiming(360, { duration: playing ? 1600 : 3200, easing: Easing.linear }),
       -1,
       false,
     )
-  }, [playing, reduce, spin, vivid])
+  }, [playing, reduce, spin])
 
   useEffect(() => {
     cancelAnimation(sheenX)
     sheenX.value = -120
-    if (reduce || !vivid || box.w <= 0) return
+    if (reduce || box.w <= 0) return
     sheenX.value = withRepeat(
       withSequence(
         withTiming(-120, { duration: 0 }),
@@ -335,14 +382,14 @@ const LiveButtonBody = memo(function LiveButtonBody({
       -1,
       false,
     )
-  }, [reduce, box.w, sheenX, vivid])
+  }, [reduce, box.w, sheenX])
 
   useEffect(() => {
     cancelAnimation(pulse)
     cancelAnimation(ring)
     pulse.value = 1
     ring.value = 0
-    if (reduce || !vivid) return
+    if (reduce) return
     if (playing) {
       ring.value = withRepeat(withTiming(1, { duration: 1500, easing: Easing.out(Easing.quad) }), -1, false)
     } else {
@@ -355,7 +402,7 @@ const LiveButtonBody = memo(function LiveButtonBody({
         false,
       )
     }
-  }, [playing, reduce, pulse, ring, vivid])
+  }, [playing, reduce, pulse, ring])
 
   useEffect(() => {
     if (!playing) {
@@ -389,95 +436,42 @@ const LiveButtonBody = memo(function LiveButtonBody({
     [onPress],
   )
 
-  const title = titleOverride ?? (replaying ? t('live.playingLast') : idle ? idleHeadline || t('live.idleTitle') : playing ? t('live.listening') : t('live.listen'))
-  const idleLine = idleNote || t('live.idleDetail')
-  const knobIcon = icon ?? (replaying ? 'pause' : canReplay ? 'play' : idle ? 'moon-outline' : playing ? 'pause' : 'play')
-  const idleInk = dark ? '#BDC7E3' : '#7A7368'
-  const idleTitle = dark ? '#C9D0E6' : '#5C564E'
+  const title = titleOverride ?? (playing ? t('live.listening') : t('live.listen'))
+  const knobIcon = icon ?? (playing ? 'pause' : 'play')
 
   return (
     <Pressable
       onPress={handlePress}
       accessibilityRole="button"
-      accessibilityLabel={actionLabel ?? (replaying ? t('live.playingLast') : canReplay ? `${title}. ${idleLine}. ${replayLabel}` : idle ? `${title}. ${idleLine}` : playing ? t('live.pause') : t('live.listenA11y'))}
-      accessibilityState={{ selected: playing, disabled: idle && !canReplay }}
-      style={({ pressed }) => [
-        btn.shadowWrap,
-        (idle || replaying) && btn.shadowIdle,
-        pressed && (!idle || canReplay || replaying) && { transform: [{ scale: 0.982 }] },
-      ]}>
-      <View
-        style={[
-          btn.pill,
-          (idle || replaying) && {
-            backgroundColor: dark ? '#18213D' : '#F3F0E8',
-            borderWidth: 1,
-            borderColor: dark ? 'rgba(255,255,255,0.08)' : '#E4DDD0',
-          },
-        ]}
-        onLayout={onLayout}>
-        {vivid ? (
-          <LivePillFill box={box} spinStyle={spinStyle} sheenStyle={reduce ? undefined : sheenStyle} sheenBox={btn.sheen} />
-        ) : null}
+      accessibilityLabel={actionLabel ?? (playing ? t('live.pause') : t('live.listenA11y'))}
+      accessibilityState={{ selected: playing }}
+      style={({ pressed }) => [btn.shadowWrap, pressed && { transform: [{ scale: 0.982 }] }]}>
+      <View style={btn.pill} onLayout={onLayout}>
+        <LivePillFill box={box} spinStyle={spinStyle} sheenStyle={reduce ? undefined : sheenStyle} sheenBox={btn.sheen} />
         <View style={btn.row}>
           <View style={btn.knobSlot}>
             {playing && LIVE_PILL_MOVES ? <Animated.View style={[btn.knobRing, ringStyle]} /> : null}
-            <Animated.View
-              style={[
-                btn.knob,
-                (idle || replaying) && { backgroundColor: dark ? '#2A3454' : '#E7E2D6', shadowOpacity: 0, elevation: 0 },
-                vivid && LIVE_PILL_MOVES && knobStyle,
-              ]}>
-              <Ionicons
-                name={knobIcon}
-                size={22}
-                color={idle || replaying ? idleInk : '#0C1D3B'}
-                style={knobIcon === 'play' ? { marginLeft: 2 } : undefined}
-              />
+            <Animated.View style={[btn.knob, LIVE_PILL_MOVES && knobStyle]}>
+              <Ionicons name={knobIcon} size={22} color="#0C1D3B" style={knobIcon === 'play' ? { marginLeft: 2 } : undefined} />
             </Animated.View>
           </View>
           <View style={btn.textCol}>
-            <ScriptText numberOfLines={idle || replaying ? 2 : 1} style={[btn.title, (idle || replaying) && { color: idleTitle, fontSize: scriptFontSize(15, language), lineHeight: 19 }]}>
+            <ScriptText numberOfLines={1} style={btn.title}>
               {title}
             </ScriptText>
-            {idle || replaying ? (
-              <View style={btn.idleLines}>
-                <View style={[btn.chip, btn.chipIdle]}>
-                  <Ionicons name="time-outline" size={14} color={idleInk} />
-                  <ScriptText style={[btn.chipLabel, { color: idleInk, flexShrink: 1 }]} numberOfLines={2}>
-                    {replaying ? digits(formatElapsed(elapsed)) : idleLine}
-                  </ScriptText>
-                </View>
-                {canReplay ? (
-                  <View style={[btn.chip, btn.chipIdle]}>
-                    <Ionicons name="play" size={14} color={idleInk} />
-                    <ScriptText style={[btn.chipLabel, { color: idleInk, flexShrink: 1 }]} numberOfLines={1}>
-                      {replayLabel}
-                    </ScriptText>
-                  </View>
-                ) : null}
-              </View>
-            ) : (
-              <View style={btn.chip}>
-                <Ionicons name="headset" size={14} color={BC.mint} />
-                {playing && <Text style={btn.chipElapsed}>{digits(formatElapsed(elapsed))} ·</Text>}
-                <Text style={btn.chipCount}>{digits(formatIN(listeners))}</Text>
-                <Text style={btn.chipLabel}>{t('live.chip')}</Text>
-              </View>
-            )}
+            <View style={btn.chip}>
+              <Ionicons name="headset" size={14} color={BC.mint} />
+              {playing && <Text style={btn.chipElapsed}>{digits(formatElapsed(elapsed))} ·</Text>}
+              <Text style={btn.chipCount}>{digits(formatIN(listeners))}</Text>
+              <Text style={btn.chipLabel}>{t('live.chip')}</Text>
+            </View>
           </View>
           {countdown && !playing && azanTime ? (
             <AzanCountdown azanTime={azanTime} />
-          ) : idle && idleWide ? null : (
+          ) : (
             <View style={btn.wave} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               {WAVE_HEIGHTS.map((h, i) => (
-                <WaveBar
-                  key={i}
-                  base={idle && !replaying ? 6 : h}
-                  index={i}
-                  active={(playing || replaying) && !reduce && !idle}
-                  color={idle || replaying ? (dark ? '#55618A' : '#D2CBBF') : undefined}
-                />
+                <WaveBar key={i} base={h} index={i} active={playing && !reduce} />
               ))}
             </View>
           )}
@@ -496,15 +490,32 @@ const useButtonStyles = makeStyles(() => ({
     shadowOffset: { width: 0, height: 10 },
     elevation: livePillElevation(10),
   },
-  shadowIdle: {
-    shadowOpacity: 0,
-    elevation: 0,
+  quiet: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 62,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    borderWidth: 1,
   },
-  chipIdle: {
-    backgroundColor: 'transparent',
-    borderColor: 'transparent',
-    paddingLeft: 0,
+  quietIcon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  quietTitle: { fontFamily: F.bold, lineHeight: 20 },
+  quietNote: { fontFamily: F.medium, fontSize: 13 },
+  replay: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 40,
+    minWidth: 84,
+    paddingHorizontal: 13,
+    borderRadius: 999,
+    borderWidth: 1,
   },
+  replayText: { fontFamily: F.bold, fontSize: 13 },
   pill: {
     minHeight: 68,
     borderRadius: 999,
@@ -544,7 +555,6 @@ const useButtonStyles = makeStyles(() => ({
     borderColor: '#FFFFFF',
   },
   textCol: { flex: 1, minWidth: 0, gap: 3 },
-  idleLines: { gap: 1 },
   title: {
     fontFamily: F.bold,
     fontSize: 17,
@@ -667,6 +677,11 @@ export function MosqueTabCard({
     }
   }, [mosque.id, broadcast])
 
+  // The saved azan has no button while the mosque is live, so it gives way to the live one.
+  useEffect(() => {
+    if (broadcast && playingLast && getAzanState().id === `${mosque.id}-last`) void stopAzan()
+  }, [mosque.id, broadcast, playingLast])
+
   const current = getCurrentPrayerForMosques(now)
   const next = getLivePrayerInfo(now).next.name
   const focus: PrayerName = current?.name ?? next
@@ -678,7 +693,6 @@ export function MosqueTabCard({
   const jamatClock = clockParts(jamat)
   const focusEnd = endClock(cityPrayer, focus)
   const jumaEnd = endClock(cityPrayer, 'Dhuhr')
-  const azanLabel = [azanClock.time, azanClock.mer].filter(Boolean).join(' ')
   const jumaSessions = getJumaSessions(mosque.jumaTimings, mosque.timings?.Dhuhr?.azan || '').filter((session) =>
     [session.azan, session.khutba, session.namaz].some((value) => value?.trim()),
   )
@@ -720,22 +734,23 @@ export function MosqueTabCard({
       : t('live.playLast')
     : undefined
 
-  const onLive = async () => {
-    // The list can be a little old; the mosque may have just gone live.
-    if (!isLive && !playing) await refreshLiveSessions()
-    if (isLive || playing || isMosqueLive(mosque.id)) {
-      void toggleLiveAzan(mosque.id, `${mosque.id}-live`).catch((error) => {
-        Alert.alert(t('mosque.liveTitle'), error instanceof Error ? error.message : t('mosque.liveFail'))
-      })
-      return
-    }
-    if (lastAzan) {
-      void toggleLastAzan(mosque.id, lastAzan.url).catch((error) => {
-        Alert.alert(t('mosque.liveTitle'), error instanceof Error ? error.message : t('mosque.liveFail'))
-      })
-      return
-    }
-    showToast(`${idleHeadline}. ${idleNote}`, 'information-circle-outline')
+  const playingLabel = lastAzan?.prayerName
+    ? t('live.playingLastNamed', { name: prayerName(lastAzan.prayerName) })
+    : t('live.playingLast')
+
+  const liveFailed = (error: unknown) => {
+    Alert.alert(t('mosque.liveTitle'), error instanceof Error ? error.message : t('mosque.liveFail'))
+  }
+
+  const onLive = () => {
+    void toggleLiveAzan(mosque.id, `${mosque.id}-live`).catch(liveFailed)
+  }
+
+  const onLastAzan = () => {
+    if (!lastAzan) return
+    // The list can be a little old; if the mosque has just gone live, the live button takes over.
+    void refreshLiveSessions()
+    void toggleLastAzan(mosque.id, lastAzan.url).catch(liveFailed)
   }
 
   const toggleAll = () => {
@@ -975,18 +990,23 @@ export function MosqueTabCard({
         </View>
 
         <View style={styles.liveWrap}>
-          <TabLiveButton
-            isLive={isLive}
-            isPlaying={playing || playingLast}
-            title={announcing && !playing ? t('ann.listen') : undefined}
-            onPress={() => void onLive()}
-            listeners={listeners}
-            azanTime={azanLabel}
-            idleHeadline={idleHeadline}
-            idleWide={stopped !== null}
-            idleNote={idleNote}
-            replayLabel={replayLabel}
-          />
+          {isLive || playing ? (
+            <TabLiveButton
+              isPlaying={playing}
+              title={announcing && !playing ? t('ann.listen') : undefined}
+              onPress={onLive}
+              listeners={listeners}
+            />
+          ) : (
+            <QuietAzan
+              headline={idleHeadline}
+              note={idleNote}
+              replayLabel={replayLabel}
+              playingLabel={playingLabel}
+              playing={playingLast}
+              onReplay={onLastAzan}
+            />
+          )}
         </View>
 
         {showAllPrayers ? (
