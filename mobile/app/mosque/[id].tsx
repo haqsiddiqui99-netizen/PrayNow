@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MosqueCard } from '@/src/components/MosqueCard'
 import { MosqueEidCard } from '@/src/components/EidParts'
 import { MosqueRamadanCard } from '@/src/components/RamadanBoardParts'
+import { TimeQuestion } from '@/src/components/TimesCheck'
 import { MosqueNeedsSection } from '@/src/components/MosqueNeeds'
 import { MosqueCorrectionSheet } from '@/src/components/MosqueCorrectionSheet'
 import { getOtherMosqueEvents } from '@/src/components/MosqueFridaySection'
@@ -15,7 +16,7 @@ import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { fetchMosques } from '@/src/services/api'
-import type { Mosque } from '@/src/types'
+import type { Mosque, PrayerName } from '@/src/types'
 export default function MosqueDetailScreen() {
   const styles = useStyles()
   const { colors } = useTheme()
@@ -25,6 +26,7 @@ export default function MosqueDetailScreen() {
   const [mosque, setMosque] = useState<Mosque | null>(null)
   const [loading, setLoading] = useState(true)
   const [correctionOpen, setCorrectionOpen] = useState(false)
+  const [wrongPrayer, setWrongPrayer] = useState<PrayerName>()
   const otherEvents = mosque ? getOtherMosqueEvents(mosque.events) : []
 
   useEffect(() => {
@@ -65,6 +67,14 @@ export default function MosqueDetailScreen() {
           hideStaff
         />
 
+        <TimeQuestion
+          key={`ask-${mosque.id}`}
+          mosque={mosque}
+          onWrong={(prayer) => {
+            setWrongPrayer(prayer)
+            setCorrectionOpen(true)
+          }}
+        />
         <MosqueEidCard mosque={mosque} />
         <MosqueRamadanCard key={mosque.id} mosqueId={mosque.id} />
 
@@ -96,7 +106,10 @@ export default function MosqueDetailScreen() {
         <MosqueNeedsSection mosqueId={mosque.id} mosqueName={mosqueName(mosque)} />
 
         <Pressable
-          onPress={() => setCorrectionOpen(true)}
+          onPress={() => {
+            setWrongPrayer(undefined)
+            setCorrectionOpen(true)
+          }}
           accessibilityRole="button"
           style={({ pressed }) => [styles.card, styles.actionRow, pressed && { opacity: 0.85 }]}>
           <Ionicons name="create-outline" size={18} color={colors.textPrimary} />
@@ -108,7 +121,7 @@ export default function MosqueDetailScreen() {
         </Pressable>
       </ScrollView>
 
-      <MosqueCorrectionSheet mosque={mosque} visible={correctionOpen} onClose={() => setCorrectionOpen(false)} />
+      <MosqueCorrectionSheet mosque={mosque} prayer={wrongPrayer} visible={correctionOpen} onClose={() => setCorrectionOpen(false)} />
     </View>
   )
 }

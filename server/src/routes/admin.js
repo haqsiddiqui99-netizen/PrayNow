@@ -18,6 +18,7 @@ import {
   withFirstStaff,
   resolveMosqueDbId,
 } from '../services/mosques.js'
+import { markTimesChecked } from '../services/timesCheck.js'
 import { TEAM_PERMISSIONS, accessAt, denied, permissionsOf, savedPermissions } from '../services/mosquePermissions.js'
 import { liveAzanChanged } from '../services/liveWatch.js'
 import { alertOnce, azanDone, knownPrayer } from '../services/azanDone.js'
@@ -280,7 +281,10 @@ router.post('/admin/mosques', authMiddleware, requireRole('admin'), async (req, 
     await saveVenueType(client, mosqueId, body.venueType)
     await savePeople(client, mosqueId, body)
     await saveTaraweehSettings(client, mosqueId, body.taraweeh)
-    if (body.timings) await upsertMosqueTimings(client, mosqueId, body.timings)
+    if (body.timings) {
+      await upsertMosqueTimings(client, mosqueId, body.timings)
+      await markTimesChecked(client, mosqueId)
+    }
     await upsertNightTimings(client, mosqueId, body.nightTimings)
     if (Object.prototype.hasOwnProperty.call(body, 'maghribOffsetMinutes')) {
       await saveMaghribOffset(client, mosqueId, body.maghribOffsetMinutes)
@@ -339,10 +343,12 @@ router.put('/admin/mosques/:id', authMiddleware, requireRole('admin'), async (re
     if (Object.prototype.hasOwnProperty.call(b, 'maghribOffsetMinutes')) {
       await saveMaghribOffset(client, dbId, b.maghribOffsetMinutes)
     }
-    const mosque = await fetchMosqueById(client, dbId)
+    let mosque = await fetchMosqueById(client, dbId)
     // Subscribers hear about it only when a time really changed, not when a phone number did.
     const times = (m) => JSON.stringify([m?.timings, m?.jumaTimings])
     if (times(before) !== times(mosque)) {
+      await markTimesChecked(client, dbId)
+      mosque = await fetchMosqueById(client, dbId)
       try {
         await notifyMosqueSubscribers(client, dbId, {
           type: 'timings',
@@ -370,6 +376,7 @@ router.put('/admin/mosques/:id/timings', authMiddleware, requireRole('admin'), a
     if (!dbId) return res.status(404).json({ error: 'Not found' })
     await useTypedMaghrib(client, dbId, req.body.timings || req.body)
     await upsertMosqueTimings(client, dbId, req.body.timings || req.body)
+    await markTimesChecked(client, dbId)
     const mosque = await fetchMosqueById(client, dbId)
     try {
       await notifyMosqueSubscribers(client, dbId, {
@@ -722,7 +729,10 @@ router.put('/manager/mosques/:id', authMiddleware, requireRole('admin', 'mosque_
       }
     }
     await savePeople(client, dbId, b)
-    if (b.timings) await upsertMosqueTimings(client, dbId, b.timings)
+    if (b.timings) {
+      await upsertMosqueTimings(client, dbId, b.timings)
+      await markTimesChecked(client, dbId)
+    }
     if (b.nightTimings) await upsertNightTimings(client, dbId, b.nightTimings)
     const mosque = await fetchMosqueById(client, dbId)
     if (b.timings) {
@@ -819,6 +829,7 @@ router.put('/manager/mosques/:id/timings', authMiddleware, requireRole('admin', 
         [dbId, sessions[0]?.khutba || null, sessions[0]?.namaz || null, JSON.stringify(sessions)],
       )
     }
+    await markTimesChecked(client, dbId)
     const mosque = await fetchMosqueById(client, dbId)
     try {
       await notifyMosqueSubscribers(client, dbId, {
@@ -1611,7 +1622,10 @@ router.post('/admin/mosque-requests/:id/approve', authMiddleware, requireRole('a
 
     await savePeople(client, mosqueId, { committee: parseJsonList(request.committee) })
     const schedule = scheduleFromRequest(request)
-    if (schedule.timings) await upsertMosqueTimings(client, mosqueId, schedule.timings)
+    if (schedule.timings) {
+      await upsertMosqueTimings(client, mosqueId, schedule.timings)
+      await markTimesChecked(client, mosqueId)
+    }
     if (schedule.night) await upsertNightTimings(client, mosqueId, schedule.night)
     await saveMaghribOffset(client, mosqueId, schedule.maghribOffsetMinutes)
 

@@ -277,7 +277,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   mosque_id   UUID REFERENCES mosques(id) ON DELETE SET NULL,
-  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request')),
+  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check')),
   title       VARCHAR(255) NOT NULL,
   body        TEXT NOT NULL DEFAULT '',
   voice_note_id UUID,
@@ -504,7 +504,7 @@ CREATE INDEX IF NOT EXISTS idx_mosque_needs_mosque ON mosque_needs(mosque_id, st
 -- Existing installs: widen the notification types for correction, janaza and mosque request alerts.
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
-  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request'));
+  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check'));
 
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS facilities TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS timings TEXT NOT NULL DEFAULT '';
@@ -806,3 +806,21 @@ CREATE TABLE IF NOT EXISTS itikaf_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_itikaf_requests_mosque ON itikaf_requests(mosque_id, status);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_itikaf_requests_open ON itikaf_requests(user_id) WHERE status <> 'declined';
+
+-- When someone last confirmed or changed a mosque's namaz times. `times_watched_from` is when the app began to ask,
+-- so mosques that were here before are not called old on the first day.
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS times_checked_at TIMESTAMPTZ;
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS times_watched_from TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS times_reminded_at TIMESTAMPTZ;
+
+-- Followers answering "Was Asr at 4:30 PM?". The latest answer for each prayer; only totals are shown.
+CREATE TABLE IF NOT EXISTS mosque_time_answers (
+  id            UUID PRIMARY KEY,
+  mosque_id     UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  prayer        VARCHAR(16) NOT NULL,
+  jamat         VARCHAR(16) NOT NULL,
+  is_right      BOOLEAN NOT NULL,
+  answered_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (mosque_id, user_id, prayer)
+);

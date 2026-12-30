@@ -8,6 +8,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import ExcelJS from 'exceljs'
 import { MOSQUE_SCHOOLS } from './mosqueCorrections.js'
 import { savePeople } from './mosques.js'
+import { markTimesChecked } from './timesCheck.js'
 
 const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 /** "Sunni" is what many mosques have saved; the exact group is better but this stays allowed. */
@@ -641,6 +642,7 @@ async function writeFields(client, mosque, set) {
       )
     }
   }
+  if (has('jumaNamaz') || PRAYERS.some((p) => has(`${p}Azan`) || has(`${p}Namaz`))) await markTimesChecked(client, mosque.id)
 }
 
 async function inTransaction(client, work) {

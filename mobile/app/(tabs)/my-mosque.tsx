@@ -15,6 +15,7 @@ import { AzanDoneNotice, GiveAgainButton, GiveAgainDialog } from '@/src/componen
 import { GradientFill } from '@/src/components/GradientFill'
 import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MosqueAnnouncement } from '@/src/components/MosqueAnnouncement'
+import { TimesCheckCard } from '@/src/components/TimesCheck'
 import { EidTimesManager } from '@/src/components/EidTimesManager'
 import { RamadanBoardManager } from '@/src/components/RamadanBoardManager'
 import { MosqueCorrectionsManager } from '@/src/components/MosqueCorrectionsManager'
@@ -471,6 +472,15 @@ export default function MyMosqueTab() {
               <Text style={styles.sectionSub}>{isMain ? t('access.youAreMain') : t('access.youAre', { role: myRole })}</Text>
             ) : null}
           </View>
+
+          {mayTimes && !editing ? (
+            <TimesCheckCard
+              key={`check-${mosque.id}`}
+              mosque={mosque}
+              onChecked={(timesCheckedAt) => setMosque((prev) => (prev ? { ...prev, timesCheckedAt } : prev))}
+              Box={Panel}
+            />
+          ) : null}
 
           {/* Azan */}
           {mayAzan || mayMessage ? (

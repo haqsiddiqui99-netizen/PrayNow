@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import { TimesCheckCard } from '@/src/components/TimesCheck'
 import { EidTimesManager } from '@/src/components/EidTimesManager'
 import { RamadanBoardManager } from '@/src/components/RamadanBoardManager'
 import { MosqueAdminTimingsTable } from '@/src/components/MosqueAdminTimingsTable'
@@ -123,6 +124,15 @@ export default function MosqueHubScreen() {
       <Text style={styles.title}>{mosqueName(mosque)}</Text>
       <Text style={styles.sub}>{placeName(mosque.area)}</Text>
       {mosque.address ? <Text style={styles.address}>{mosqueAddress(mosque)}</Text> : null}
+
+      {can(mosque, 'times') ? (
+        <TimesCheckCard
+          key={`check-${mosque.id}`}
+          mosque={mosque}
+          onChecked={(timesCheckedAt) => setMosque((prev) => (prev ? { ...prev, timesCheckedAt } : prev))}
+          Box={EidBox}
+        />
+      ) : null}
 
       {can(mosque, 'azan') || can(mosque, 'messages') ? <Pressable
         style={[styles.hero, styles.heroAzan]}

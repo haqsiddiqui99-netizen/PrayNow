@@ -36,9 +36,11 @@ type Props = {
   mosque: Mosque
   visible: boolean
   onClose: () => void
+  /** The prayer whose time someone just said is wrong. */
+  prayer?: PrayerName
 }
 
-export function MosqueCorrectionSheet({ mosque, visible, onClose }: Props) {
+export function MosqueCorrectionSheet({ mosque, visible, onClose, prayer: first = 'Fajr' }: Props) {
   const styles = useStyles()
   const router = useRouter()
   const { mode } = useTheme()
@@ -57,10 +59,10 @@ export function MosqueCorrectionSheet({ mosque, visible, onClose }: Props) {
   useEffect(() => {
     if (!visible) return
     setTopic('jamaat')
-    setPrayer('Fajr')
+    setPrayer(first)
     setSuggestion('')
     setNote('')
-  }, [visible, mosque.id])
+  }, [visible, mosque.id, first])
 
   const juma = getJumaSessions(mosque.jumaTimings, mosque.timings?.Dhuhr?.azan || '')[0]
   const current = (() => {

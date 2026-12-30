@@ -39,6 +39,7 @@ import { hasActiveReminders, useMosqueNotify } from '@/src/context/MosqueNotifyC
 import { MosqueFacilitiesRow, MosqueNoticesRow } from '@/src/components/MosqueNoticesRows'
 import { MosqueStaffAccordion } from '@/src/components/MosqueStaffAccordion'
 import { PanelRow, PanelRowIcon } from '@/src/components/PanelRow'
+import { TimesCheckedTag } from '@/src/components/TimesCheck'
 import { SchoolLabel } from '@/src/components/SchoolLabel'
 import { mosqueSchoolLabel } from '@/src/utils/mosqueSort'
 import { scriptFontSize } from '@/src/utils/scriptText'
@@ -891,6 +892,7 @@ export function MosqueTabCard({
             {mosqueAddress(mosque)}
           </ScriptText>
         </View>
+        <TimesCheckedTag mosque={mosque} />
         <View style={styles.buttons}>
           <Pressable
             onPress={(event) => {

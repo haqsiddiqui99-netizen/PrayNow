@@ -36,6 +36,7 @@ export const LOOKS: Record<string, Look> = {
   pay_details: { icon: 'heart-outline', ...INK },
   itikaf: { icon: 'moon-outline', ...GREEN },
   itikaf_request: { icon: 'moon-outline', ...GREEN },
+  times_check: { icon: 'time-outline', ...GOLD },
   password_reset: { icon: 'key-outline', ...INK },
   mosque_reminder: { icon: 'alarm-outline', ...GOLD },
   prayer_reminder: { icon: 'alarm-outline', ...GOLD },

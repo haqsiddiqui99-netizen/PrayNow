@@ -21,6 +21,7 @@ type Href =
   | '/admin/corrections'
   | '/admin/feedback'
   | '/admin/password-resets'
+  | '/admin/old-times'
   | '/admin/donations'
   | '/admin/managers'
   | '/admin/users'
@@ -141,6 +142,13 @@ export default function AdminIndex() {
       icon: 'flag-outline',
       tone: 'warning',
       badge: pendingFixes,
+    },
+    {
+      title: 'Old times',
+      desc: 'Mosques whose namaz times nobody checked in the last 30 days',
+      href: '/admin/old-times',
+      icon: 'time-outline',
+      tone: 'warning',
     },
     {
       title: 'Password resets',

@@ -17,6 +17,8 @@ import { announceStartedNeeds } from './services/mosqueNeeds.js'
 import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
 import passwordResetRoutes from './routes/passwordResets.js'
 import eidRoutes from './routes/eid.js'
+import timesCheckRoutes from './routes/timesCheck.js'
+import { remindOldTimes } from './services/timesCheck.js'
 import ramadanBoardRoutes from './routes/ramadanBoard.js'
 import { pruneItikaf } from './services/ramadanBoard.js'
 import mosqueSheetRoutes from './routes/mosqueSheet.js'
@@ -166,6 +168,7 @@ app.use('/api', mosqueSheetRoutes)
 app.use('/api', passwordResetRoutes)
 app.use('/api', eidRoutes)
 app.use('/api', ramadanBoardRoutes)
+app.use('/api', timesCheckRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)
@@ -193,6 +196,10 @@ const server = app.listen(port, host, () => {
     withClient(pruneItikaf).catch((err) => console.warn('Itikaf clean-up failed:', err instanceof Error ? err.message : err))
   void clearItikaf()
   setInterval(clearItikaf, 24 * 60 * 60 * 1000).unref()
+  const remindTimes = () =>
+    withClient((client) => remindOldTimes(client)).catch((err) => console.warn('Times reminder failed:', err instanceof Error ? err.message : err))
+  void remindTimes()
+  setInterval(remindTimes, 60 * 60 * 1000).unref()
   const clearAnnouncements = () =>
     withClient(pruneAnnouncements).catch((err) => console.warn('Announcement clean-up failed:', err instanceof Error ? err.message : err))
   void clearAnnouncements()
