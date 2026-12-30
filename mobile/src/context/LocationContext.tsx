@@ -1,7 +1,7 @@
 import * as Location from 'expo-location'
 import { usePathname } from 'expo-router'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AppState, type AppStateStatus } from 'react-native'
+import { AppState, Platform, type AppStateStatus } from 'react-native'
 import {
   getSupportedCities,
   resolveCityByPincode,
@@ -117,6 +117,9 @@ const WATCH = { distanceInterval: 300, timeInterval: 30_000 }
 /** Within this distance of the last place we looked up, the area and city are taken to be the same. */
 const SAME_AREA_KM = 0.5
 
+/** A phone's address lookup often fails just after opening, so it is tried again after these waits. */
+const NAME_RETRY_MS = [5_000, 15_000, 30_000, 60_000, 120_000]
+
 /** Without a place name (the web has no geocoder), a fix this close counts as being in the city. */
 const CITY_REACH_KM = 30
 
@@ -171,22 +174,31 @@ async function readFreshPosition(): Promise<Location.LocationObject | null> {
 
 /** The part of the city an address is in. Some phones give it only inside the full address, just before the city. */
 function localityOf(geo: Location.LocationGeocodedAddress | undefined): string {
-  if (geo?.district) return geo.district
-  const parts = (geo?.formattedAddress ?? '').split(',').map((part) => part.trim())
-  const before = parts[parts.findIndex((part) => part && part === geo?.city) - 1] ?? ''
-  // House numbers, PIN codes and map codes such as "F8XR+2Q" are not a name.
-  return /\d/.test(before) ? '' : before
+  if (!geo) return ''
+  if (geo.district) return geo.district
+  const parts = (geo.formattedAddress ?? '').split(',').map((part) => part.trim())
+  const cities = [geo.city, geo.subregion].flatMap((name) => (name ? [name.toLowerCase()] : []))
+  let cityAt = parts.findIndex((part) => cities.includes(part.toLowerCase()))
+  // "…, Kakadeo, Kanpur, Uttar Pradesh 208025, India": the city can be spelled its own way, just before the state.
+  if (cityAt < 0 && geo.region) cityAt = parts.findIndex((part) => part.toLowerCase().startsWith(geo.region!.toLowerCase())) - 1
+  const before = parts[cityAt - 1] ?? ''
+  // House numbers and map codes such as "F8XR+2Q" are not a name; "Sector 62" is.
+  return /^\d|\+/.test(before) ? '' : before
 }
 
-/** Names the place at a position. With `coveredOnly`, a place outside our cities is reported instead. */
+/**
+ * Names the place at a position. With `coveredOnly`, a place outside our cities is reported instead.
+ * `named` is false when the address lookup failed and only the city could be worked out.
+ */
 async function placeAt(
   pos: Location.LocationObject,
   coveredOnly: boolean,
-): Promise<{ place: UserLocation } | { uncovered: string }> {
+): Promise<{ place: UserLocation; named: boolean } | { uncovered: string }> {
   let city = LOCATION.city
   let region = LOCATION.city
   let country = LOCATION.country
   let locality = ''
+  let named = true
   try {
     const [geo] = await withTimeout(
       Location.reverseGeocodeAsync({
@@ -203,6 +215,8 @@ async function placeAt(
     country = geo.country || LOCATION.country
     locality = localityOf(geo)
   } catch {
+    // The web has no address lookup, so there is nothing to try again.
+    named = Platform.OS === 'web'
     // No place name: go by distance to our cities, or the default label when none is near
     const near = nearestCoveredCity(pos.coords.latitude, pos.coords.longitude)
     if (!near && coveredOnly) return { uncovered: '' }
@@ -220,7 +234,14 @@ async function placeAt(
     country,
     isLive: true,
   })
-  return coveredOnly && !place.supportedCity ? { uncovered: city } : { place }
+  return coveredOnly && !place.supportedCity ? { uncovered: city } : { place, named }
+}
+
+/** A failed lookup does not take away an area name that is still right. */
+function withKnownArea(found: { place: UserLocation; named: boolean }, now: UserLocation): UserLocation {
+  const { place, named } = found
+  const near = now.isLive && haversineKm(now.lat, now.lng, place.lat, place.lng) < SAME_AREA_KM
+  return !named && near && place.supportedCity?.id === now.supportedCity?.id ? { ...place, locality: now.locality } : place
 }
 
 const LocationContext = createContext<LocationContextValue>({
@@ -258,6 +279,9 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const queueRef = useRef<{ busy: boolean; next: Location.LocationObject | null; newest: number }>({ busy: false, next: null, newest: 0 })
   /** The last position whose area and city were looked up. */
   const lookedUpRef = useRef<{ lat: number; lng: number } | null>(null)
+  /** The position still waiting for its name, and how often that was tried. */
+  const retryRef = useRef<{ pos: Location.LocationObject | null; tries: number }>({ pos: null, tries: 0 })
+  const [retry, setRetry] = useState(0)
   /** A position outside the cities known so far. The full list may still be loading. */
   const outsideRef = useRef<Location.LocationObject | null>(null)
 
@@ -300,6 +324,13 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     [reloadCityPrayer],
   )
 
+  /** Remembers where the name was looked up, or asks for another try when that failed. */
+  const noteLookup = useCallback((pos: Location.LocationObject, named: boolean) => {
+    lookedUpRef.current = named ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : null
+    retryRef.current = named ? { pos: null, tries: 0 } : { pos, tries: retryRef.current.tries }
+    if (!named) setRetry((n) => n + 1)
+  }, [])
+
   const locate = useCallback(async (coveredOnly: boolean): Promise<LocationResult> => {
     setLoading(true)
     try {
@@ -327,7 +358,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
 
       const found = await placeAt(pos, coveredOnly)
       if ('uncovered' in found) return { status: 'uncovered', place: found.uncovered }
-      await applyLocation(found.place)
+      noteLookup(pos, found.named)
+      await applyLocation(withKnownArea(found, locationRef.current))
       return { status: 'ok' }
     } catch (e) {
       // Never surface raw "6000ms timeout exceeded" to the user
@@ -340,7 +372,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }, [applyLocation])
+  }, [applyLocation, noteLookup])
 
   const refresh = useCallback(async () => (await locate(false)).status === 'ok', [locate])
   const locateCity = useCallback(() => locate(true), [locate])
@@ -352,7 +384,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     const { latitude: lat, longitude: lng } = pos.coords
     const now = locationRef.current
     const lookedUp = lookedUpRef.current
-    if (now.isLive && haversineKm(now.lat, now.lng, lat, lng) < SAME_SPOT_KM) return
+    // While the name is still missing, even the same spot is looked up again.
+    if (now.isLive && lookedUp && haversineKm(now.lat, now.lng, lat, lng) < SAME_SPOT_KM) return
     if (now.isLive && now.supportedCity && lookedUp && haversineKm(lookedUp.lat, lookedUp.lng, lat, lng) < SAME_AREA_KM) {
       setLocation((prev) => ({ ...prev, lat, lng }))
       return
@@ -363,11 +396,12 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     if (changesRef.current !== changes) return
     outsideRef.current = 'uncovered' in found ? pos : null
     if ('uncovered' in found) return
-    lookedUpRef.current = { lat, lng }
+    noteLookup(pos, found.named)
+    const place = withKnownArea(found, locationRef.current)
     // In the same city only the distances change, so its prayer times are not loaded again.
-    if (found.place.supportedCity?.id === locationRef.current.supportedCity?.id) setLocation(found.place)
-    else await applyLocation(found.place)
-  }, [applyLocation])
+    if (place.supportedCity?.id === locationRef.current.supportedCity?.id) setLocation(place)
+    else await applyLocation(place)
+  }, [applyLocation, noteLookup])
 
   const follow = useCallback(async (pos: Location.LocationObject | null) => {
     const queue = queueRef.current
@@ -416,6 +450,22 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       watch?.remove()
     }
   }, [following, follow])
+
+  // Someone who stays in one place gets no new position, so a failed address lookup is tried again by itself.
+  useEffect(() => {
+    const waiting = retryRef.current
+    if (!following || !waiting.pos) return
+    const wait = NAME_RETRY_MS[waiting.tries]
+    if (wait === undefined) return
+    const timer = setTimeout(() => {
+      const { pos } = waiting
+      // The name has come in the meantime, perhaps for another place.
+      if (!pos || retryRef.current !== waiting) return
+      waiting.tries += 1
+      void follow({ ...pos, timestamp: Math.max(pos.timestamp, queueRef.current.newest) })
+    }, wait)
+    return () => clearTimeout(timer)
+  }, [retry, following, follow])
 
   // The saved place is not held up by the city list; a position outside the built-in cities is tried again with it.
   useEffect(() => {
