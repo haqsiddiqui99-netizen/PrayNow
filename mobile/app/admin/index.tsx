@@ -7,6 +7,7 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import { radius } from '@/src/constants/theme'
 import { useTheme } from '@/src/context/ThemeContext'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
+import { fetchPins } from '@/src/services/mosquePins'
 import { fetchAdminCorrections, fetchAdminMosqueRequests, fetchFeedback, fetchManagerMosques } from '@/src/services/api'
 import { fetchDonationOverview } from '@/src/services/donations'
 import { fetchPasswordResets } from '@/src/services/passwordReset'
@@ -66,8 +67,9 @@ export default function AdminIndex() {
     fetchManagerMosques()
       .then((rows) => alive && setMosques(rows))
       .catch(() => {})
-    fetchAdminCorrections('unmanaged', 'pending')
-      .then((rows) => alive && setPendingFixes(rows.length))
+    // An older server has no pin reports.
+    Promise.all([fetchAdminCorrections('unmanaged', 'pending'), fetchPins().catch(() => [])])
+      .then(([rows, pins]) => alive && setPendingFixes(rows.length + pins.length))
       .catch(() => {})
     return () => {
       alive = false

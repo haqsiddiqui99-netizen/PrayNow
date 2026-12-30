@@ -8,6 +8,7 @@ import { MosqueEidCard } from '@/src/components/EidParts'
 import { MosqueRamadanCard } from '@/src/components/RamadanBoardParts'
 import { TimeQuestion } from '@/src/components/TimesCheck'
 import { MosqueNeedsSection } from '@/src/components/MosqueNeeds'
+import { MosquePinSheet } from '@/src/components/MosquePinSheet'
 import { MosqueCorrectionSheet } from '@/src/components/MosqueCorrectionSheet'
 import { getOtherMosqueEvents } from '@/src/components/MosqueFridaySection'
 import { MosqueStaffSection } from '@/src/components/MosqueStaffSection'
@@ -36,6 +37,7 @@ export default function MosqueDetailScreen() {
   )
   const [loading, setLoading] = useState(true)
   const [correctionOpen, setCorrectionOpen] = useState(false)
+  const [pinOpen, setPinOpen] = useState(false)
   const [wrongPrayer, setWrongPrayer] = useState<PrayerName>()
   const otherEvents = mosque ? getOtherMosqueEvents(mosque.events) : []
 
@@ -129,7 +131,21 @@ export default function MosqueDetailScreen() {
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
         </Pressable>
+
+        <Pressable
+          onPress={() => setPinOpen(true)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.card, styles.actionRow, pressed && { opacity: 0.85 }]}>
+          <Ionicons name="location-outline" size={18} color={colors.textPrimary} />
+          <View style={styles.actionText}>
+            <Text style={styles.actionTitle}>{t('pin.title')}</Text>
+            <Text style={styles.sectionHint}>{t('pin.hint')}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+        </Pressable>
       </ScrollView>
+
+      <MosquePinSheet mosque={mosque} visible={pinOpen} onClose={() => setPinOpen(false)} />
 
       <MosqueCorrectionSheet mosque={mosque} prayer={wrongPrayer} visible={correctionOpen} onClose={() => setCorrectionOpen(false)} />
     </View>

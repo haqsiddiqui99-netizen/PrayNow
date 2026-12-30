@@ -42,7 +42,7 @@ export function packWays(elements = []) {
   return ways
 }
 
-const metres = (lat1, lng1, lat2, lng2) => {
+export const metres = (lat1, lng1, lat2, lng2) => {
   const x = (lng2 - lng1) * Math.cos(((lat1 + lat2) * Math.PI) / 360)
   return Math.hypot(x, lat2 - lat1) * M_PER_DEG
 }

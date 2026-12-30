@@ -17,6 +17,7 @@ import { announceStartedNeeds } from './services/mosqueNeeds.js'
 import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
 import passwordResetRoutes from './routes/passwordResets.js'
 import eidRoutes from './routes/eid.js'
+import mosquePinRoutes from './routes/mosquePins.js'
 import roadRoutes from './routes/roads.js'
 import timesCheckRoutes from './routes/timesCheck.js'
 import { remindOldTimes } from './services/timesCheck.js'
@@ -179,6 +180,7 @@ app.use('/api', eidRoutes)
 app.use('/api', ramadanBoardRoutes)
 app.use('/api', timesCheckRoutes)
 app.use('/api', roadRoutes)
+app.use('/api', mosquePinRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)

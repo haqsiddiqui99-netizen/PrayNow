@@ -831,3 +831,15 @@ CREATE TABLE IF NOT EXISTS road_tiles (
   data        TEXT NOT NULL,
   fetched_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- "I'm at the gate": where someone stood when they said a mosque's map pin is wrong. A row goes once the owner decides.
+CREATE TABLE IF NOT EXISTS mosque_pin_reports (
+  id          UUID PRIMARY KEY,
+  mosque_id   UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  lat         DOUBLE PRECISION NOT NULL,
+  lng         DOUBLE PRECISION NOT NULL,
+  accuracy_m  INTEGER NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (mosque_id, user_id)
+);
