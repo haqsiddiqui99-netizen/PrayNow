@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import { EidTimesManager } from '@/src/components/EidTimesManager'
 import { MosqueAdminTimingsTable } from '@/src/components/MosqueAdminTimingsTable'
 import { AzanDoneNotice, GiveAgainButton, GiveAgainDialog } from '@/src/components/AzanDone'
 import { OnAirNotice } from '@/src/components/OnAirNotice'
@@ -25,6 +26,11 @@ import { can } from '@/src/utils/adminAccess'
 import { isAppAdmin } from '@/src/utils/roles'
 
 const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
+
+function EidBox({ children }: { children: ReactNode }) {
+  const styles = useStyles()
+  return <View style={[styles.card, styles.eidCard]}>{children}</View>
+}
 
 export default function MosqueHubScreen() {
   const styles = useStyles()
@@ -131,6 +137,8 @@ export default function MosqueHubScreen() {
         <Text style={styles.heroTitleDark}>{t('admin.editTimes')}</Text>
         <Text style={styles.heroMetaDark}>{t('admin.editTimesSub')}</Text>
       </Pressable> : null}
+
+      {can(mosque, 'times') ? <EidTimesManager mosqueId={String(mosque.id)} Box={EidBox} /> : null}
 
       <Text style={styles.sectionLabel}>{t('stats.title')}</Text>
       <MosqueStatsCard mosqueId={String(mosque.id)} />
@@ -268,6 +276,7 @@ const useStyles = makeAdminStyles(({ colors }) => ({
     padding: 14,
     marginBottom: 8,
   },
+  eidCard: { marginTop: 10 },
   cardLive: { borderColor: colors.success, backgroundColor: colors.successBg },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
   dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.textMuted },

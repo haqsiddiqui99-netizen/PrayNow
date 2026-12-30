@@ -15,6 +15,7 @@ import { AzanDoneNotice, GiveAgainButton, GiveAgainDialog } from '@/src/componen
 import { GradientFill } from '@/src/components/GradientFill'
 import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MosqueAnnouncement } from '@/src/components/MosqueAnnouncement'
+import { EidTimesManager } from '@/src/components/EidTimesManager'
 import { MosqueCorrectionsManager } from '@/src/components/MosqueCorrectionsManager'
 import { MosqueEventsManager } from '@/src/components/MosqueEventsManager'
 import { MosqueJanazaManager } from '@/src/components/MosqueJanazaManager'
@@ -599,6 +600,8 @@ export default function MyMosqueTab() {
             {messageNote ? <Text style={styles.ok}>{messageNote}</Text> : null}
           </Panel>
           ) : null}
+
+          {mayTimes ? <EidTimesManager key={`eid-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
 
           {mayDonations ? <MosqueDonationsManager key={`donations-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
 

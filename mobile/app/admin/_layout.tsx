@@ -69,6 +69,7 @@ export default function AdminLayout() {
       <Stack.Screen name="azan-usage" options={{ title: 'Azan usage' }} />
       <Stack.Screen name="users" options={{ title: 'Users' }} />
       <Stack.Screen name="user/[id]" options={{ title: 'User' }} />
+      <Stack.Screen name="eid" options={{ title: 'Eid date' }} />
       <Stack.Screen name="city" options={{ title: t('owner.city') }} />
     </Stack>
   )

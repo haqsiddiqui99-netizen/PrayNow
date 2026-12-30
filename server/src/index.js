@@ -16,6 +16,7 @@ import { pruneAnnouncements } from './services/mosqueAnnouncements.js'
 import { announceStartedNeeds } from './services/mosqueNeeds.js'
 import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
 import passwordResetRoutes from './routes/passwordResets.js'
+import eidRoutes from './routes/eid.js'
 import mosqueSheetRoutes from './routes/mosqueSheet.js'
 import { ensureDatabaseReady } from './db/ensureReady.js'
 import { isMemoryDatabase, withClient } from './db/pool.js'
@@ -152,6 +153,7 @@ app.use('/api', donationRoutes)
 app.use('/api', announcementRoutes)
 app.use('/api', mosqueSheetRoutes)
 app.use('/api', passwordResetRoutes)
+app.use('/api', eidRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)

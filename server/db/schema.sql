@@ -753,3 +753,23 @@ CREATE TABLE IF NOT EXISTS password_resets (
   sent_at       TIMESTAMPTZ,
   sent_by       UUID REFERENCES users(id) ON DELETE SET NULL
 );
+
+-- The day of each Eid once the app owner confirms it, e.g. ('1448-fitr', '2027-03-10'). Until then the app shows the expected day.
+CREATE TABLE IF NOT EXISTS eid_dates (
+  eid_key       VARCHAR(16) PRIMARY KEY,
+  day           VARCHAR(10) NOT NULL,
+  confirmed_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+  confirmed_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Eid namaz at each mosque. `jamats` is a list such as "7:00 AM,8:00 AM". An empty place means at the mosque.
+CREATE TABLE IF NOT EXISTS mosque_eid_times (
+  mosque_id     UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  eid_key       VARCHAR(16) NOT NULL,
+  jamats        VARCHAR(120) NOT NULL,
+  place         VARCHAR(160) NOT NULL DEFAULT '',
+  note          VARCHAR(300) NOT NULL DEFAULT '',
+  updated_by    UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (mosque_id, eid_key)
+);

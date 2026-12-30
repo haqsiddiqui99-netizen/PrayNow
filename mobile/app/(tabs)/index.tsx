@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppHeader, APP_HEADER_CONTENT_HEIGHT } from '@/src/components/AppHeader'
 import { CityPickerSheet } from '@/src/components/CityPickerSheet'
 import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
+import { EidHomeCard } from '@/src/components/EidParts'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { MosqueCard } from '@/src/components/MosqueCard'
 import { ScrollbarInset } from '@/src/components/ScrollbarInset'
@@ -48,6 +49,7 @@ import type { TranslationKey } from '@/src/i18n/translations'
 import { filterMosquesByFacilities, type FacilityFilterId } from '@/src/utils/facilities'
 import { hijriOf } from '@/src/utils/hijriCalendar'
 import { needsScriptRoom, scriptTextStyle } from '@/src/utils/scriptText'
+import { refreshEid } from '@/src/hooks/useEid'
 import { useLocation } from '@/src/hooks/useLocation'
 import { useMosques } from '@/src/hooks/useMosques'
 import type { Mosque } from '@/src/types'
@@ -184,7 +186,7 @@ export default function HomeScreen() {
       setNow(current)
       setPrayerInfo(getLivePrayerInfo(current, cityPrayer))
       try {
-        await Promise.all([reload(), reloadCityPrayer(), refreshLoc()])
+        await Promise.all([reload(), reloadCityPrayer(), refreshLoc(), refreshEid(true)])
       } finally {
         setRefreshing(false)
       }
@@ -389,6 +391,8 @@ export default function HomeScreen() {
             <Text style={styles.shareTodayText}>{t('share.today')}</Text>
           </Pressable>
         </View>
+
+        <EidHomeCard mosques={mosques} />
 
         <View style={styles.mosqueList} onLayout={(e) => (searchY.current.list = e.nativeEvent.layout.y)}>
           <View style={styles.nearbyCard} onLayout={(e) => (searchY.current.card = e.nativeEvent.layout.y)}>

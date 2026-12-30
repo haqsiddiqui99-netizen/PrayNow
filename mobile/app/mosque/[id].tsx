@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MosqueCard } from '@/src/components/MosqueCard'
+import { MosqueEidCard } from '@/src/components/EidParts'
 import { MosqueNeedsSection } from '@/src/components/MosqueNeeds'
 import { MosqueCorrectionSheet } from '@/src/components/MosqueCorrectionSheet'
 import { getOtherMosqueEvents } from '@/src/components/MosqueFridaySection'
@@ -62,6 +63,8 @@ export default function MosqueDetailScreen() {
           showContact
           hideStaff
         />
+
+        <MosqueEidCard mosque={mosque} />
 
         <MosqueStaffSection mosque={mosque} />
 

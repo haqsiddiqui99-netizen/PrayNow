@@ -3,6 +3,7 @@ import type { useLanguage } from '@/src/context/LanguageContext'
 import type { PrayerDay } from '@/src/components/PrayerHomeCard'
 import type { MosqueEvent, MosqueJanaza } from '@/src/services/api'
 import { REPEAT_LABEL, repeatOf } from '@/src/services/mosqueEvents'
+import type { EidTimes } from '@/src/services/eid'
 import type { Mosque, PrayerName } from '@/src/types'
 import { getJumaSessions } from '@/src/utils/jumaTimings'
 
@@ -89,6 +90,20 @@ export function mosqueMessage(lang: ShareLang, mosque: Mosque): string {
     lines.push('', `${lang.t('share.map')}: ${mapLink(mosque.lat, mosque.lng)}`)
   }
   if (mosque.phone) lines.push(`${lang.t('share.phone')}: ${mosque.phone}`)
+  lines.push('', lang.t('share.footer'))
+  return lines.join('\n')
+}
+
+/** `name` and `day` are ready to read, e.g. "Eid al-Fitr" and "Tomorrow, Wed 10 March". */
+export function eidMessage(lang: ShareLang, mosque: Mosque, eid: EidTimes, name: string, day: string): string {
+  const lines = [`*${name}*`, day, '', lang.mosqueName(mosque)]
+  if (eid.place) lines.push(lang.t('eid.at', { place: eid.place }))
+  lines.push(
+    ...eid.jamats.map((time, i) => `${eid.jamats.length === 1 ? lang.t('eid.jamat') : lang.t('eid.jamatNo', { n: i + 1 })}: ${lang.formatClock(time)}`),
+  )
+  if (eid.note) lines.push('', eid.note)
+  // The map shows the mosque, so leave it out when the namaz is somewhere else.
+  if (!eid.place && (mosque.lat || mosque.lng)) lines.push('', `${lang.t('share.map')}: ${mapLink(mosque.lat, mosque.lng)}`)
   lines.push('', lang.t('share.footer'))
   return lines.join('\n')
 }
