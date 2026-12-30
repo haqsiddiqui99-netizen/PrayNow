@@ -226,7 +226,8 @@ export default function HomeScreen() {
   const [visibleCount, setVisibleCount] = useState(MOSQUE_PAGE_SIZE)
   useEffect(() => {
     setVisibleCount(MOSQUE_PAGE_SIZE)
-  }, [mosques, madhabFilter, facilityFilter, venueFilter, sortMode, radiusKm, searchQuery])
+    // Not on every change of the mosques: their distances change as the person moves.
+  }, [location.supportedCity?.id, madhabFilter, facilityFilter, venueFilter, sortMode, radiusKm, searchQuery])
   const nearby = useMemo(() => nearbyAll.slice(0, visibleCount), [nearbyAll, visibleCount])
   const nearbyTotal = nearbyAll.length
   const activeFilterCount =
@@ -240,7 +241,7 @@ export default function HomeScreen() {
 
   const headerLocationText = locLoading
     ? t('common.updating')
-    : placeName(location.supportedCity?.name ?? location.city)
+    : [location.locality, location.supportedCity?.name ?? location.city].filter(Boolean).map(placeName).join(', ')
 
   const radiusScope =
     radiusKm >= CITY_RADIUS_KM

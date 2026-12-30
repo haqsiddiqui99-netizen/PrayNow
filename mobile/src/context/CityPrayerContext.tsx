@@ -35,16 +35,20 @@ export function CityPrayerProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [fromApi, setFromApi] = useState(false)
   const cityRef = useRef(config.city)
+  /** Goes up with every load, so a slow answer for the previous city never replaces the new one. */
+  const loadsRef = useRef(0)
 
   const reload = useCallback(async (city?: string) => {
     const target = (city || cityRef.current || DEFAULT_CITY_PRAYER_CONFIG.city).trim()
     cityRef.current = target
+    const load = ++loadsRef.current
     setLoading(true)
     try {
       const [data, cities] = await Promise.all([
         fetchCitySettings(target, localDateYmd()),
         fetchSupportedCities(),
       ])
+      if (load !== loadsRef.current) return
       const mapped = mapApiCitySettings(data)
       setCityPrayerConfig(mapped)
       setConfig(mapped)
@@ -76,12 +80,13 @@ export function CityPrayerProvider({ children }: { children: ReactNode }) {
       setRuntimeSupportedCities([...byId.values()])
       setFromApi(await isApiAvailable())
     } catch {
+      if (load !== loadsRef.current) return
       setCityPrayerConfig(DEFAULT_CITY_PRAYER_CONFIG)
       setConfig(DEFAULT_CITY_PRAYER_CONFIG)
       setRuntimeSupportedCities([])
       setFromApi(false)
     } finally {
-      setLoading(false)
+      if (load === loadsRef.current) setLoading(false)
     }
   }, [])
 

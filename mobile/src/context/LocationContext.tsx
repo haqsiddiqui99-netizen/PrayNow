@@ -1,7 +1,7 @@
 import * as Location from 'expo-location'
 import { usePathname } from 'expo-router'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AppState } from 'react-native'
+import { AppState, type AppStateStatus } from 'react-native'
 import {
   getSupportedCities,
   resolveCityByPincode,
@@ -32,6 +32,8 @@ export interface UserLocation {
   label: string
   city: string
   region: string
+  /** The part of the city, e.g. "Kakadeo". Empty when it is not known. */
+  locality: string
   country: string
   isLive: boolean
   supportedCity: SupportedCity | null
@@ -56,16 +58,20 @@ function toUserLocation(input: {
   lng: number
   city: string
   region: string
+  locality?: string
   country: string
   isLive: boolean
 }): UserLocation {
   const supportedCity = resolveSupportedCity(input.city, input.region)
+  const locality = input.locality?.trim() ?? ''
+  const cityNames = [input.city, supportedCity?.name].map((name) => name?.trim().toLowerCase())
   return {
     lat: input.lat,
     lng: input.lng,
     label: formatLocationLabel(input.city, input.region, input.country),
     city: input.city,
     region: input.region,
+    locality: cityNames.includes(locality.toLowerCase()) ? '' : locality,
     country: input.country,
     isLive: input.isLive,
     supportedCity,
@@ -105,6 +111,12 @@ const KEEP_PICK_MS = 30 * 60_000
 /** Smaller moves than this are not worth redrawing every list for. */
 const SAME_SPOT_KM = 0.1
 
+/** While the app is open the phone reports a move of this many metres, at most once in this time. */
+const WATCH = { distanceInterval: 300, timeInterval: 30_000 }
+
+/** Within this distance of the last place we looked up, the area and city are taken to be the same. */
+const SAME_AREA_KM = 0.5
+
 /** Without a place name (the web has no geocoder), a fix this close counts as being in the city. */
 const CITY_REACH_KM = 30
 
@@ -142,27 +154,9 @@ function isTimeoutError(err: unknown): boolean {
   return /timeout/i.test(msg)
 }
 
-async function readDevicePosition(): Promise<Location.LocationObject | null> {
-  const last = await Location.getLastKnownPositionAsync({
-    maxAge: 15 * 60_000,
-    requiredAccuracy: 1000,
-  }).catch(() => null)
-  if (last) return last
-
-  try {
-    return await withTimeout(
-      Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Low,
-        mayShowUserSettingsDialog: false,
-      }),
-      GPS_TIMEOUT_MS,
-      'Location',
-    )
-  } catch {
-    // Last resort: any cached fix, even stale
-    return Location.getLastKnownPositionAsync({ maxAge: 24 * 60 * 60_000 }).catch(() => null)
-  }
-}
+/** What the phone found in the last minutes, or null. It comes at once, before a new fix. */
+const readRecentPosition = (minutes: number) =>
+  Location.getLastKnownPositionAsync({ maxAge: minutes * 60_000, requiredAccuracy: 1000 }).catch(() => null)
 
 /** Where the phone is now. An older fix is used only when a new one cannot be had. */
 async function readFreshPosition(): Promise<Location.LocationObject | null> {
@@ -171,8 +165,17 @@ async function readFreshPosition(): Promise<Location.LocationObject | null> {
   try {
     return await withTimeout(Location.getCurrentPositionAsync(options), GPS_TIMEOUT_MS, 'Location')
   } catch {
-    return Location.getLastKnownPositionAsync({ maxAge: 15 * 60_000, requiredAccuracy: 1000 }).catch(() => null)
+    return readRecentPosition(15)
   }
+}
+
+/** The part of the city an address is in. Some phones give it only inside the full address, just before the city. */
+function localityOf(geo: Location.LocationGeocodedAddress | undefined): string {
+  if (geo?.district) return geo.district
+  const parts = (geo?.formattedAddress ?? '').split(',').map((part) => part.trim())
+  const before = parts[parts.findIndex((part) => part && part === geo?.city) - 1] ?? ''
+  // House numbers, PIN codes and map codes such as "F8XR+2Q" are not a name.
+  return /\d/.test(before) ? '' : before
 }
 
 /** Names the place at a position. With `coveredOnly`, a place outside our cities is reported instead. */
@@ -183,6 +186,7 @@ async function placeAt(
   let city = LOCATION.city
   let region = LOCATION.city
   let country = LOCATION.country
+  let locality = ''
   try {
     const [geo] = await withTimeout(
       Location.reverseGeocodeAsync({
@@ -197,6 +201,7 @@ async function placeAt(
     city = name
     region = geo.district || geo.subregion || geo.city || city
     country = geo.country || LOCATION.country
+    locality = localityOf(geo)
   } catch {
     // No place name: go by distance to our cities, or the default label when none is near
     const near = nearestCoveredCity(pos.coords.latitude, pos.coords.longitude)
@@ -211,6 +216,7 @@ async function placeAt(
     lng: pos.coords.longitude,
     city,
     region,
+    locality,
     country,
     isLive: true,
   })
@@ -238,17 +244,22 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const [savedReady, setSavedReady] = useState(false)
 
   const locationRef = useRef(location)
-  const pathRef = useRef(pathname)
   useEffect(() => {
     locationRef.current = location
-    pathRef.current = pathname
-  }, [location, pathname])
+  }, [location])
   /** Goes up with every change of place, so a slow GPS check never undoes a newer choice. */
   const changesRef = useRef(0)
   const pickedByHandRef = useRef(false)
-  const checkingRef = useRef(false)
-  const openedRef = useRef(false)
   const leftAtRef = useRef<number | null>(null)
+  const [inFront, setInFront] = useState(AppState.currentState !== 'background')
+  /** The admin pages do not use the visitor's place, so never ask for it there. */
+  const following = savedReady && inFront && !pathname.startsWith('/admin')
+  /** Positions are handled one at a time; `next` is the newest one that came in meanwhile. */
+  const queueRef = useRef<{ busy: boolean; next: Location.LocationObject | null; newest: number }>({ busy: false, next: null, newest: 0 })
+  /** The last position whose area and city were looked up. */
+  const lookedUpRef = useRef<{ lat: number; lng: number } | null>(null)
+  /** A position outside the cities known so far. The full list may still be loading. */
+  const outsideRef = useRef<Location.LocationObject | null>(null)
 
   useEffect(() => {
     void (async () => {
@@ -308,7 +319,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
         return { status: 'failed' }
       }
 
-      const pos = await readDevicePosition()
+      const pos = (await readRecentPosition(1)) ?? (await readFreshPosition())
       if (!pos) {
         setLocation((prev) => ({ ...prev, isLive: false, error: undefined }))
         return { status: 'failed' }
@@ -334,56 +345,100 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => (await locate(false)).status === 'ok', [locate])
   const locateCity = useCallback(() => locate(true), [locate])
 
-  /** Quiet GPS check: no spinner or error, and the current place stays if nothing better is found. */
-  const followDevice = useCallback(async () => {
-    // The admin pages do not use the visitor's place, so never ask for it there.
-    if (checkingRef.current || pathRef.current.startsWith('/admin')) return
-    checkingRef.current = true
+  /** Moves to a position without a spinner or error. The current place stays if nothing better is found. */
+  const moveTo = useCallback(async (pos: Location.LocationObject) => {
+    // A city chosen by hand is not changed while the person is using it.
+    if (pickedByHandRef.current) return
+    const { latitude: lat, longitude: lng } = pos.coords
+    const now = locationRef.current
+    const lookedUp = lookedUpRef.current
+    if (now.isLive && haversineKm(now.lat, now.lng, lat, lng) < SAME_SPOT_KM) return
+    if (now.isLive && now.supportedCity && lookedUp && haversineKm(lookedUp.lat, lookedUp.lng, lat, lng) < SAME_AREA_KM) {
+      setLocation((prev) => ({ ...prev, lat, lng }))
+      return
+    }
+
     const changes = changesRef.current
+    const found = await placeAt(pos, true)
+    if (changesRef.current !== changes) return
+    outsideRef.current = 'uncovered' in found ? pos : null
+    if ('uncovered' in found) return
+    lookedUpRef.current = { lat, lng }
+    // In the same city only the distances change, so its prayer times are not loaded again.
+    if (found.place.supportedCity?.id === locationRef.current.supportedCity?.id) setLocation(found.place)
+    else await applyLocation(found.place)
+  }, [applyLocation])
+
+  const follow = useCallback(async (pos: Location.LocationObject | null) => {
+    const queue = queueRef.current
+    if (!pos || pos.timestamp < queue.newest) return
+    queue.newest = pos.timestamp
+    queue.next = pos
+    if (queue.busy) return
+    queue.busy = true
     try {
-      if (!(await Location.hasServicesEnabledAsync())) return
-      let permission = await Location.getForegroundPermissionsAsync()
-      // Ask once; someone who said no is not asked again each time the app opens.
-      if (permission.status === 'undetermined') permission = await Location.requestForegroundPermissionsAsync()
-      if (permission.status !== 'granted') return
-
-      const pos = await readFreshPosition()
-      if (!pos) return
-      const found = await placeAt(pos, true)
-      if ('uncovered' in found || changesRef.current !== changes) return
-
-      const now = locationRef.current
-      const sameSpot =
-        now.isLive &&
-        now.supportedCity?.id === found.place.supportedCity?.id &&
-        haversineKm(now.lat, now.lng, found.place.lat, found.place.lng) < SAME_SPOT_KM
-      if (!sameSpot) await applyLocation(found.place)
+      while (queue.next) {
+        const next: Location.LocationObject = queue.next
+        queue.next = null
+        await moveTo(next)
+      }
     } catch {
       // Keep the current place
     } finally {
-      checkingRef.current = false
+      queue.busy = false
     }
-  }, [applyLocation])
+  }, [moveTo])
 
-  // On opening: the saved city shows straight away, then GPS corrects it once the city list is in.
+  // While the app is in front, the place follows the phone: at once when it opens or comes back, then with each move.
   useEffect(() => {
-    if (!savedReady || citiesLoading || openedRef.current) return
-    openedRef.current = true
-    void followDevice()
-  }, [savedReady, citiesLoading, followDevice])
+    if (!following) return
+    let stopped = false
+    let watch: Location.LocationSubscription | null = null
+    const take = (pos: Location.LocationObject | null) => {
+      if (!stopped) void follow(pos)
+    }
+    void (async () => {
+      let permission = await Location.getForegroundPermissionsAsync()
+      // Ask once; someone who said no is not asked again each time the app opens.
+      if (permission.status === 'undetermined') permission = await Location.requestForegroundPermissionsAsync()
+      if (permission.status !== 'granted' || stopped) return
 
-  // On coming back to the app.
+      take(await readRecentPosition(10))
+      if (stopped) return
+      void readFreshPosition().then(take)
+      // Also brings the first fix when the check above gave up, e.g. indoors or with GPS just turned on.
+      const options = { accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false, maximumAge: 0, ...WATCH }
+      watch = await Location.watchPositionAsync(options, take)
+      if (stopped) watch.remove()
+    })().catch(() => {})
+    return () => {
+      stopped = true
+      watch?.remove()
+    }
+  }, [following, follow])
+
+  // The saved place is not held up by the city list; a position outside the built-in cities is tried again with it.
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background') leftAtRef.current = Date.now()
-      if (state !== 'active' || !openedRef.current || leftAtRef.current === null) return
-      const away = Date.now() - leftAtRef.current
+    if (citiesLoading || !outsideRef.current) return
+    const pos = outsideRef.current
+    outsideRef.current = null
+    void follow(pos)
+  }, [citiesLoading, follow])
+
+  useEffect(() => {
+    const onChange = (state: AppStateStatus) => {
+      if (state === 'background') {
+        leftAtRef.current = Date.now()
+        setInFront(false)
+      }
+      if (state !== 'active') return
+      if (leftAtRef.current !== null && Date.now() - leftAtRef.current >= KEEP_PICK_MS) pickedByHandRef.current = false
       leftAtRef.current = null
-      if (pickedByHandRef.current && away < KEEP_PICK_MS) return
-      void followDevice()
-    })
+      setInFront(true)
+    }
+    const sub = AppState.addEventListener('change', onChange)
     return () => sub.remove()
-  }, [followDevice])
+  }, [])
 
   useEffect(() => {
     setLocation((prev) => ({
@@ -540,6 +595,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
           lng: hit.longitude,
           city,
           region,
+          locality: localityOf(geo),
           country,
           isLive: false,
         })

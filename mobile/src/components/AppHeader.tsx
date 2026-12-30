@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Ionicons } from '@expo/vector-icons'
 import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { MovingText } from '@/src/components/MovingText'
 import { TabBarIcon, type TabBarIconName } from '@/src/components/TabBarIcon'
 import { UserMenu } from '@/src/components/UserMenu'
 import { HEADER_BUTTON_HEIGHT, HEADER_CONTROL_HEIGHT } from '@/src/constants/layout'
@@ -48,7 +49,7 @@ function HeaderShell({ topInset, onMeasureHeight, children }: HeaderShellProps) 
   )
 }
 
-/** Light pill that shows the active city and opens the city picker. */
+/** Light pill that shows the area and city, moving when they are too long, and opens the city picker. */
 export function LocationPill({
   text,
   onPress,
@@ -71,9 +72,7 @@ export function LocationPill({
       accessibilityRole="button"
       accessibilityLabel={`${text}. ${t('common.changeLocation')}`}>
       <Ionicons name="location-outline" size={16} color={paper.accent} />
-      <Text style={[styles.locationText, scriptTextStyle(14, language)]} numberOfLines={1}>
-        {text}
-      </Text>
+      <MovingText text={text} style={[styles.locationText, scriptTextStyle(14, language)]} />
       <Ionicons name="chevron-down" size={14} color={paper.muted} />
     </Pressable>
   )
@@ -219,7 +218,7 @@ const useStyles = makeStyles(({ mode }) => {
     gap: 10,
     minHeight: HEADER_BUTTON_HEIGHT,
   },
-  // Keeps its full width, so a long city name is shortened before the app name is.
+  // Keeps its full width, so a long place name gets less room before the app name does.
   greetingBlock: {
     flexGrow: 1,
     flexShrink: 0,
@@ -293,7 +292,6 @@ const useStyles = makeStyles(({ mode }) => {
   },
   locationPillPressed: { backgroundColor: paper.chip },
   locationText: {
-    flexShrink: 1,
     fontFamily: 'Figtree_700Bold',
     fontSize: 14,
     color: paper.ink,
