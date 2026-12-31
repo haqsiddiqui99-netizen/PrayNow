@@ -35,6 +35,9 @@ function mapLink(lat: number, lng: number): string {
 /** The app's Play Store page. It works once the app is published there. */
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.praynow.app'
 
+/** Turn on once anyone can install the app from there: it shows "Invite the imam" on phones. */
+export const ON_PLAY_STORE: boolean = false
+
 /** Minutes from midnight (may pass 1440) as "5:30 AM" in the reader's language. */
 function clockOf(lang: ShareLang, min: number): string {
   const m = ((Math.round(min) % 1440) + 1440) % 1440
@@ -93,6 +96,11 @@ export function mosqueMessage(lang: ShareLang, mosque: Mosque): string {
   if (mosque.phone) lines.push(`${lang.t('share.phone')}: ${mosque.phone}`)
   lines.push('', lang.t('share.footer'))
   return lines.join('\n')
+}
+
+/** Asks the imam of a mosque without an admin to look after its page. */
+export function inviteImamMessage(lang: ShareLang, mosque: Mosque): string {
+  return [lang.t('manage.inviteText', { mosque: lang.mosqueName(mosque) }), '', lang.t('manage.inviteHow', { button: lang.t('manage.mine') }), PLAY_STORE_URL].join('\n')
 }
 
 /** `name` and `day` are ready to read, e.g. "Eid al-Fitr" and "Tomorrow, Wed 10 March". */

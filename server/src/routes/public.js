@@ -5,6 +5,7 @@ import { getPool } from '../db/pool.js'
 import { optionalAuthMiddleware, signToken } from '../middleware/auth.js'
 import { closeListen, openListen } from '../services/azanUsage.js'
 import { recordLogin } from '../services/appUsers.js'
+import { mosquesWithAdmin } from '../services/mosqueAdmins.js'
 import { fetchMosqueRows, fetchMosqueById, resolveMosqueDbId } from '../services/mosques.js'
 import { showMaghribToday } from '../services/maghribSunset.js'
 import { buildLiveAzanFeeds } from '../services/liveAzan.js'
@@ -184,7 +185,8 @@ router.get('/mosques', async (_req, res) => {
   const client = await pool.connect()
   try {
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
-    res.json((await fetchMosqueRows(client)).map(showMaghribToday))
+    const withAdmin = await mosquesWithAdmin(client)
+    res.json((await fetchMosqueRows(client)).map((mosque) => ({ ...showMaghribToday(mosque), hasAdmin: withAdmin.has(String(mosque.dbId)) })))
   } finally {
     client.release()
   }
@@ -267,7 +269,8 @@ router.get('/mosques/:id', async (req, res) => {
     await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
     const dbId = await resolveMosqueDbId(client, req.params.id)
     if (!dbId) return res.status(404).json({ error: 'Not found' })
-    res.json(showMaghribToday(await fetchMosqueById(client, dbId)))
+    const withAdmin = await mosquesWithAdmin(client, dbId)
+    res.json({ ...showMaghribToday(await fetchMosqueById(client, dbId)), hasAdmin: withAdmin.has(String(dbId)) })
   } finally {
     client.release()
   }

@@ -117,6 +117,8 @@ export interface Mosque {
   timesCheckedAt?: string | null
   /** When the app began to ask this mosque. Missing on older servers. */
   timesWatchedFrom?: string | null
+  /** Whether someone looks after its page. Missing on older servers. */
+  hasAdmin?: boolean
   /** False when the app owner has hidden it. Only owner lists carry such mosques. */
   isActive?: boolean
   /** Today's Maghrib worked out from sunset, sent only when the mosque follows sunset. */

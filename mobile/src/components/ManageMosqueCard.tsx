@@ -48,8 +48,11 @@ export function useManagePromptHidden() {
 
 type Step = 'ask' | 'form'
 
-/** "Do you manage a mosque?" Yes sends a request to the app owner, who verifies and approves it. */
-export function ManageMosqueCard({ onHide }: { onHide: () => void }) {
+/**
+ * "Do you manage a mosque?" Yes sends a request to the app owner, who verifies and approves it.
+ * With `mosque`, on that mosque's own page, it opens at the form with the mosque already chosen.
+ */
+export function ManageMosqueCard({ onHide, mosque }: { onHide: () => void; mosque?: Mosque }) {
   const styles = useStyles()
   const { mode } = useTheme()
   const paper = paperColors(mode)
@@ -57,10 +60,10 @@ export function ManageMosqueCard({ onHide }: { onHide: () => void }) {
   const { user, adoptSession } = useAuth()
   const [request, setRequest] = useState<AdminRequest | null>(null)
   const [loaded, setLoaded] = useState(false)
-  const [step, setStep] = useState<Step>('ask')
+  const [step, setStep] = useState<Step>(mosque ? 'form' : 'ask')
   const [mosques, setMosques] = useState<Mosque[]>([])
   const [search, setSearch] = useState('')
-  const [picked, setPicked] = useState<Mosque | null>(null)
+  const [picked, setPicked] = useState<Mosque | null>(mosque ?? null)
   const [role, setRole] = useState<RoleAtMosque>('imam')
   const [note, setNote] = useState('')
   const [contactName, setContactName] = useState(user?.name ?? '')
@@ -86,11 +89,11 @@ export function ManageMosqueCard({ onHide }: { onHide: () => void }) {
   )
 
   useEffect(() => {
-    if (step !== 'form' || mosques.length) return
+    if (mosque || step !== 'form' || mosques.length) return
     void fetchMosques()
       .then(setMosques)
       .catch(() => setError(t('manage.loadFail')))
-  }, [step, mosques.length, t])
+  }, [mosque, step, mosques.length, t])
 
   const matches = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -140,7 +143,7 @@ export function ManageMosqueCard({ onHide }: { onHide: () => void }) {
 
   if (request?.status === 'pending') {
     return (
-      <View style={styles.card}>
+      <View style={[styles.card, mosque && styles.onPage]}>
         <View style={styles.head}>
           <View style={[styles.icon, { backgroundColor: paper.chip }]}>
             <MaterialCommunityIcons name="clock-outline" size={20} color={paper.ink} />
@@ -156,9 +159,15 @@ export function ManageMosqueCard({ onHide }: { onHide: () => void }) {
 
   if (step === 'form') {
     return (
-      <View style={styles.card}>
-        <Text style={styles.title}>{t('manage.formTitle')}</Text>
+      <View style={[styles.card, mosque && styles.onPage]}>
+        <Text style={styles.title}>{t(mosque ? 'manage.mine' : 'manage.formTitle')}</Text>
         <Text style={styles.sub}>{t('manage.formSub')}</Text>
+        {mosque && request?.status === 'rejected' && request.mosque.id === String(mosque.id) ? (
+          <Text style={styles.rejected}>
+            {t('manage.rejected', { mosque: request.mosque.name })}
+            {request.reviewNote ? ` ${request.reviewNote}` : ''}
+          </Text>
+        ) : null}
 
         <Text style={styles.label}>{t('manage.yourName')}</Text>
         <TextInput
@@ -184,7 +193,7 @@ export function ManageMosqueCard({ onHide }: { onHide: () => void }) {
 
         <Text style={styles.label}>{t('manage.mosque')}</Text>
         {picked ? (
-          <Pressable style={styles.picked} onPress={() => setPicked(null)} accessibilityRole="button">
+          <Pressable style={styles.picked} disabled={Boolean(mosque)} onPress={() => setPicked(null)} accessibilityRole="button">
             <MaterialCommunityIcons name="mosque" size={16} color={paper.ink} />
             <View style={styles.flex}>
               <Text style={styles.pickedName} numberOfLines={1}>
@@ -196,7 +205,7 @@ export function ManageMosqueCard({ onHide }: { onHide: () => void }) {
                 </Text>
               ) : null}
             </View>
-            <MaterialCommunityIcons name="close" size={16} color={paper.muted} />
+            {mosque ? null : <MaterialCommunityIcons name="close" size={16} color={paper.muted} />}
           </Pressable>
         ) : (
           <>
@@ -254,7 +263,7 @@ export function ManageMosqueCard({ onHide }: { onHide: () => void }) {
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <View style={styles.buttons}>
-          <Pressable style={[styles.ghost, styles.flex]} onPress={() => setStep('ask')} accessibilityRole="button">
+          <Pressable style={[styles.ghost, styles.flex]} onPress={() => (mosque ? onHide() : setStep('ask'))} accessibilityRole="button">
             <Text style={styles.ghostText}>{t('admin.cancel')}</Text>
           </Pressable>
           <Pressable
@@ -315,6 +324,8 @@ const useStyles = makeStyles(({ mode }) => {
       marginTop: 10,
       padding: 14,
     },
+    /** The mosque page spaces its own cards. */
+    onPage: { marginTop: 0 },
     head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     icon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
     flex: { flex: 1, minWidth: 0 },

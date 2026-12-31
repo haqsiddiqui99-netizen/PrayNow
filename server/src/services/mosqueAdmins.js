@@ -12,6 +12,16 @@ export function cleanRoles(value) {
   return picked.every((role) => ADMIN_ROLES.includes(role)) ? ADMIN_ROLES.filter((role) => picked.includes(role)).join(',') : ''
 }
 
+/** Database ids of mosques somebody looks after: one, or all of them. */
+export async function mosquesWithAdmin(client, dbId = null) {
+  const { rows } = await client.query(
+    `SELECT DISTINCT a.mosque_id FROM mosque_assignments a INNER JOIN users u ON u.id = a.user_id
+     WHERE u.is_active = TRUE${dbId ? ' AND a.mosque_id = $1' : ''}`,
+    dbId ? [dbId] : [],
+  )
+  return new Set(rows.map((row) => String(row.mosque_id)))
+}
+
 const MAX_ADMINS = 20
 
 /** "I manage a mosque" requests use their own, older role names. */

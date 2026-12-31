@@ -9,6 +9,7 @@ import { MosqueNikahCard } from '@/src/components/MosqueNikahCard'
 import { MosqueClassesCard } from '@/src/components/ClassParts'
 import { MosqueRamadanCard } from '@/src/components/RamadanBoardParts'
 import { TimeQuestion } from '@/src/components/TimesCheck'
+import { NoAdminCard } from '@/src/components/NoAdminCard'
 import { MosqueNeedsSection } from '@/src/components/MosqueNeeds'
 import { MosquePinSheet } from '@/src/components/MosquePinSheet'
 import { MosqueCorrectionSheet } from '@/src/components/MosqueCorrectionSheet'
@@ -96,6 +97,7 @@ export default function MosqueDetailScreen() {
         <MosqueNikahCard key={`nikah-${mosque.id}`} mosque={mosque} />
 
         <MosqueStaffSection mosque={mosque} />
+        <NoAdminCard key={`manage-${mosque.id}`} mosque={mosque} />
 
         {/* The card above has the prayer times; Taraweeh is the one thing it doesn't show. */}
         {mosque.taraweeh?.enabled || mosque.venueType === 'taraweeh_only' ? (
