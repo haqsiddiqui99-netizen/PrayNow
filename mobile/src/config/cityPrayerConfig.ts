@@ -45,6 +45,19 @@ export function deriveMorningNaflTimings(sunrise: string, zawalStart: string) {
   }
 }
 
+/** Asr ends this many minutes before sunset, when prayer is to be avoided until Maghrib. */
+const SUNSET_AVOID_MIN = 6
+
+/** Ends Asr when the sun begins to set. The city's saved end of Asr is sunset itself. */
+function withSunset(schedule: CityPrayerConfig['prayerSchedule']): Pick<CityPrayerConfig, 'prayerSchedule' | 'sunset'> {
+  const end = schedule.find((p) => p.name === 'Maghrib')!.start
+  const start = addMinutesToClockTime(end, -SUNSET_AVOID_MIN)
+  return {
+    prayerSchedule: schedule.map((p) => (p.name === 'Asr' ? { ...p, end: start } : p)),
+    sunset: { start, end, label: 'Sunset' },
+  }
+}
+
 export interface CityPrayerConfig {
   city: string
   country: string
@@ -55,6 +68,8 @@ export interface CityPrayerConfig {
   fajrNamazEnd: string
   zawal: { start: string; end: string; label: string }
   tuluAftab: { start: string; end: string; label: string }
+  /** The last minutes before Maghrib, while the sun is setting. */
+  sunset: { start: string; end: string; label: string }
   ishraq: NaflTiming
   chasht: NaflTiming
   nightTimings: { tahajjud: { start: string; end: string }; sehri: { start: string; end: string } }
@@ -100,7 +115,7 @@ export const DEFAULT_CITY_PRAYER_CONFIG: CityPrayerConfig = {
   country: LOCATION.country,
   lat: LOCATION.lat,
   lng: LOCATION.lng,
-  prayerSchedule: PRAYER_SCHEDULE,
+  ...withSunset(PRAYER_SCHEDULE),
   sunrise: SUNRISE,
   fajrNamazEnd: FAJR_NAMAZ_END,
   zawal: ZAWAL,
@@ -169,7 +184,7 @@ export function mapApiCitySettings(data: ApiCitySettingsResponse): CityPrayerCon
     country: settings.country || DEFAULT_CITY_PRAYER_CONFIG.country,
     lat: settings.lat ?? DEFAULT_CITY_PRAYER_CONFIG.lat,
     lng: settings.lng ?? DEFAULT_CITY_PRAYER_CONFIG.lng,
-    prayerSchedule,
+    ...withSunset(prayerSchedule),
     sunrise,
     fajrNamazEnd,
     zawal: { start: zawalStart, end: zawalEnd, label: 'Zawal' },

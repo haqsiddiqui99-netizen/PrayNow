@@ -44,6 +44,7 @@ function clockOf(lang: ShareLang, min: number): string {
 
 function extraName(lang: ShareLang, name: string): string {
   if (name === 'Tulu Aftab') return lang.t('timings.tuluAftab')
+  if (name === 'Sunset') return lang.t('timings.sunset')
   if (name === 'Last third of night') return lang.t('extra.lastThird')
   return lang.prayerName(name)
 }
