@@ -14,6 +14,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated'
+import { LocationPill } from '@/src/components/AppHeader'
 import { AccountRows } from '@/src/components/AccountRows'
 import { ManageMosqueCard, useManagePromptHidden } from '@/src/components/ManageMosqueCard'
 import { UserMenu } from '@/src/components/UserMenu'
@@ -120,6 +121,8 @@ export function MoreFeed({
   guest,
   showAppAdmin,
   city,
+  locationText,
+  onPressLocation,
   lat,
   lon,
   language,
@@ -141,6 +144,9 @@ export function MoreFeed({
   guest: boolean
   showAppAdmin: boolean
   city: string
+  /** Locality and city, for the button at the top. */
+  locationText: string
+  onPressLocation: () => void
   lat: number
   lon: number
   language: LanguageCode
@@ -211,7 +217,10 @@ export function MoreFeed({
           <Text style={styles.brand}>PRAYNOW</Text>
           <Text style={styles.title}>{t('tabs.more')}</Text>
         </View>
-        <UserMenu />
+        <View style={styles.headSide}>
+          <LocationPill text={locationText} onPress={onPressLocation} />
+          <UserMenu />
+        </View>
       </View>
 
       <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomInset + 24 }]} showsVerticalScrollIndicator={false}>
@@ -429,10 +438,12 @@ const useStyles = makeStyles(({ mode }) => {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      gap: 16,
       paddingLeft: 16,
       paddingRight: 12,
       paddingBottom: 8,
     },
+    headSide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10, flexShrink: 1, minWidth: 0 },
     brand: { fontFamily: F.bold, fontSize: 11, letterSpacing: 1.6, color: muted },
     title: { fontFamily: F.display, fontSize: 26, lineHeight: 30, letterSpacing: -0.3, color: ink, marginTop: 1 },
     scroll: { paddingHorizontal: 12, paddingTop: 4 },
