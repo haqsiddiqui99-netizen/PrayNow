@@ -17,6 +17,7 @@ import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MosqueAnnouncement } from '@/src/components/MosqueAnnouncement'
 import { TimesCheckCard } from '@/src/components/TimesCheck'
 import { EidTimesManager } from '@/src/components/EidTimesManager'
+import { NikahManager } from '@/src/components/NikahManager'
 import { ClassesManager } from '@/src/components/ClassesManager'
 import { RamadanBoardManager } from '@/src/components/RamadanBoardManager'
 import { MosqueCorrectionsManager } from '@/src/components/MosqueCorrectionsManager'
@@ -618,6 +619,8 @@ export default function MyMosqueTab() {
           {mayBoard ? <RamadanBoardManager key={`ramadan-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
 
           {mayBoard ? <ClassesManager key={`classes-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
+
+          {mayBoard ? <NikahManager key={`nikah-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
 
           {mayDonations ? <MosqueDonationsManager key={`donations-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
 

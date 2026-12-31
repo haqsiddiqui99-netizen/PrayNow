@@ -17,6 +17,8 @@ import { announceStartedNeeds } from './services/mosqueNeeds.js'
 import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
 import passwordResetRoutes from './routes/passwordResets.js'
 import eidRoutes from './routes/eid.js'
+import nikahRoutes from './routes/nikah.js'
+import { pruneNikah, remindNikah } from './services/nikah.js'
 import classRoutes from './routes/classes.js'
 import { pruneClassRequests, remindClasses } from './services/classes.js'
 import appProblemRoutes from './routes/appProblems.js'
@@ -195,6 +197,7 @@ app.use('/api', roadRoutes)
 app.use('/api', mosquePinRoutes)
 app.use('/api', appProblemRoutes)
 app.use('/api', classRoutes)
+app.use('/api', nikahRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)
@@ -230,6 +233,14 @@ const server = app.listen(port, host, () => {
     withClient(pruneClassRequests).catch((err) => console.warn('Class request clean-up failed:', err instanceof Error ? err.message : err))
   void clearClassRequests()
   setInterval(clearClassRequests, 24 * 60 * 60 * 1000).unref()
+  const clearNikah = () =>
+    withClient((client) => pruneNikah(client)).catch((err) => console.warn('Nikah clean-up failed:', err instanceof Error ? err.message : err))
+  void clearNikah()
+  setInterval(clearNikah, 24 * 60 * 60 * 1000).unref()
+  const nikahReminders = () =>
+    withClient((client) => remindNikah(client)).catch((err) => console.warn('Nikah reminder failed:', err instanceof Error ? err.message : err))
+  void nikahReminders()
+  setInterval(nikahReminders, 60 * 60 * 1000).unref()
   const askClasses = () =>
     withClient((client) => remindClasses(client)).catch((err) => console.warn('Class reminder failed:', err instanceof Error ? err.message : err))
   void askClasses()

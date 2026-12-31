@@ -37,6 +37,8 @@ export const LOOKS: Record<string, Look> = {
   itikaf: { icon: 'moon-outline', ...GREEN },
   itikaf_request: { icon: 'moon-outline', ...GREEN },
   times_check: { icon: 'time-outline', ...GOLD },
+  nikah: { icon: 'heart-outline', ...GREEN },
+  nikah_request: { icon: 'heart-outline', ...GOLD },
   class_place: { icon: 'school-outline', ...GREEN },
   class_request: { icon: 'school-outline', ...GOLD },
   app_problem: { icon: 'bug-outline', ...RED },

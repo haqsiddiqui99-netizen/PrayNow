@@ -10,6 +10,7 @@ import {
 } from 'react-native'
 import { TimesCheckCard } from '@/src/components/TimesCheck'
 import { EidTimesManager } from '@/src/components/EidTimesManager'
+import { NikahManager } from '@/src/components/NikahManager'
 import { ClassesManager } from '@/src/components/ClassesManager'
 import { RamadanBoardManager } from '@/src/components/RamadanBoardManager'
 import { MosqueAdminTimingsTable } from '@/src/components/MosqueAdminTimingsTable'
@@ -154,6 +155,7 @@ export default function MosqueHubScreen() {
       {can(mosque, 'board') ? <RamadanBoardManager key={String(mosque.id)} mosqueId={String(mosque.id)} Box={EidBox} /> : null}
 
       {can(mosque, 'board') ? <ClassesManager key={`classes-${mosque.id}`} mosqueId={String(mosque.id)} Box={EidBox} /> : null}
+      {can(mosque, 'board') ? <NikahManager key={`nikah-${mosque.id}`} mosqueId={String(mosque.id)} Box={EidBox} /> : null}
 
       <Text style={styles.sectionLabel}>{t('stats.title')}</Text>
       <MosqueStatsCard mosqueId={String(mosque.id)} />
