@@ -24,6 +24,7 @@ import { EidTimesManager } from '@/src/components/EidTimesManager'
 import { NikahManager } from '@/src/components/NikahManager'
 import { ClassesManager } from '@/src/components/ClassesManager'
 import { RamadanBoardManager, ramadanSoon } from '@/src/components/RamadanBoardManager'
+import { TimeReports } from '@/src/components/TimeReports'
 import { MosqueCorrectionsManager } from '@/src/components/MosqueCorrectionsManager'
 import { MosqueEventsManager } from '@/src/components/MosqueEventsManager'
 import { MosqueJanazaManager } from '@/src/components/MosqueJanazaManager'
@@ -1033,6 +1034,7 @@ export default function MyMosqueTab() {
 
           {page === 'details' ? (
             <Fragment key={visit}>
+          {mayTimes ? <TimeReports mosqueId={mosque.id} onUsed={() => void load()} /> : null}
           {mayBoard || mayTimes ? (
             <Panel>
               <MosqueCorrectionsManager

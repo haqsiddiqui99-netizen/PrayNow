@@ -18,8 +18,9 @@ export async function managerWaiting(client, dbId, userId, permissions) {
   const donations = permissions.includes('donations')
     ? await count(`SELECT id FROM mosque_donations WHERE mosque_id = $1 AND status = 'pending'`, [dbId])
     : 0
+  const boardTimes = permissions.includes('times') ? await count(`SELECT id FROM mosque_time_reports WHERE mosque_id = $1`, [dbId]) : 0
   return {
-    details: corrections.length,
+    details: corrections.length + boardTimes,
     donations: donations + (confirmAccount ? 1 : 0),
     confirmAccount: confirmAccount > 0,
     classes: board

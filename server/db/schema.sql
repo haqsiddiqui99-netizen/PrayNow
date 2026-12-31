@@ -847,6 +847,20 @@ CREATE TABLE IF NOT EXISTS mosque_pin_reports (
   UNIQUE (mosque_id, user_id)
 );
 
+-- Jamaat times a visitor read from a mosque's board, waiting for its admin or the app owner. `times` is JSON, one entry
+-- for each namaz they could see. A row goes once somebody decides.
+CREATE TABLE IF NOT EXISTS mosque_time_reports (
+  id          UUID PRIMARY KEY,
+  mosque_id   UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  times       TEXT NOT NULL,
+  away_m      INTEGER NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (mosque_id, user_id)
+);
+-- The times shown came from a visitor and nobody at the mosque has confirmed them yet.
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS times_from_visitor BOOLEAN NOT NULL DEFAULT FALSE;
+
 -- Pages that broke on people's phones, each problem once. Nothing in here says who had it.
 CREATE TABLE IF NOT EXISTS app_problems (
   id            UUID PRIMARY KEY,

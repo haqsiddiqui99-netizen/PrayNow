@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { CorrectionItem } from '@/src/components/MosqueCorrectionsManager'
 import { PinReports } from '@/src/components/PinReports'
+import { TimeReports } from '@/src/components/TimeReports'
 import { radius } from '@/src/constants/theme'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -49,7 +50,12 @@ export default function CorrectionsScreen() {
       style={styles.page}
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={false} onRefresh={() => void load()} tintColor={colors.primary} />}>
-      {isAppAdmin(user) ? <PinReports /> : null}
+      {isAppAdmin(user) ? (
+        <>
+          <TimeReports />
+          <PinReports />
+        </>
+      ) : null}
       <Text style={styles.lead}>{t('correction.ownerLead')}</Text>
       <View style={styles.filters}>
         {(['unmanaged', 'all'] as const).map((key) => (

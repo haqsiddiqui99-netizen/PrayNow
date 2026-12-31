@@ -238,6 +238,7 @@ function mapMosqueRow(row, timingRows = [], night = null) {
     photos: Array.isArray(row.photos) ? row.photos : [],
     isActive: row.is_active,
     timesCheckedAt: row.times_checked_at ? new Date(row.times_checked_at).toISOString() : null,
+    timesFromVisitor: Boolean(row.times_from_visitor),
     timesWatchedFrom: row.times_watched_from ? new Date(row.times_watched_from).toISOString() : null,
     timings,
     venueType: VENUE_TYPES.includes(row.venue_type) ? row.venue_type : 'mosque',

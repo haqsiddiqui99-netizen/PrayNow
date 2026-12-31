@@ -28,6 +28,7 @@ import { pruneClassRequests, remindClasses } from './services/classes.js'
 import appProblemRoutes from './routes/appProblems.js'
 import { pruneProblems } from './services/appProblems.js'
 import mosquePinRoutes from './routes/mosquePins.js'
+import boardTimesRoutes from './routes/boardTimes.js'
 import roadRoutes from './routes/roads.js'
 import mosqueSetupRoutes from './routes/mosqueSetup.js'
 import timesCheckRoutes from './routes/timesCheck.js'
@@ -201,6 +202,7 @@ app.use('/api', mosqueSetupRoutes)
 app.use('/api', timesCheckRoutes)
 app.use('/api', roadRoutes)
 app.use('/api', mosquePinRoutes)
+app.use('/api', boardTimesRoutes)
 app.use('/api', appProblemRoutes)
 app.use('/api', classRoutes)
 app.use('/api', nikahRoutes)

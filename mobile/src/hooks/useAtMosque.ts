@@ -6,6 +6,7 @@ import { readGate } from '@/src/services/mosquePins'
 import { listenForPositions } from '@/src/store/positionFeed'
 import type { Mosque } from '@/src/types'
 import { placeAtMosque, type Fix } from '@/src/utils/atMosque'
+import { needsBoardTimes } from '@/src/utils/boardTimes'
 import { getLivePrayerInfo } from '@/src/utils/prayerSchedule'
 
 const KEY = 'praynow.here.v1'
@@ -16,13 +17,13 @@ const BETTER_FIX_EVERY_MS = 5 * 60_000
 /** The first start may have no list of mosques yet. */
 const LIST_WAIT_MS = 5000
 
-/** `shown` holds the namaz a mosque was last shown for, `hidden` until when it stays away. */
-type Memory = { shown: Record<string, string>; hidden: Record<string, number> }
+/** `shown` holds the namaz a mosque was last shown for, `hidden` until when it stays away, `asked` those whose times it asked for. */
+type Memory = { shown: Record<string, string>; hidden: Record<string, number>; asked: Record<string, boolean> }
 let memory: Promise<Memory> | null = null
 const recall = (): Promise<Memory> =>
   (memory ??= AsyncStorage.getItem(KEY)
-    .then((raw): Memory => ({ shown: {}, hidden: {}, ...(raw ? (JSON.parse(raw) as Partial<Memory>) : {}) }))
-    .catch((): Memory => ({ shown: {}, hidden: {} })))
+    .then((raw): Memory => ({ shown: {}, hidden: {}, asked: {}, ...(raw ? (JSON.parse(raw) as Partial<Memory>) : {}) }))
+    .catch((): Memory => ({ shown: {}, hidden: {}, asked: {} })))
 const keep = (next: Memory) => {
   memory = Promise.resolve(next)
   void AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {})
@@ -40,6 +41,8 @@ function namazNow(now = new Date()) {
  */
 export function useAtMosque() {
   const [here, setHere] = useState<Mosque[]>([])
+  /** Its times are missing or old, and this person was not asked for them before. */
+  const [ask, setAsk] = useState(false)
   const betterAt = useRef(0)
   const latest = useRef(0)
 
@@ -64,6 +67,7 @@ export function useAtMosque() {
       }
       const namaz = namazNow()
       const wanted = place.mosques.filter(({ id }) => !(saved.hidden[id] > Date.now()))
+      setAsk(wanted.length === 1 && needsBoardTimes(wanted[0]) && !saved.asked[wanted[0].id])
       // Positions keep coming while it is on screen; the same mosque must not take it away or change it.
       setHere((now) => (now.some((mosque) => wanted.some(({ id }) => id === mosque.id)) ? now : wanted.every(({ id }) => saved.shown[id] !== namaz) ? wanted : []))
     }
@@ -79,9 +83,15 @@ export function useAtMosque() {
 
   const close = useCallback(() => setHere([]), [])
   /** Called once it is really on screen. */
-  const markShown = useCallback((mosques: Mosque[]) => {
+  const markShown = useCallback((mosques: Mosque[], asked: boolean) => {
     const namaz = namazNow()
-    void recall().then((saved) => keep({ ...saved, shown: { ...saved.shown, ...Object.fromEntries(mosques.map(({ id }) => [id, namaz])) } }))
+    void recall().then((saved) =>
+      keep({
+        ...saved,
+        shown: { ...saved.shown, ...Object.fromEntries(mosques.map(({ id }) => [id, namaz])) },
+        asked: asked ? { ...saved.asked, [mosques[0].id]: true } : saved.asked,
+      }),
+    )
   }, [])
   /** For someone who lives or works next to it. */
   const hide = useCallback((mosques: Mosque[]) => {
@@ -89,5 +99,5 @@ export function useAtMosque() {
     void recall().then((saved) => keep({ ...saved, hidden: { ...saved.hidden, ...Object.fromEntries(mosques.map(({ id }) => [id, Date.now() + HIDE_MS])) } }))
   }, [])
 
-  return { here, close, markShown, hide }
+  return { here, ask, close, markShown, hide }
 }

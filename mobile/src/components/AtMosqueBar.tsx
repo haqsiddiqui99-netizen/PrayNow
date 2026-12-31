@@ -1,6 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons'
 import { useSegments } from 'expo-router'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { PanResponder, Pressable, Text, View } from 'react-native'
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -23,14 +23,19 @@ const SWIPE_CLOSE = 18
 /** "You are at Masjid Ghausia", in the shape of the notification bar with a few details below. */
 export function AtMosqueBar({
   mosques,
+  ask,
   onOpen,
+  onAdd,
   onShown,
   onHide,
   onClose,
 }: {
   mosques: Mosque[]
+  /** Ask for this mosque's missing or old namaz times. */
+  ask: boolean
   onOpen: (mosque: Mosque) => void
-  onShown: (mosques: Mosque[]) => void
+  onAdd: (mosque: Mosque) => void
+  onShown: (mosques: Mosque[], asked: boolean) => void
   onHide: (mosques: Mosque[]) => void
   onClose: () => void
 }) {
@@ -43,14 +48,16 @@ export function AtMosqueBar({
   const keyboard = useKeyboardCover()
   const one = mosques.length === 1 ? mosques[0] : null
 
+  // Kept for as long as this mosque is on screen: being asked once ends the asking.
+  const [asks] = useState(ask)
   const now = useRef({ mosques, onShown, onClose })
   now.current = { mosques, onShown, onClose }
   const ids = mosques.map((mosque) => mosque.id).join()
   useEffect(() => {
-    now.current.onShown(now.current.mosques)
+    now.current.onShown(now.current.mosques, asks)
     const timer = setTimeout(() => now.current.onClose(), VISIBLE_MS)
     return () => clearTimeout(timer)
-  }, [ids])
+  }, [ids, asks])
 
   const swipe = useMemo(
     () =>
@@ -80,12 +87,12 @@ export function AtMosqueBar({
               <Text style={styles.title} numberOfLines={2}>
                 {one ? t('here.title', { mosque: mosqueName(one) }) : t('here.which')}
               </Text>
-              {one ? <JamaatLine mosque={one} /> : null}
+              {one && asks ? <Text style={styles.detail}>{t('seen.ask')}</Text> : one ? <JamaatLine mosque={one} /> : null}
             </View>
           </Pressable>
           {one ? (
-            <Pressable onPress={() => onOpen(one)} hitSlop={6} accessibilityRole="button" style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-              <Text style={styles.buttonText}>{t('inbox.popupView')}</Text>
+            <Pressable onPress={() => (asks ? onAdd(one) : onOpen(one))} hitSlop={6} accessibilityRole="button" style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
+              <Text style={styles.buttonText}>{t(asks ? 'seen.add' : 'inbox.popupView')}</Text>
             </Pressable>
           ) : null}
         </View>

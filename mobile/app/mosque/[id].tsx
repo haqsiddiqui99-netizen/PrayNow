@@ -12,6 +12,7 @@ import { TimeQuestion } from '@/src/components/TimesCheck'
 import { NoAdminCard } from '@/src/components/NoAdminCard'
 import { MosqueNeedsSection } from '@/src/components/MosqueNeeds'
 import { MosquePinSheet } from '@/src/components/MosquePinSheet'
+import { BoardTimesSheet } from '@/src/components/BoardTimesSheet'
 import { MosqueCorrectionSheet } from '@/src/components/MosqueCorrectionSheet'
 import { getOtherMosqueEvents } from '@/src/components/MosqueFridaySection'
 import { MosqueStaffSection } from '@/src/components/MosqueStaffSection'
@@ -23,12 +24,13 @@ import { useLocation } from '@/src/hooks/useLocation'
 import { useRoadDistances } from '@/src/hooks/useRoadDistances'
 import { fetchMosques } from '@/src/services/api'
 import type { Mosque, PrayerName } from '@/src/types'
+import { needsBoardTimes } from '@/src/utils/boardTimes'
 import { applyUserDistances } from '@/src/utils/geo'
 
 export default function MosqueDetailScreen() {
   const styles = useStyles()
   const { colors } = useTheme()
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const { id, times } = useLocalSearchParams<{ id: string; times?: string }>()
   const insets = useSafeAreaInsets()
   const { t, mosqueName } = useLanguage()
   const { location } = useLocation()
@@ -41,6 +43,8 @@ export default function MosqueDetailScreen() {
   const [loading, setLoading] = useState(true)
   const [correctionOpen, setCorrectionOpen] = useState(false)
   const [pinOpen, setPinOpen] = useState(false)
+  // Opened straight from the "You are at" message.
+  const [timesOpen, setTimesOpen] = useState(times === '1')
   const [wrongPrayer, setWrongPrayer] = useState<PrayerName>()
   const otherEvents = mosque ? getOtherMosqueEvents(mosque.events) : []
 
@@ -124,6 +128,20 @@ export default function MosqueDetailScreen() {
 
         <MosqueNeedsSection mosqueId={mosque.id} mosqueName={mosqueName(mosque)} />
 
+        {needsBoardTimes(mosque) ? (
+          <Pressable
+            onPress={() => setTimesOpen(true)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.card, styles.actionRow, pressed && { opacity: 0.85 }]}>
+            <Ionicons name="time-outline" size={18} color={colors.textPrimary} />
+            <View style={styles.actionText}>
+              <Text style={styles.actionTitle}>{t('seen.entry')}</Text>
+              <Text style={styles.sectionHint}>{t('seen.entryHint')}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
+
         <Pressable
           onPress={() => {
             setWrongPrayer(undefined)
@@ -151,6 +169,8 @@ export default function MosqueDetailScreen() {
           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
         </Pressable>
       </ScrollView>
+
+      <BoardTimesSheet mosque={mosque} visible={timesOpen} onClose={() => setTimesOpen(false)} />
 
       <MosquePinSheet mosque={mosque} visible={pinOpen} onClose={() => setPinOpen(false)} />
 

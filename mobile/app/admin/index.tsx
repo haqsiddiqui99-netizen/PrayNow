@@ -8,6 +8,7 @@ import { radius } from '@/src/constants/theme'
 import { useTheme } from '@/src/context/ThemeContext'
 import { makeAdminStyles } from '@/src/utils/adminTheme'
 import { fetchProblems } from '@/src/services/problems'
+import { fetchTimeReports } from '@/src/services/boardTimes'
 import { fetchPins } from '@/src/services/mosquePins'
 import { fetchAdminCorrections, fetchAdminMosqueRequests, fetchFeedback, fetchManagerMosques } from '@/src/services/api'
 import { fetchDonationOverview } from '@/src/services/donations'
@@ -75,9 +76,9 @@ export default function AdminIndex() {
     fetchManagerMosques()
       .then((rows) => alive && setMosques(rows))
       .catch(() => {})
-    // An older server has no pin reports.
-    Promise.all([fetchAdminCorrections('unmanaged', 'pending'), fetchPins().catch(() => [])])
-      .then(([rows, pins]) => alive && setPendingFixes(rows.length + pins.length))
+    // An older server has no pin or time reports.
+    Promise.all([fetchAdminCorrections('unmanaged', 'pending'), fetchPins().catch(() => []), fetchTimeReports().catch(() => [])])
+      .then(([rows, pins, times]) => alive && setPendingFixes(rows.length + pins.length + times.length))
       .catch(() => {})
     return () => {
       alive = false

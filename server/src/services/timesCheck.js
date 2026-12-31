@@ -14,7 +14,7 @@ const iso = (value) => (value ? new Date(value).toISOString() : null)
 
 /** Someone who may change the times has just looked at them, or changed them. */
 export async function markTimesChecked(client, mosqueDbId, userId = null) {
-  await client.query(`UPDATE mosques SET times_checked_at = NOW(), times_reminded_at = NULL WHERE id = $1`, [mosqueDbId])
+  await client.query(`UPDATE mosques SET times_checked_at = NOW(), times_reminded_at = NULL, times_from_visitor = FALSE WHERE id = $1`, [mosqueDbId])
   // The times are saved already; only the count towards a certificate could be lost.
   if (userId) await recordCheck(client, userId, mosqueDbId).catch((err) => console.warn('Time check not counted:', err instanceof Error ? err.message : err))
 }

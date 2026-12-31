@@ -268,7 +268,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     [notifications, unreadCount, loading, reload, markRead, markAllRead, openNotification, openJanaza],
   )
 
-  const { here, close: closeHere, markShown, hide: hideHere } = useAtMosque()
+  const { here, ask, close: closeHere, markShown, hide: hideHere } = useAtMosque()
   // Not over the owner's pages or a sign-in, nor on the page it would open.
   const showHere = here.length > 0 && !/^\/(admin|login)/.test(pathname) && !here.some(({ id }) => pathname === `/mosque/${id}`)
 
@@ -305,7 +305,13 @@ export function InboxProvider({ children }: { children: ReactNode }) {
         <NotificationPopup item={current} canOpen={!current.reminder || current.mosqueId !== null} onOpen={openBar} onListen={listenFromBar} onClose={closeBar} />
       ) : showHere ? (
         <AtMosqueBar
+          key={here.map(({ id }) => id).join()}
           mosques={here}
+          ask={ask}
+          onAdd={({ id }) => {
+            closeHere()
+            router.push(`/mosque/${id}?times=1`)
+          }}
           onOpen={({ id }) => {
             closeHere()
             router.push(`/mosque/${id}`)

@@ -14,6 +14,7 @@ import { useSharedNow } from '@/src/hooks/useSharedNow'
 import { confirmTimes, fetchTimeAnswers, sendTimeAnswer, type TimeAnswers } from '@/src/services/timesCheck'
 import type { Mosque, PrayerName } from '@/src/types'
 import { getJumaSessions } from '@/src/utils/jumaTimings'
+import { shortDate } from '@/src/utils/timeAgo'
 
 const PRAYERS: PrayerName[] = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -39,19 +40,22 @@ export function TimesCheckedTag({ mosque, oldOnly = false }: { mosque: Mosque; o
   if (!checked && days < DUE_DAYS) return null
   const old = !checked || days > OLD_DAYS
   if (oldOnly && !old) return null
+  const visitor = Boolean(checked) && !old && mosque.timesFromVisitor === true
   const label = !checked
     ? t('checked.never')
     : old
       ? t('checked.old', { count: Math.round(days / 30) })
-      : days === 0
-        ? t('checked.today')
-        : days === 1
-          ? t('checked.yesterday')
-          : t('checked.days', { count: days })
+      : visitor
+        ? t('seen.tag', { date: shortDate(checked) })
+        : days === 0
+          ? t('checked.today')
+          : days === 1
+            ? t('checked.yesterday')
+            : t('checked.days', { count: days })
   const color = old ? (mode === 'dark' ? '#F2C36B' : '#75500F') : mode === 'dark' ? '#9FE0C8' : '#1B5E52'
   return (
     <View style={[styles.tag, old ? styles.tagOld : styles.tagGood]}>
-      <Ionicons name={old ? 'time-outline' : 'checkmark'} size={13} color={color} />
+      <Ionicons name={old ? 'time-outline' : visitor ? 'person-outline' : 'checkmark'} size={13} color={color} />
       <Text style={[styles.tagText, { color }]}>{label}</Text>
     </View>
   )
@@ -137,7 +141,7 @@ const jumaTimes = (mosque: Mosque) =>
 export const timesDue = (mosque: Mosque) =>
   mosque.timesWatchedFrom !== undefined &&
   (hasTimes(mosque) || jumaTimes(mosque).length > 0) &&
-  (!mosque.timesCheckedAt || daysSince(mosque.timesCheckedAt) >= DUE_DAYS)
+  (!mosque.timesCheckedAt || mosque.timesFromVisitor === true || daysSince(mosque.timesCheckedAt) >= DUE_DAYS)
 
 /** For the mosque's own admins once its times are due: one tap says they are still right. */
 export function TimesCheckCard({

@@ -115,6 +115,8 @@ export interface Mosque {
   maghribOffsetMinutes?: number | null
   /** When someone at the mosque last confirmed or changed the times. Null when never. */
   timesCheckedAt?: string | null
+  /** The times came from a visitor and nobody at the mosque confirmed them yet. Missing on older servers. */
+  timesFromVisitor?: boolean
   /** When the app began to ask this mosque. Missing on older servers. */
   timesWatchedFrom?: string | null
   /** Whether someone looks after its page. Missing on older servers. */
