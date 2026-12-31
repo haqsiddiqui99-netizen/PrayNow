@@ -410,7 +410,7 @@ export function prayerDayFromConfig(config: CityPrayerConfig, hijri: string): Pr
       { name: 'Ishraq', note: 'After sunrise', kind: 'optional', icon: 'white-balance-sunny', ...windowOf(config.ishraq.start, config.ishraq.end) },
       { name: 'Chasht', note: 'Forenoon prayer', kind: 'optional', icon: 'weather-partly-cloudy', ...windowOf(config.chasht.start, config.chasht.end) },
       { name: 'Zawal', note: 'Sun at its peak', kind: 'avoid', icon: 'clock-outline', ...windowOf(config.zawal.start, config.zawal.end) },
-      { name: 'Sunset', note: 'Sun is setting', kind: 'avoid', icon: 'weather-sunset-down', ...windowOf(config.sunset.start, config.sunset.end) },
+      { name: 'Sunset', note: "Except today's Asr", kind: 'avoid', icon: 'weather-sunset-down', ...windowOf(config.sunset.start, config.sunset.end) },
     ],
   };
 }
@@ -447,7 +447,7 @@ const EXTRA_NOTES: Record<string, TranslationKey> = {
   Ishraq: 'extra.afterSunrise',
   Chasht: 'extra.forenoon',
   Zawal: 'extra.sunPeak',
-  Sunset: 'extra.sunSetting',
+  Sunset: 'extra.exceptAsr',
 };
 
 /** Notes written into the schedule itself (the night split), looked up by their English text. */
@@ -1233,10 +1233,6 @@ export function PrayerHomeCard({
     chasht && fajrWindow && dhuhrWindow && nowMin >= fajrWindow.end && nowMin < dhuhrWindow.start,
   );
 
-  // Asr is over and Maghrib has not begun: the sunset takes the card.
-  const sunset = data.extras.find((extra) => extra.name === 'Sunset');
-  const sunsetNow = Boolean(sunset && nowMin >= sunset.start && nowMin < sunset.end);
-
   // The last third of the night: Tahajjud takes the card, though it is still Isha time.
   const tahajjud = tahajjudAt(data.prayers, cur, nowSec);
   const tahajjudNow = tahajjud !== null;
@@ -1282,6 +1278,9 @@ export function PrayerHomeCard({
   const reminderMessage = useCallback<ReminderMessage>(
     (item) => {
       const name = clock.nameOf(item.name);
+      if (item.name === 'Sunset') {
+        return { title: clock.t('reminder.sunsetTitle'), body: clock.t('reminder.sunsetBody', { time: clock.t12(item.end) }) };
+      }
       if (item.kind === 'avoid') {
         return { title: clock.t('reminder.avoidTitle', { name }), body: clock.t('reminder.avoidBody', { time: clock.t12(item.end) }) };
       }
@@ -1464,7 +1463,9 @@ export function PrayerHomeCard({
   const p = data.prayers[selected];
   const showChasht = chashtNow && sel === null && chasht != null && dhuhrWindow != null;
 
-  const setting = sunsetNow && sel === null ? sunset : undefined;
+  // Asr can still be prayed until sunset, but should not wait any longer.
+  const sunset = data.extras.find((extra) => extra.name === 'Sunset');
+  const lateAsr = selected === cur && p.key === 'asr' && sunset != null && nowMin >= sunset.start;
 
   const night = sel === null ? tahajjud : null;
   const nightStart = night?.start;
@@ -1489,14 +1490,6 @@ export function PrayerHomeCard({
         progress: clamp01((nowSec - chasht.start * 60) / span),
       };
     }
-    if (setting) {
-      return {
-        kind: 'now' as const,
-        text: clock.mmss(setting.end * 60 - nowSec),
-        sub: clock.t('home.left'),
-        progress: clamp01((nowSec - setting.start * 60) / ((setting.end - setting.start) * 60)),
-      };
-    }
     if (selected === cur) {
       const left = p.end * 60 - nowSec;
       return { kind: 'now' as const, text: clock.mmss(left), sub: clock.t('home.left'), progress: clamp01((nowSec - p.start * 60) / ((p.end - p.start) * 60)) };
@@ -1504,7 +1497,7 @@ export function PrayerHomeCard({
     if (selected < cur) return { kind: 'done' as const, text: '', sub: clock.t('home.completed'), progress: 1 };
     const secs = p.start * 60 - nowSec;
     return { kind: 'later' as const, text: clock.formatDuration(Math.max(1, Math.ceil(secs / 60))), sub: clock.t('home.toStart'), progress: 0 };
-  }, [nightStart, nightEnd, setting, showChasht, chasht, dhuhrWindow, nowMin, selected, cur, p, nowSec, clock]);
+  }, [nightStart, nightEnd, showChasht, chasht, dhuhrWindow, nowMin, selected, cur, p, nowSec, clock]);
 
   const label = selected === cur ? clock.t('home.now') : selected < cur ? clock.t('home.earlierToday') : clock.t('home.laterToday');
   const clockText = (() => {
@@ -1536,17 +1529,17 @@ export function PrayerHomeCard({
         hijri={data.hijri}
         clockText={clockText}
         label={night ? `${label} · ${clock.t('extra.lastThird')}` : label}
-        title={night ? clock.nameOf('Tahajjud') : showChasht ? clock.nameOf('Chasht') : clock.nameOf(setting ? setting.name : p.name)}
-        note={night ? clock.t('home.alsoUntil', { name: clock.nameOf(p.name), time: clock.t12(p.end) }) : setting ? `${clock.t('home.avoid')} · ${clock.noteOf(setting.name, setting.note)}` : undefined}
-        windowText={night ? clock.range(night.start, night.end) : showChasht && chasht ? clock.range(chasht.start, chasht.end) : setting ? clock.range(setting.start, setting.end) : clock.range(p.start, p.end)}
+        title={night ? clock.nameOf('Tahajjud') : showChasht ? clock.nameOf('Chasht') : clock.nameOf(p.name)}
+        note={night ? clock.t('home.alsoUntil', { name: clock.nameOf(p.name), time: clock.t12(p.end) }) : lateAsr ? clock.t('home.lateAsr') : undefined}
+        windowText={night ? clock.range(night.start, night.end) : showChasht && chasht ? clock.range(chasht.start, chasht.end) : clock.range(p.start, p.end)}
         cd={cd}
       />
 
       <Strip
         prayers={data.prayers}
-        cur={chashtNow || sunsetNow ? -1 : cur}
-        doneBefore={chashtNow ? dhuhrIndex : sunsetNow ? cur + 1 : cur}
-        sel={showChasht || setting ? -1 : selected}
+        cur={chashtNow ? -1 : cur}
+        doneBefore={chashtNow ? dhuhrIndex : cur}
+        sel={showChasht ? -1 : selected}
         reminders={reminders}
         onSelect={selectPrayer}
       />

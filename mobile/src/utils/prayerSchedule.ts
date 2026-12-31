@@ -14,7 +14,6 @@ export interface LivePrayerInfo {
   next: { name: PrayerName; displayName: string; start: string; end: string; minutesUntil: number; countdown: string }
   inTuluAftab: boolean
   inZawal: boolean
-  inSunset: boolean
 }
 
 export function isFriday(date = new Date()) {
@@ -183,8 +182,6 @@ export function getLivePrayerInfo(now = new Date(), config: CityPrayerConfig = g
   const inTuluAftab = nowMin >= tuluStart && nowMin < tuluEnd
   const inZawal = nowMin >= parseTime(config.zawal.start) && nowMin < parseTime(config.zawal.end)
 
-  const inSunset = nowMin >= parseTime(config.sunset.start) && nowMin < parseTime(config.sunset.end)
-
   const windows = config.prayerSchedule.map((p) => ({
     name: p.name,
     start: p.start,
@@ -195,7 +192,6 @@ export function getLivePrayerInfo(now = new Date(), config: CityPrayerConfig = g
 
   let current = windows.find((w) => isInWindow(nowMin, w.startMin, w.endMin)) ?? null
   if (!current && inTuluAftab) current = windows.find((w) => w.name === 'Fajr') ?? null
-  if (!current && inSunset) current = windows.find((w) => w.name === 'Asr') ?? null
 
   const next = (() => {
     if (inTuluAftab) return windows.find((w) => w.name === 'Dhuhr')!
@@ -237,7 +233,6 @@ export function getLivePrayerInfo(now = new Date(), config: CityPrayerConfig = g
     },
     inTuluAftab,
     inZawal,
-    inSunset,
   }
 }
 

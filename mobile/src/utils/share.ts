@@ -66,7 +66,7 @@ export function todayTimesMessage(lang: ShareLang, city: string, day: PrayerDay)
     '',
     `*${lang.t('home.nafilTitle')}*`,
     ...day.extras.map(
-      (w) => `${extraName(lang, w.name)}: ${range(w.start, w.end)}${w.kind === 'avoid' ? ` · ${lang.t('home.avoid')}` : ''}`,
+      (w) => `${extraName(lang, w.name)}: ${range(w.start, w.end)}${w.kind === 'avoid' ? ` · ${lang.t('home.avoid')}${w.name === 'Sunset' ? ` (${lang.t('extra.exceptAsr')})` : ''}` : ''}`,
     ),
     '',
     lang.t('share.appFooter'),

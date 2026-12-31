@@ -45,17 +45,15 @@ export function deriveMorningNaflTimings(sunrise: string, zawalStart: string) {
   }
 }
 
-/** Asr ends this many minutes before sunset, when prayer is to be avoided until Maghrib. */
-const SUNSET_AVOID_MIN = 6
+/**
+ * The disliked (makruh) time before sunset, once the sun turns yellow. Fatwas mostly say 15 to 25 minutes.
+ * That day's Asr is still valid until sunset, so this never shortens Asr.
+ */
+const SUNSET_MIN = 20
 
-/** Ends Asr when the sun begins to set. The city's saved end of Asr is sunset itself. */
-function withSunset(schedule: CityPrayerConfig['prayerSchedule']): Pick<CityPrayerConfig, 'prayerSchedule' | 'sunset'> {
+function sunsetFrom(schedule: CityPrayerConfig['prayerSchedule']): CityPrayerConfig['sunset'] {
   const end = schedule.find((p) => p.name === 'Maghrib')!.start
-  const start = addMinutesToClockTime(end, -SUNSET_AVOID_MIN)
-  return {
-    prayerSchedule: schedule.map((p) => (p.name === 'Asr' ? { ...p, end: start } : p)),
-    sunset: { start, end, label: 'Sunset' },
-  }
+  return { start: addMinutesToClockTime(end, -SUNSET_MIN), end, label: 'Sunset' }
 }
 
 export interface CityPrayerConfig {
@@ -68,7 +66,7 @@ export interface CityPrayerConfig {
   fajrNamazEnd: string
   zawal: { start: string; end: string; label: string }
   tuluAftab: { start: string; end: string; label: string }
-  /** The last minutes before Maghrib, while the sun is setting. */
+  /** The last minutes before Maghrib: no prayer except that day's Asr. */
   sunset: { start: string; end: string; label: string }
   ishraq: NaflTiming
   chasht: NaflTiming
@@ -115,7 +113,8 @@ export const DEFAULT_CITY_PRAYER_CONFIG: CityPrayerConfig = {
   country: LOCATION.country,
   lat: LOCATION.lat,
   lng: LOCATION.lng,
-  ...withSunset(PRAYER_SCHEDULE),
+  prayerSchedule: PRAYER_SCHEDULE,
+  sunset: sunsetFrom(PRAYER_SCHEDULE),
   sunrise: SUNRISE,
   fajrNamazEnd: FAJR_NAMAZ_END,
   zawal: ZAWAL,
@@ -184,7 +183,8 @@ export function mapApiCitySettings(data: ApiCitySettingsResponse): CityPrayerCon
     country: settings.country || DEFAULT_CITY_PRAYER_CONFIG.country,
     lat: settings.lat ?? DEFAULT_CITY_PRAYER_CONFIG.lat,
     lng: settings.lng ?? DEFAULT_CITY_PRAYER_CONFIG.lng,
-    ...withSunset(prayerSchedule),
+    prayerSchedule,
+    sunset: sunsetFrom(prayerSchedule),
     sunrise,
     fajrNamazEnd,
     zawal: { start: zawalStart, end: zawalEnd, label: 'Zawal' },
