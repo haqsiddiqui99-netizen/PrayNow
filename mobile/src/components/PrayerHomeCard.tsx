@@ -534,17 +534,24 @@ type SkyCfg = {
   track: string;
 };
 
-const SKY: Record<SkyKey, SkyCfg> = {
-  fajr: { grad: ['#D9E6FA', '#EBDDF0', '#FCD8C2'], ink: '#1F2D4D', ink2: 'rgba(31,45,77,0.72)', sil: '#6679A3', sun1: '#FFEFC9', sun2: '#FF9E66', sunO: 0.95, moonO: 0, stars: 0, sx: 0.2, sy: 212, glass: 'rgba(255,255,255,0.55)', glassLine: 'rgba(255,255,255,0.8)', track: 'rgba(31,45,77,0.14)' },
+/** `dusk` is the darker part of Maghrib. */
+type HeroSky = SkyKey | 'dusk';
+/** Minutes after sunset when the sky has turned dark. */
+const DUSK_AFTER_MIN = 25;
+
+// Fajr ends at sunrise and Maghrib begins at sunset, so neither shows a sun.
+const SKY: Record<HeroSky, SkyCfg> = {
+  fajr: { grad: ['#D9E6FA', '#EBDDF0', '#FCD8C2'], ink: '#1F2D4D', ink2: 'rgba(31,45,77,0.72)', sil: '#6679A3', sun1: '#FFEFC9', sun2: '#FF9E66', sunO: 0, moonO: 0, stars: 0, sx: 0.2, sy: 212, glass: 'rgba(255,255,255,0.55)', glassLine: 'rgba(255,255,255,0.8)', track: 'rgba(31,45,77,0.14)' },
   dhuhr: { grad: ['#C6E4FB', '#E4F2FD', '#FFF4D2'], ink: '#17324A', ink2: 'rgba(23,50,74,0.72)', sil: '#5B87AE', sun1: '#FFFBD6', sun2: '#FFD54A', sunO: 1, moonO: 0, stars: 0, sx: 0.52, sy: 46, glass: 'rgba(255,255,255,0.6)', glassLine: 'rgba(255,255,255,0.85)', track: 'rgba(23,50,74,0.14)' },
   asr: { grad: ['#FBEBC4', '#F8D6A5', '#F3BFA0'], ink: '#3A2415', ink2: 'rgba(58,36,21,0.72)', sil: '#A0714F', sun1: '#FFEAB3', sun2: '#FFA94D', sunO: 1, moonO: 0, stars: 0, sx: 0.74, sy: 98, glass: 'rgba(255,255,255,0.55)', glassLine: 'rgba(255,255,255,0.8)', track: 'rgba(58,36,21,0.14)' },
-  maghrib: { grad: ['#FFE6D2', '#FBC9B4', '#E7B2C8'], ink: '#2B2142', ink2: 'rgba(43,33,66,0.72)', sil: '#6C5A96', sun1: '#FFE3A8', sun2: '#FF9358', sunO: 1, moonO: 0, stars: 0, sx: 0.3, sy: 206, glass: 'rgba(255,255,255,0.5)', glassLine: 'rgba(255,255,255,0.75)', track: 'rgba(43,33,66,0.14)' },
+  maghrib: { grad: ['#FFE6D2', '#FBC9B4', '#E7B2C8'], ink: '#2B2142', ink2: 'rgba(43,33,66,0.72)', sil: '#6C5A96', sun1: '#FFE3A8', sun2: '#FF9358', sunO: 0, moonO: 0, stars: 0, sx: 0.3, sy: 206, glass: 'rgba(255,255,255,0.5)', glassLine: 'rgba(255,255,255,0.75)', track: 'rgba(43,33,66,0.14)' },
+  dusk: { grad: ['#2A3164', '#4B4580', '#7A4F7C'], ink: '#F4F6FF', ink2: 'rgba(244,246,255,0.78)', sil: '#1F1C45', sun1: '#FFE3A8', sun2: '#FF9358', sunO: 0, moonO: 0, stars: 0.45, sx: 0.3, sy: 300, glass: 'rgba(255,255,255,0.13)', glassLine: 'rgba(255,255,255,0.24)', track: 'rgba(244,246,255,0.2)' },
   isha: { grad: ['#232F5A', '#36438A', '#5A62A3'], ink: '#F4F6FF', ink2: 'rgba(244,246,255,0.74)', sil: '#161E40', sun1: '#FFFFFF', sun2: '#FFFFFF', sunO: 0, moonO: 1, stars: 0.95, sx: 0.5, sy: 300, glass: 'rgba(255,255,255,0.13)', glassLine: 'rgba(255,255,255,0.24)', track: 'rgba(244,246,255,0.2)' },
 };
-const SKY_KEYS = Object.keys(SKY) as SkyKey[];
+const SKY_KEYS = Object.keys(SKY) as HeroSky[];
 
 type WxCfg = { name: string; icon: IconName; vis: number; star: number; veil: string; veilO: number; cloud: string; clouds: boolean; rain: boolean };
-function weatherCfg(w: WeatherKey, night: boolean): WxCfg {
+function weatherCfg(w: WeatherKey, night: boolean, sunUp: boolean): WxCfg {
   switch (w) {
     case 'cloudy':
       return { name: 'Cloudy', icon: 'weather-cloudy', vis: 0.55, star: 0.35, veil: night ? 'rgb(30,36,80)' : 'rgb(120,132,155)', veilO: night ? 0.28 : 0.3, cloud: night ? 'rgba(140,152,210,0.55)' : 'rgba(255,255,255,0.92)', clouds: true, rain: false };
@@ -553,7 +560,7 @@ function weatherCfg(w: WeatherKey, night: boolean): WxCfg {
     case 'haze':
       return { name: 'Haze', icon: 'weather-hazy', vis: 0.55, star: 0.15, veil: night ? 'rgb(150,120,140)' : 'rgb(214,190,160)', veilO: night ? 0.35 : 0.5, cloud: 'transparent', clouds: false, rain: false };
     default:
-      return { name: 'Clear', icon: night ? 'star-four-points-outline' : 'white-balance-sunny', vis: 1, star: 1, veil: 'transparent', veilO: 0, cloud: 'transparent', clouds: false, rain: false };
+      return { name: 'Clear', icon: sunUp ? 'white-balance-sunny' : 'star-four-points-outline', vis: 1, star: 1, veil: 'transparent', veilO: 0, cloud: 'transparent', clouds: false, rain: false };
   }
 }
 
@@ -627,7 +634,7 @@ const Rain = memo(function Rain({ active, height }: { active: boolean; height: n
 const HERO_H = 226;
 
 type HeroProps = {
-  sky: SkyKey;
+  sky: HeroSky;
   weather: WeatherKey;
   tempC: number | null;
   weatherLoading: boolean;
@@ -648,8 +655,8 @@ const Hero = memo(function Hero(p: HeroProps) {
   const clock = useClock();
   const [w, setW] = useState(0);
   const cfg = SKY[p.sky];
-  const night = p.sky === 'isha';
-  const wx = weatherCfg(p.weather, night);
+  const night = p.sky === 'isha' || p.sky === 'dusk';
+  const wx = weatherCfg(p.weather, night, cfg.sunO > 0);
   const onLayout = (e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width);
   const veilO = useSharedValue(wx.veilO);
   useEffect(() => {
@@ -663,7 +670,7 @@ const Hero = memo(function Hero(p: HeroProps) {
   const barSt = useAnimatedStyle(() => ({ width: `${bar.value * 100}%` }));
 
   const illum = p.moon.illumination;
-  const showMoonChip = night;
+  const showMoonChip = p.sky === 'isha';
 
   return (
     <View style={styles.hero} onLayout={onLayout}>
@@ -1521,7 +1528,7 @@ export function PrayerHomeCard({
   return (
     <View style={styles.card}>
       <Hero
-        sky={showChasht ? 'dhuhr' : p.key}
+        sky={showChasht ? 'dhuhr' : p.key === 'maghrib' && selected === cur && nowMin >= p.start + DUSK_AFTER_MIN ? 'dusk' : p.key}
         weather={conditions.weather}
         tempC={conditions.tempC}
         weatherLoading={conditions.status === 'loading'}
