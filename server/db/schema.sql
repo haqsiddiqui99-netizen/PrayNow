@@ -982,3 +982,15 @@ CREATE TABLE IF NOT EXISTS mosque_certificates (
   given_by     UUID REFERENCES users(id) ON DELETE SET NULL,
   UNIQUE (user_id, mosque_id)
 );
+
+-- What the app owner decided about each "Five for today" card. The cards themselves are in server/src/data/dailyCards.js.
+-- text and answer are empty unless the owner corrected them. last_shown is a day such as 2027-01-31.
+CREATE TABLE IF NOT EXISTS daily_card_reviews (
+  card_id      VARCHAR(24) PRIMARY KEY,
+  status       VARCHAR(10) NOT NULL CHECK (status IN ('approved', 'hidden')),
+  text         VARCHAR(600) NOT NULL DEFAULT '',
+  answer       VARCHAR(300) NOT NULL DEFAULT '',
+  last_shown   VARCHAR(10),
+  reviewed_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AppHeader, APP_HEADER_CONTENT_HEIGHT } from '@/src/components/AppHeader'
 import { CityPickerSheet } from '@/src/components/CityPickerSheet'
 import { CityUnavailableBanner } from '@/src/components/CityUnavailableBanner'
+import { DailyCardsHome } from '@/src/components/DailyCardsHome'
 import { EidHomeCard } from '@/src/components/EidParts'
 import { RamadanHomeCard } from '@/src/components/RamadanParts'
 import { JamaatHomeCard } from '@/src/components/JamaatParts'
@@ -399,6 +400,7 @@ export default function HomeScreen() {
         <JamaatHomeCard mosques={mosques} />
         <RamadanHomeCard />
         <EidHomeCard mosques={mosques} />
+        <DailyCardsHome />
 
         <View style={styles.mosqueList} onLayout={(e) => (searchY.current.list = e.nativeEvent.layout.y)}>
           <View style={styles.nearbyCard} onLayout={(e) => (searchY.current.card = e.nativeEvent.layout.y)}>

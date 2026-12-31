@@ -53,7 +53,7 @@ export const LOOKS: Record<string, Look> = {
 export const OTHER: Look = { icon: 'notifications-outline', ...INK }
 
 /** How far the keyboard covers the bottom of the window; 0 when the window already shrank for it. */
-function useKeyboardCover() {
+export function useKeyboardCover() {
   const [cover, setCover] = useState(0)
   const tallest = useRef(Dimensions.get('window').height)
   useEffect(() => {

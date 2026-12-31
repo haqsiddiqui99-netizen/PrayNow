@@ -18,6 +18,7 @@ import {
   upsertSavedLocation,
   type SavedLocation,
 } from '@/src/services/savedLocations'
+import { publishPosition } from '@/src/store/positionFeed'
 import { formatLocationLabel, haversineKm } from '@/src/utils/geo'
 
 /**
@@ -429,7 +430,9 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     let stopped = false
     let watch: Location.LocationSubscription | null = null
     const take = (pos: Location.LocationObject | null) => {
-      if (!stopped) void follow(pos)
+      if (stopped || !pos) return
+      publishPosition(pos)
+      void follow(pos)
     }
     void (async () => {
       let permission = await Location.getForegroundPermissionsAsync()

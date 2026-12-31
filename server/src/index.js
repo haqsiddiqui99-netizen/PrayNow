@@ -18,6 +18,7 @@ import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
 import passwordResetRoutes from './routes/passwordResets.js'
 import eidRoutes from './routes/eid.js'
 import certificateRoutes from './routes/certificates.js'
+import dailyCardRoutes from './routes/dailyCards.js'
 import mosqueReachRoutes from './routes/mosqueReach.js'
 import { tellAzanReach, tellFridayWeek } from './services/mosqueReach.js'
 import nikahRoutes from './routes/nikah.js'
@@ -205,6 +206,7 @@ app.use('/api', classRoutes)
 app.use('/api', nikahRoutes)
 app.use('/api', mosqueReachRoutes)
 app.use('/api', certificateRoutes)
+app.use('/api', dailyCardRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)

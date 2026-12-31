@@ -30,6 +30,16 @@ function enrichList(list: Mosque[]): Mosque[] {
   return list.map(normalizeTimings)
 }
 
+/** The last list this phone loaded, without asking the server. */
+export async function readCachedMosques(): Promise<Mosque[]> {
+  try {
+    const list: unknown = JSON.parse((await AsyncStorage.getItem(CACHE_KEY)) ?? '[]')
+    return Array.isArray(list) ? enrichList(list as Mosque[]) : []
+  } catch {
+    return []
+  }
+}
+
 export function useMosques(location: UserLocation) {
   const [loaded, setLoaded] = useState<Mosque[]>([])
   const [loading, setLoading] = useState(true)

@@ -57,6 +57,7 @@ function RootStack() {
         <Stack.Screen name="zakat" options={{ headerShown: false }} />
         <Stack.Screen name="ramadan" options={{ headerShown: false }} />
         <Stack.Screen name="classes" options={{ headerShown: false }} />
+        <Stack.Screen name="five" options={{ headerShown: false }} />
         <Stack.Screen name="jamaats" options={{ headerShown: false }} />
         <Stack.Screen name="eid" options={{ headerShown: false }} />
         <Stack.Screen name="donations" options={{ headerShown: false }} />

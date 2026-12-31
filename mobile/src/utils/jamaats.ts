@@ -105,6 +105,20 @@ export function reachable({ list }: JamaatList): Jamaat[] {
   return list.filter((row) => row.state !== 'missed').sort((a, b) => a.travel - b.travel || a.mosque.distance - b.mosque.distance || a.at - b.at)
 }
 
+/** Someone who comes a little late still hears which jamaat is on. */
+const JUST_BEGAN_MIN = 10
+
+/** The next jamaat at one mosque, or the one that has just begun: then `left` is below 0. After the last one, tomorrow's first. */
+export function nextJamaat(mosque: Mosque, now: Date) {
+  const minute = now.getHours() * 60 + now.getMinutes()
+  const daily = (friday: boolean) =>
+    PRAYERS.flatMap((prayer) => clocksOf(mosque, prayer, friday).map(({ time, at }) => ({ prayer, juma: friday && prayer === 'Dhuhr', time, at })))
+  const today = daily(now.getDay() === 5).find(({ at }) => at >= minute - JUST_BEGAN_MIN)
+  if (today) return { ...today, left: today.at - minute, tomorrow: false }
+  const first = daily(now.getDay() === 4)[0]
+  return first ? { ...first, left: first.at + 1440 - minute, tomorrow: true } : null
+}
+
 /** Today at this many minutes from midnight. */
 export function todayAt(minute: number, now: Date): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, minute)

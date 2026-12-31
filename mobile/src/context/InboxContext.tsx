@@ -10,11 +10,13 @@ import {
 } from 'react'
 import { AppState, Platform } from 'react-native'
 import { router, usePathname } from 'expo-router'
+import { AtMosqueBar } from '@/src/components/AtMosqueBar'
 import { JazakAllahBar } from '@/src/components/JazakAllahBar'
 import { KeepAnnouncementBar } from '@/src/components/KeepAnnouncementBar'
 import { NotificationPopup } from '@/src/components/NotificationPopup'
 import { NotificationWindow } from '@/src/components/NotificationWindow'
 import { useAuth } from '@/src/context/AuthContext'
+import { useAtMosque } from '@/src/hooks/useAtMosque'
 import { HARAMAIN_ALERTS } from '@/src/services/haramainAlerts'
 import {
   fetchMyNotifications,
@@ -266,6 +268,10 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     [notifications, unreadCount, loading, reload, markRead, markAllRead, openNotification, openJanaza],
   )
 
+  const { here, close: closeHere, markShown, hide: hideHere } = useAtMosque()
+  // Not over the owner's pages or a sign-in, nor on the page it would open.
+  const showHere = here.length > 0 && !/^\/(admin|login)/.test(pathname) && !here.some(({ id }) => pathname === `/mosque/${id}`)
+
   const entry = viewing?.inboxId ? notifications.find((n) => n.id === viewing.inboxId) ?? null : null
   // Removing the notification from its own window also closes the window.
   const shown = viewing && (entry || !viewing.inboxId) ? viewing : null
@@ -297,6 +303,20 @@ export function InboxProvider({ children }: { children: ReactNode }) {
         <JazakAllahBar key={heardAzan.listenId} azan={heardAzan} onDone={() => setHeardAzan(null)} />
       ) : current ? (
         <NotificationPopup item={current} canOpen={!current.reminder || current.mosqueId !== null} onOpen={openBar} onListen={listenFromBar} onClose={closeBar} />
+      ) : showHere ? (
+        <AtMosqueBar
+          mosques={here}
+          onOpen={({ id }) => {
+            closeHere()
+            router.push(`/mosque/${id}`)
+          }}
+          onShown={markShown}
+          onHide={(mosques) => {
+            hideHere(mosques)
+            showToast(t('here.hidden'), 'checkmark-circle')
+          }}
+          onClose={closeHere}
+        />
       ) : null}
     </InboxContext.Provider>
   )

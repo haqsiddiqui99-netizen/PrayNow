@@ -27,6 +27,7 @@ type Href =
   | '/admin/old-times'
   | '/admin/mosque-setup'
   | '/admin/certificates'
+  | '/admin/daily-cards'
   | '/admin/app-problems'
   | '/admin/donations'
   | '/admin/managers'
@@ -222,6 +223,7 @@ export default function AdminIndex() {
     { title: 'Azan usage', desc: 'Minutes broadcast and listened, per mosque and per user, to plan Agora minutes', href: '/admin/azan-usage', icon: 'mic-outline', tone: 'warning' },
     { title: t('owner.admins'), desc: t('owner.adminsDesc'), href: '/admin/managers', icon: 'people-outline', tone: 'accent' },
     { title: t('owner.city'), desc: t('owner.cityDesc'), href: '/admin/city', icon: 'calendar-outline', tone: 'neutral' },
+    { title: 'Daily cards', desc: 'Check and approve the five learning cards people see each day', href: '/admin/daily-cards', icon: 'albums-outline', tone: 'success' },
     { title: 'Moon dates', desc: 'Confirm when Ramadan and Eid are, once the moon is sighted', href: '/admin/eid', icon: 'moon-outline', tone: 'warning' },
     { title: t('owner.broadcast'), desc: t('owner.broadcastDesc'), href: '/admin/my-mosques', icon: 'radio-outline', tone: 'accent' },
   ]
