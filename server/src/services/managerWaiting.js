@@ -1,10 +1,11 @@
 import { listCorrectionsForMosque, correctionPermission } from './mosqueCorrections.js'
+import { setupFor } from './mosqueSetup.js'
 import { managerNikah } from './nikah.js'
 import { managerBoard } from './ramadanBoard.js'
 
 const waitingIn = ({ requests }) => requests.filter((r) => r.status === 'waiting').length
 
-/** How many things wait for this person's answer, one number for each page of My mosque. */
+/** How many things wait for this person's answer, one number for each page of My mosque, and which details are missing. */
 export async function managerWaiting(client, dbId, userId, permissions) {
   const board = permissions.includes('board')
   const count = async (sql, values) => (await client.query(sql, values)).rows.length
@@ -29,5 +30,6 @@ export async function managerWaiting(client, dbId, userId, permissions) {
       : 0,
     nikah: board ? waitingIn(await managerNikah(client, dbId)) : 0,
     ramadan: board ? waitingIn(await managerBoard(client, dbId)) : 0,
+    setup: await setupFor(client, dbId, permissions),
   }
 }

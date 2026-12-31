@@ -25,6 +25,7 @@ import appProblemRoutes from './routes/appProblems.js'
 import { pruneProblems } from './services/appProblems.js'
 import mosquePinRoutes from './routes/mosquePins.js'
 import roadRoutes from './routes/roads.js'
+import mosqueSetupRoutes from './routes/mosqueSetup.js'
 import timesCheckRoutes from './routes/timesCheck.js'
 import { remindOldTimes } from './services/timesCheck.js'
 import ramadanBoardRoutes from './routes/ramadanBoard.js'
@@ -192,6 +193,7 @@ app.use('/api', mosqueSheetRoutes)
 app.use('/api', passwordResetRoutes)
 app.use('/api', eidRoutes)
 app.use('/api', ramadanBoardRoutes)
+app.use('/api', mosqueSetupRoutes)
 app.use('/api', timesCheckRoutes)
 app.use('/api', roadRoutes)
 app.use('/api', mosquePinRoutes)

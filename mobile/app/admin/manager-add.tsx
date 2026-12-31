@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
-import { Redirect, useRouter } from 'expo-router'
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { AccessSwitches } from '@/src/components/AccessSwitches'
@@ -41,6 +41,7 @@ export default function AddMosqueAdminScreen() {
   const { mode } = useTheme()
   const paper = paperColors(mode)
   const router = useRouter()
+  const { mosqueId } = useLocalSearchParams<{ mosqueId?: string }>()
   const { user } = useAuth()
   const { t, digits, mosqueName, placeName } = useLanguage()
 
@@ -61,7 +62,13 @@ export default function AddMosqueAdminScreen() {
   useEffect(() => {
     let active = true
     fetchManagerMosques()
-      .then((list) => active && setMosques(list))
+      .then((list) => {
+        if (!active) return
+        setMosques(list)
+        // Opened for one mosque, so that one is chosen already.
+        const wanted = list.find((m) => String(m.id) === mosqueId)
+        if (wanted) setSelected((now) => (now.length ? now : [wanted]))
+      })
       .catch((e) => {
         if (!active) return
         setMosques([])

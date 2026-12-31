@@ -24,6 +24,7 @@ type Href =
   | '/admin/feedback'
   | '/admin/password-resets'
   | '/admin/old-times'
+  | '/admin/mosque-setup'
   | '/admin/app-problems'
   | '/admin/donations'
   | '/admin/managers'
@@ -156,6 +157,13 @@ export default function AdminIndex() {
       desc: 'Mosques whose namaz times nobody checked in the last 30 days',
       href: '/admin/old-times',
       icon: 'time-outline',
+      tone: 'warning',
+    },
+    {
+      title: 'Mosques to complete',
+      desc: 'Mosque pages that still miss times, facilities or the imam',
+      href: '/admin/mosque-setup',
+      icon: 'list-outline',
       tone: 'warning',
     },
     {

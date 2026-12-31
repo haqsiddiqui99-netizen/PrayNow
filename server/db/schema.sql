@@ -810,6 +810,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_itikaf_requests_open ON itikaf_requests(us
 -- When someone last confirmed or changed a mosque's namaz times. `times_watched_from` is when the app began to ask,
 -- so mosques that were here before are not called old on the first day.
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS times_checked_at TIMESTAMPTZ;
+-- For the checklist of missing details: this place has no Juma prayer, and when the app owner last wrote to its admin.
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS no_juma BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE mosques ADD COLUMN IF NOT EXISTS setup_asked_at TIMESTAMPTZ;
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS times_watched_from TIMESTAMPTZ NOT NULL DEFAULT NOW();
 ALTER TABLE mosques ADD COLUMN IF NOT EXISTS times_reminded_at TIMESTAMPTZ;
 

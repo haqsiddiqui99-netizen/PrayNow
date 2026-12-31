@@ -7,7 +7,7 @@ import {
 } from 'expo-audio'
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, AppState, BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AdminRoleCard } from '@/src/components/AdminRoleCard'
 import { showToast } from '@/src/components/AppToast'
@@ -16,6 +16,7 @@ import { GradientFill } from '@/src/components/GradientFill'
 import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MosqueAnnouncement } from '@/src/components/MosqueAnnouncement'
 import { MineMenu, MinePageHeader, type MineRow } from '@/src/components/MineMenu'
+import { ImamBox, SetupChecklist } from '@/src/components/SetupChecklist'
 import { TimesCheckCard, timesDue } from '@/src/components/TimesCheck'
 import { EidTimesManager } from '@/src/components/EidTimesManager'
 import { NikahManager } from '@/src/components/NikahManager'
@@ -48,12 +49,14 @@ import {
   updateMosqueTaraweeh,
 } from '@/src/services/api'
 import { fetchManagerWaiting, MINE_PAGES, type ManagerWaiting, type MinePage } from '@/src/services/managerWaiting'
+import type { SetupId } from '@/src/services/mosqueSetup'
 import { recordingToBase64 } from '@/src/services/islamicChat'
 import { refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { BroadcastPrayer, JumaSession, Mosque, MosqueTimings, PrayerName, TaraweehSettings } from '@/src/types'
 import { PERMISSIONS, can, permissionLabel } from '@/src/utils/adminAccess'
 import { adminRoleLabel } from '@/src/utils/adminRoles'
 import { isRetiredFacility, renderFacilityIcon } from '@/src/utils/facilities'
+import { getMosqueImams } from '@/src/utils/mosqueStaff'
 import { getJumaSessions, toJumaTimingsPayload } from '@/src/utils/jumaTimings'
 import { getCurrentPrayerForMosques, getLivePrayerInfo, isFriday } from '@/src/utils/prayerSchedule'
 import { isMosqueAdmin } from '@/src/utils/roles'
@@ -163,6 +166,7 @@ export default function MyMosqueTab() {
   const params = useLocalSearchParams<{ open?: string }>()
   const { data: moon } = useEid()
   const scroller = useRef<ScrollView>(null)
+  const target = useRef<SetupId | null>(null)
   /** The page open from the menu, or null for the menu itself. */
   const [open, setOpen] = useState<MinePage | null>(null)
   const [visit, setVisit] = useState(0)
@@ -271,7 +275,7 @@ export default function MyMosqueTab() {
   }, [params.open, router])
 
   useEffect(() => {
-    scroller.current?.scrollTo({ y: 0, animated: false })
+    if (!target.current) scroller.current?.scrollTo({ y: 0, animated: false })
   }, [open])
 
   useEffect(() => {
@@ -383,8 +387,27 @@ export default function MyMosqueTab() {
   }
   const closePage = () => {
     Keyboard.dismiss()
+    target.current = null
     if (recording) void stopRecording()
     setOpen(null)
+  }
+  /** Opens the page where a missing detail is added, at the right box. */
+  const addMissing = (id: SetupId) => {
+    if (id === 'times' || id === 'juma') {
+      setEditing(true)
+      setTimesNote('')
+      openPage('times')
+      return
+    }
+    target.current = id
+    openPage('details')
+    // Boxes above it may still load and push it down; after that the page stays where the person scrolls.
+    setTimeout(() => {
+      if (target.current === id) target.current = null
+    }, 1500)
+  }
+  const placeAt = (id: SetupId) => (event: LayoutChangeEvent) => {
+    if (target.current === id) scroller.current?.scrollTo({ y: Math.max(0, event.nativeEvent.layout.y - insets.top), animated: false })
   }
   const goBack = useRef(closePage)
   goBack.current = closePage
@@ -665,6 +688,17 @@ export default function MyMosqueTab() {
             )}
           </Panel>
           ) : null}
+
+              {waiting.setup?.some((item) => !item.done) ? (
+                <Panel>
+                  <SetupChecklist
+                    mosqueId={mosque.id}
+                    items={waiting.setup}
+                    onAdd={addMissing}
+                    onChanged={() => void loadWaiting()}
+                  />
+                </Panel>
+              ) : null}
 
               {rows.length ? (
                 <Panel>
@@ -993,6 +1027,7 @@ export default function MyMosqueTab() {
           {/* School or group */}
           {mayBoard ? (
           <>
+          <View onLayout={placeAt('school')}>
           <Panel>
             <View style={styles.sectionHead}>
               <View style={styles.sectionTitleWrap}>
@@ -1003,8 +1038,10 @@ export default function MyMosqueTab() {
             <MadhabSelect value={mosque.sect || ''} onChange={(value) => void saveSchool(value)} hideLabel />
             {schoolNote ? <Text style={styles.ok}>{schoolNote}</Text> : null}
           </Panel>
+          </View>
 
           {/* Features */}
+          <View onLayout={placeAt('facilities')}>
           <Panel>
             <View style={styles.sectionHead}>
               <View style={styles.sectionTitleWrap}>
@@ -1073,6 +1110,18 @@ export default function MyMosqueTab() {
             </View>
             {featureNote ? <Text style={styles.ok}>{featureNote}</Text> : null}
           </Panel>
+          </View>
+
+          {getMosqueImams(mosque).length === 0 ? (
+            <View onLayout={placeAt('imam')}>
+              <Panel>
+                <ImamBox
+                  mosqueId={mosque.id}
+                  onSaved={({ imam, imamDetails, imams }) => setMosque((prev) => (prev ? { ...prev, imam, imamDetails, imams } : prev))}
+                />
+              </Panel>
+            </View>
+          ) : null}
           </>
           ) : null}
           {isMain ? (
