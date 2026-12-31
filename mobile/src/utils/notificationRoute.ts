@@ -1,6 +1,7 @@
 import type { Href } from 'expo-router'
 import type { TranslationKey } from '@/src/i18n/translations'
 import type { AppNotification } from '@/src/services/api'
+import type { MinePage } from '@/src/services/managerWaiting'
 import { isAppAdmin, isMosqueAdmin } from '@/src/utils/roles'
 
 export const TYPE_LABEL: Record<AppNotification['type'], TranslationKey> = {
@@ -27,21 +28,32 @@ export const TYPE_LABEL: Record<AppNotification['type'], TranslationKey> = {
   class_request: 'inbox.typeClass',
 }
 
+/** The page of My mosque where an admin answers each of these. */
+const MINE_PAGE: Record<string, MinePage> = {
+  correction: 'details',
+  itikaf_request: 'ramadan',
+  class_request: 'classes',
+  nikah_request: 'nikah',
+  donation: 'donations',
+  pay_details: 'donations',
+}
+
 type RoleUser = Parameters<typeof isAppAdmin>[0]
 
 /** The page behind the button in a notification's window. Null means there is none. */
 export function notificationHref(item: { type: string; mosqueId: string | null }, user: RoleUser): Href | null {
+  const mine: Href = { pathname: '/(tabs)/my-mosque', params: { open: MINE_PAGE[item.type] } }
   if (item.type === 'request') return isAppAdmin(user) ? '/admin/mosque-requests' : '/submit-mosque'
   if (item.type === 'correction' && isAppAdmin(user)) return '/admin/corrections'
-  if (item.type === 'correction' && isMosqueAdmin(user)) return '/(tabs)/my-mosque'
+  if (item.type === 'correction' && isMosqueAdmin(user)) return mine
   if (item.type === 'password_reset') return isAppAdmin(user) ? '/admin/password-resets' : null
   const asksMosque = item.type === 'itikaf_request' || item.type === 'class_request' || item.type === 'nikah_request'
-  if (asksMosque && isMosqueAdmin(user) && !isAppAdmin(user)) return '/(tabs)/my-mosque'
+  if (asksMosque && isMosqueAdmin(user) && !isAppAdmin(user)) return mine
   if (asksMosque && isAppAdmin(user) && item.mosqueId) return `/admin/mosque/${item.mosqueId}`
   if (item.type === 'times_check' && isMosqueAdmin(user)) return item.mosqueId ? `/admin/mosque/${item.mosqueId}` : '/admin/my-mosques'
   if (item.type === 'app_problem') return isAppAdmin(user) ? '/admin/app-problems' : null
   if (item.type === 'receipt') return '/donations'
-  if (item.type === 'donation' || item.type === 'pay_details') return isAppAdmin(user) ? '/admin/donations' : '/(tabs)/my-mosque'
+  if (item.type === 'donation' || item.type === 'pay_details') return isAppAdmin(user) ? '/admin/donations' : mine
   if (item.mosqueId) return `/mosque/${item.mosqueId}`
   return null
 }

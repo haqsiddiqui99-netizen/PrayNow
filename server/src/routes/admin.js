@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { getPool, withClient } from '../db/pool.js'
 import { signToken, authMiddleware, requireRole } from '../middleware/auth.js'
+import { managerWaiting } from '../services/managerWaiting.js'
 import { upiInText } from '../services/bankAccount.js'
 import {
   fetchMosqueRows,
@@ -1405,6 +1406,25 @@ router.get(
     }
   },
 )
+
+// --- My mosque: what waits for an answer ---
+
+router.get('/manager/mosques/:id/waiting', authMiddleware, requireRole('admin', 'mosque_manager'), async (req, res) => {
+  const client = await pool.connect()
+  try {
+    await client.query(`SET search_path TO ${process.env.PGSCHEMA || 'praynow'}, public`)
+    const dbId = await resolveMosqueDbId(client, req.params.id)
+    if (!dbId) return res.status(404).json({ error: 'Mosque not found' })
+    const access = await accessAt(client, req.user, dbId)
+    if (!access) return res.status(403).json({ error: 'Not assigned to this mosque' })
+    res.json(await managerWaiting(client, dbId, req.user.sub, access.permissions))
+  } catch (err) {
+    console.error('waiting counts failed', err)
+    res.status(500).json({ error: 'Something went wrong. Please try again.' })
+  } finally {
+    client.release()
+  }
+})
 
 // --- Corrections reported by followers ---
 

@@ -5,9 +5,9 @@ import {
   setAudioModeAsync,
   useAudioRecorder,
 } from 'expo-audio'
-import { useFocusEffect } from 'expo-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, AppState, BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AdminRoleCard } from '@/src/components/AdminRoleCard'
 import { showToast } from '@/src/components/AppToast'
@@ -15,11 +15,12 @@ import { AzanDoneNotice, GiveAgainButton, GiveAgainDialog } from '@/src/componen
 import { GradientFill } from '@/src/components/GradientFill'
 import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MosqueAnnouncement } from '@/src/components/MosqueAnnouncement'
-import { TimesCheckCard } from '@/src/components/TimesCheck'
+import { MineMenu, MinePageHeader, type MineRow } from '@/src/components/MineMenu'
+import { TimesCheckCard, timesDue } from '@/src/components/TimesCheck'
 import { EidTimesManager } from '@/src/components/EidTimesManager'
 import { NikahManager } from '@/src/components/NikahManager'
 import { ClassesManager } from '@/src/components/ClassesManager'
-import { RamadanBoardManager } from '@/src/components/RamadanBoardManager'
+import { RamadanBoardManager, ramadanSoon } from '@/src/components/RamadanBoardManager'
 import { MosqueCorrectionsManager } from '@/src/components/MosqueCorrectionsManager'
 import { MosqueEventsManager } from '@/src/components/MosqueEventsManager'
 import { MosqueJanazaManager } from '@/src/components/MosqueJanazaManager'
@@ -34,6 +35,7 @@ import { VoiceNotePlayer } from '@/src/components/VoiceNotePlayer'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useEid } from '@/src/hooks/useEid'
 import { useAzanBroadcast } from '@/src/hooks/useAzanBroadcast'
 import { useMosqueAnnouncement } from '@/src/hooks/useMosqueAnnouncement'
 import { useLiveSession } from '@/src/hooks/useLiveAzanSession'
@@ -45,6 +47,7 @@ import {
   updateManagerMosqueTimings,
   updateMosqueTaraweeh,
 } from '@/src/services/api'
+import { fetchManagerWaiting, MINE_PAGES, type ManagerWaiting, type MinePage } from '@/src/services/managerWaiting'
 import { recordingToBase64 } from '@/src/services/islamicChat'
 import { refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { BroadcastPrayer, JumaSession, Mosque, MosqueTimings, PrayerName, TaraweehSettings } from '@/src/types'
@@ -155,6 +158,16 @@ export default function MyMosqueTab() {
   const ink = mode === 'dark' ? '#EEF1FA' : '#0F1F2E'
   const onInk = mode === 'dark' ? '#0F1F2E' : '#FFFFFF'
 
+  const router = useRouter()
+  const navigation = useNavigation()
+  const params = useLocalSearchParams<{ open?: string }>()
+  const { data: moon } = useEid()
+  const scroller = useRef<ScrollView>(null)
+  /** The page open from the menu, or null for the menu itself. */
+  const [open, setOpen] = useState<MinePage | null>(null)
+  const [visit, setVisit] = useState(0)
+  const [waiting, setWaiting] = useState<ManagerWaiting>({})
+
   const [mosque, setMosque] = useState<Mosque | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -201,6 +214,16 @@ export default function MyMosqueTab() {
     setFeatures(featureRows(next))
   }, [])
 
+  const mosqueId = mosque?.id
+  const loadWaiting = useCallback(async () => {
+    if (!mosqueId) return
+    try {
+      setWaiting(await fetchManagerWaiting(mosqueId))
+    } catch {
+      // The menu works without the numbers.
+    }
+  }, [mosqueId])
+
   const load = useCallback(async () => {
     setError('')
     try {
@@ -227,6 +250,29 @@ export default function MyMosqueTab() {
       return () => clearInterval(timer)
     }, [announcement.reload, broadcast.syncLive, load, user]),
   )
+
+  // Asked again when a page opens or closes: something there may have been answered.
+  useFocusEffect(
+    useCallback(() => {
+      void loadWaiting()
+    }, [loadWaiting, open]),
+  )
+
+  // A notification can open its page straight away.
+  useEffect(() => {
+    const wanted = MINE_PAGES.find((id) => id === params.open)
+    if (!params.open) return
+    if (wanted) {
+      setOpen(wanted)
+      // The page may be open already, without the new request.
+      setVisit((n) => n + 1)
+    }
+    router.setParams({ open: undefined })
+  }, [params.open, router])
+
+  useEffect(() => {
+    scroller.current?.scrollTo({ y: 0, animated: false })
+  }, [open])
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30000)
@@ -330,6 +376,35 @@ export default function MyMosqueTab() {
       setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {})
     }
   }
+
+  const openPage = (next: MinePage) => {
+    Keyboard.dismiss()
+    setOpen(next)
+  }
+  const closePage = () => {
+    Keyboard.dismiss()
+    if (recording) void stopRecording()
+    setOpen(null)
+  }
+  const goBack = useRef(closePage)
+  goBack.current = closePage
+
+  // The phone's back button, and a second tap on the tab, lead to the menu.
+  useFocusEffect(
+    useCallback(() => {
+      if (open === null) return undefined
+      const back = BackHandler.addEventListener('hardwareBackPress', () => {
+        goBack.current()
+        return true
+      })
+      const tabs = navigation as unknown as { addListener: (type: 'tabPress', fn: () => void) => () => void }
+      const stop = tabs.addListener('tabPress', () => goBack.current())
+      return () => {
+        back.remove()
+        stop()
+      }
+    }, [navigation, open]),
+  )
 
   const sendMessage = async () => {
     if (!mosque) return
@@ -454,8 +529,41 @@ export default function MyMosqueTab() {
   const myRole = adminRoleLabel(mosque?.myAccess?.role, t)
   const closed = PERMISSIONS.filter((p) => !can(mosque, p))
 
+  // Only what this person may do. The numbers come from the server; due times are known here.
+  const rows: MineRow[] = [
+    { id: 'times' as const, label: 'mine.times' as const, icon: 'time-outline' as const, show: mayTimes, count: mosque && timesDue(mosque) ? 1 : 0 },
+    {
+      id: 'news' as const,
+      label: !mayBoard ? ('admin.message' as const) : mayMessage ? ('mine.news' as const) : ('mine.notices' as const),
+      icon: 'megaphone-outline' as const,
+      show: mayMessage || mayBoard,
+      count: 0,
+    },
+    { id: 'classes' as const, label: 'class.manage' as const, icon: 'school-outline' as const, show: mayBoard, count: waiting.classes ?? 0 },
+    { id: 'nikah' as const, label: 'nikah.word' as const, icon: 'heart-outline' as const, show: mayBoard, count: waiting.nikah ?? 0 },
+    { id: 'ramadan' as const, label: 'board.title' as const, icon: 'moon-outline' as const, show: mayBoard && ramadanSoon(moon?.ramadan), count: waiting.ramadan ?? 0 },
+    {
+      id: 'donations' as const,
+      label: mayBoard ? ('mine.donations' as const) : ('mine.donationsOnly' as const),
+      icon: 'wallet-outline' as const,
+      // Without Donations, only for someone asked to confirm the account.
+      show: mayDonations || mayBoard || waiting.confirmAccount === true,
+      count: waiting.donations ?? 0,
+    },
+    {
+      id: 'details' as const,
+      label: isMain ? ('mine.detailsTeam' as const) : ('mine.details' as const),
+      icon: 'business-outline' as const,
+      show: mayBoard || mayTimes || isMain,
+      count: waiting.details ?? 0,
+    },
+  ].filter((row) => row.show)
+  const shown = rows.find((row) => row.id === open)
+  const page = shown?.id ?? null
+
   return (
     <ScrollView
+      ref={scroller}
       style={styles.page}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: insets.bottom + 110 }}>
@@ -465,6 +573,9 @@ export default function MyMosqueTab() {
 
       {mosque && timings ? (
         <>
+          {page && shown ? (
+            <MinePageHeader label={shown.label} mosqueName={mosqueName(mosque)} onBack={closePage} />
+          ) : (
           <View style={styles.header}>
             <Text style={styles.kicker}>{t('admin.yours')}</Text>
             <Text style={styles.name} numberOfLines={2}>
@@ -474,16 +585,18 @@ export default function MyMosqueTab() {
               <Text style={styles.sectionSub}>{isMain ? t('access.youAreMain') : t('access.youAre', { role: myRole })}</Text>
             ) : null}
           </View>
+          )}
 
-          {mayTimes && !editing ? (
-            <TimesCheckCard
-              key={`check-${mosque.id}`}
-              mosque={mosque}
-              onChecked={(timesCheckedAt) => setMosque((prev) => (prev ? { ...prev, timesCheckedAt } : prev))}
-              Box={Panel}
-            />
+          {/* The microphone can still be on while another page is open. */}
+          {page && (broadcast.live || announcement.phase === 'live' || announcement.phase === 'starting') ? (
+            <Pressable onPress={closePage} accessibilityRole="button" style={styles.onAir}>
+              <View style={styles.recDot} />
+              <Text style={styles.onAirText}>{t('mine.onAir')}</Text>
+            </Pressable>
           ) : null}
 
+          {page === null ? (
+            <>
           {/* Azan */}
           {mayAzan || mayMessage ? (
           <Panel>
@@ -553,105 +666,29 @@ export default function MyMosqueTab() {
           </Panel>
           ) : null}
 
-          {/* Message followers */}
-          {mayMessage ? (
-          <Panel>
-            <View style={styles.sectionHead}>
-              <View style={styles.sectionTitleWrap}>
-                <Text style={styles.sectionTitle}>{t('admin.message')}</Text>
-                <Text style={styles.sectionSub}>{t('admin.messageSub')}</Text>
-              </View>
-            </View>
-            <TextInput
-              style={styles.input}
-              value={title}
-              onChangeText={setTitle}
-              placeholder={t('admin.titlePh')}
-              placeholderTextColor={muted}
-            />
-            <TextInput
-              style={[styles.input, styles.inputMulti]}
-              value={message}
-              onChangeText={setMessage}
-              placeholder={t('admin.noticePh')}
-              placeholderTextColor={muted}
-              multiline
-            />
-
-            {recording ? (
-              <Pressable style={[styles.voiceRow, styles.voiceRowLive]} onPress={() => void stopRecording()}>
-                <View style={styles.recDot} />
-                <Text style={styles.voiceLive}>{t('admin.recording', { time: formatMs(recordMs) })}</Text>
-                <Text style={styles.voiceStop}>{t('admin.tapStop')}</Text>
-              </Pressable>
-            ) : voiceUri ? (
-              <View style={styles.voicePreview}>
-                <View style={{ flex: 1 }}>
-                  <VoiceNotePlayer source={voiceUri} />
-                </View>
-                <Pressable hitSlop={8} onPress={() => setVoiceUri(null)} accessibilityLabel={t('admin.removeVoice')}>
-                  <Ionicons name="trash-outline" size={18} color="#C2321F" />
-                </Pressable>
-              </View>
-            ) : (
-              <Pressable style={styles.voiceRow} onPress={() => void startRecording()}>
-                <View style={styles.micKnob}>
-                  <Ionicons name="mic" size={16} color={onInk} />
-                </View>
-                <Text style={styles.voiceText}>{t('admin.voice')}</Text>
-                <Text style={styles.voiceLimit}>{t('admin.voiceHint')}</Text>
-              </Pressable>
-            )}
-
-            <Pressable
-              style={[styles.sendBtn, (sending || recording) && styles.btnDim]}
-              disabled={sending || recording}
-              onPress={() => void sendMessage()}>
-              <Ionicons name="paper-plane" size={16} color={onInk} />
-              <Text style={styles.sendText}>{sending ? t('admin.sending') : t('admin.send')}</Text>
-            </Pressable>
-            {messageNote ? <Text style={styles.ok}>{messageNote}</Text> : null}
-          </Panel>
+              {rows.length ? (
+                <Panel>
+                  <MineMenu rows={rows} onOpen={openPage} />
+                </Panel>
+              ) : null}
+          {closed.length ? (
+            <Text style={[styles.hint, styles.closed]}>
+              {t('access.notShown', { list: closed.map((p) => t(permissionLabel(p))).join(', ') })}
+            </Text>
           ) : null}
-
-          {mayTimes ? <EidTimesManager key={`eid-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
-
-          {mayBoard ? <RamadanBoardManager key={`ramadan-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
-
-          {mayBoard ? <ClassesManager key={`classes-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
-
-          {mayBoard ? <NikahManager key={`nikah-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
-
-          {mayDonations ? <MosqueDonationsManager key={`donations-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
-
-          {mayBoard ? (
-            <Panel>
-              <MosqueJanazaManager mosque={mosque} />
-            </Panel>
-          ) : null}
-
-          {mayBoard || mayTimes ? (
-            <Panel>
-              <MosqueCorrectionsManager
-                mosqueId={mosque.id}
-                onSchoolApproved={(sect) => setMosque((prev) => (prev ? { ...prev, sect } : prev))}
-              />
-            </Panel>
-          ) : null}
-
-          {/* Without Donations, this appears only when they are asked to confirm the account. */}
-          <MosqueDonationDetails key={mosque.id} mosqueId={mosque.id} onSetup={setDonationSetup} mayEdit={mayDonations} Box={Panel} />
-
-          {mayBoard ? (
-            <>
-              <Panel>
-                <MosqueNeedsManager mosqueId={mosque.id} donationSetup={donationSetup} />
-              </Panel>
-
-              <Panel>
-                <MosqueEventsManager mosqueId={mosque.id} />
-              </Panel>
+          {user?.role === 'mosque_manager' ? <AdminRoleCard mosque={mosque} /> : null}
             </>
+          ) : null}
+
+          {page === 'times' ? (
+            <Fragment key={visit}>
+          {mayTimes && !editing ? (
+            <TimesCheckCard
+              key={`check-${mosque.id}`}
+              mosque={mosque}
+              onChecked={(timesCheckedAt) => setMosque((prev) => (prev ? { ...prev, timesCheckedAt } : prev))}
+              Box={Panel}
+            />
           ) : null}
 
           {/* Prayer times */}
@@ -828,6 +865,131 @@ export default function MyMosqueTab() {
           </Panel>
           ) : null}
 
+          {mayTimes ? <EidTimesManager key={`eid-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
+            </Fragment>
+          ) : null}
+
+          {page === 'news' ? (
+            <Fragment key={visit}>
+          {/* Message followers */}
+          {mayMessage ? (
+          <Panel>
+            <View style={styles.sectionHead}>
+              <View style={styles.sectionTitleWrap}>
+                <Text style={styles.sectionTitle}>{t('admin.message')}</Text>
+                <Text style={styles.sectionSub}>{t('admin.messageSub')}</Text>
+              </View>
+            </View>
+            <TextInput
+              style={styles.input}
+              value={title}
+              onChangeText={setTitle}
+              placeholder={t('admin.titlePh')}
+              placeholderTextColor={muted}
+            />
+            <TextInput
+              style={[styles.input, styles.inputMulti]}
+              value={message}
+              onChangeText={setMessage}
+              placeholder={t('admin.noticePh')}
+              placeholderTextColor={muted}
+              multiline
+            />
+
+            {recording ? (
+              <Pressable style={[styles.voiceRow, styles.voiceRowLive]} onPress={() => void stopRecording()}>
+                <View style={styles.recDot} />
+                <Text style={styles.voiceLive}>{t('admin.recording', { time: formatMs(recordMs) })}</Text>
+                <Text style={styles.voiceStop}>{t('admin.tapStop')}</Text>
+              </Pressable>
+            ) : voiceUri ? (
+              <View style={styles.voicePreview}>
+                <View style={{ flex: 1 }}>
+                  <VoiceNotePlayer source={voiceUri} />
+                </View>
+                <Pressable hitSlop={8} onPress={() => setVoiceUri(null)} accessibilityLabel={t('admin.removeVoice')}>
+                  <Ionicons name="trash-outline" size={18} color="#C2321F" />
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable style={styles.voiceRow} onPress={() => void startRecording()}>
+                <View style={styles.micKnob}>
+                  <Ionicons name="mic" size={16} color={onInk} />
+                </View>
+                <Text style={styles.voiceText}>{t('admin.voice')}</Text>
+                <Text style={styles.voiceLimit}>{t('admin.voiceHint')}</Text>
+              </Pressable>
+            )}
+
+            <Pressable
+              style={[styles.sendBtn, (sending || recording) && styles.btnDim]}
+              disabled={sending || recording}
+              onPress={() => void sendMessage()}>
+              <Ionicons name="paper-plane" size={16} color={onInk} />
+              <Text style={styles.sendText}>{sending ? t('admin.sending') : t('admin.send')}</Text>
+            </Pressable>
+            {messageNote ? <Text style={styles.ok}>{messageNote}</Text> : null}
+          </Panel>
+          ) : null}
+
+          {mayBoard ? (
+            <Panel>
+              <MosqueJanazaManager mosque={mosque} />
+            </Panel>
+          ) : null}
+
+          {mayBoard ? (
+            <Panel>
+              <MosqueEventsManager mosqueId={mosque.id} />
+            </Panel>
+          ) : null}
+            </Fragment>
+          ) : null}
+
+          {page === 'classes' ? (
+            <Fragment key={visit}>
+          {mayBoard ? <ClassesManager key={`classes-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
+            </Fragment>
+          ) : null}
+
+          {page === 'nikah' ? (
+            <Fragment key={visit}>
+          {mayBoard ? <NikahManager key={`nikah-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
+            </Fragment>
+          ) : null}
+
+          {page === 'ramadan' ? (
+            <Fragment key={visit}>
+          {mayBoard ? <RamadanBoardManager key={`ramadan-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
+            </Fragment>
+          ) : null}
+
+          {page === 'donations' ? (
+            <Fragment key={visit}>
+          {mayDonations ? <MosqueDonationsManager key={`donations-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
+
+          {/* Without Donations, this appears only when they are asked to confirm the account. */}
+          <MosqueDonationDetails key={mosque.id} mosqueId={mosque.id} onSetup={setDonationSetup} mayEdit={mayDonations} Box={Panel} />
+
+          {mayBoard ? (
+            <Panel>
+              <MosqueNeedsManager mosqueId={mosque.id} donationSetup={donationSetup} />
+            </Panel>
+          ) : null}
+            </Fragment>
+          ) : null}
+
+          {page === 'details' ? (
+            <Fragment key={visit}>
+          {mayBoard || mayTimes ? (
+            <Panel>
+              <MosqueCorrectionsManager
+                mosqueId={mosque.id}
+                onSchoolApproved={(sect) => setMosque((prev) => (prev ? { ...prev, sect } : prev))}
+              />
+            </Panel>
+          ) : null}
+
           {/* School or group */}
           {mayBoard ? (
           <>
@@ -918,12 +1080,8 @@ export default function MyMosqueTab() {
               <MosqueTeamManager key={`team-${mosque.id}`} mosque={mosque} />
             </Panel>
           ) : null}
-          {closed.length ? (
-            <Text style={[styles.hint, styles.closed]}>
-              {t('access.notShown', { list: closed.map((p) => t(permissionLabel(p))).join(', ') })}
-            </Text>
+            </Fragment>
           ) : null}
-          {user?.role === 'mosque_manager' ? <AdminRoleCard mosque={mosque} /> : null}
         </>
       ) : null}
     </ScrollView>
@@ -994,6 +1152,8 @@ const useStyles = makeStyles(({ mode }) => {
     swKnobOn: { marginLeft: 14, backgroundColor: onInk },
     hint: { fontFamily: F.medium, fontSize: 12, lineHeight: 17, color: muted, marginTop: 10 },
     closed: { marginHorizontal: 18 },
+    onAir: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, marginHorizontal: 10, marginTop: 10, paddingHorizontal: 16, borderRadius: 23, backgroundColor: chip },
+    onAirText: { fontFamily: F.bold, flex: 1, fontSize: 14, color: ink },
     chips: { gap: 8, paddingTop: 12 },
     wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: { paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999, backgroundColor: chip },

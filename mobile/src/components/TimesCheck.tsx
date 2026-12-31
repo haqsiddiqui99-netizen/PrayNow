@@ -128,6 +128,17 @@ export function TimeQuestion({ mosque, onWrong }: { mosque: Mosque; onWrong: (pr
   )
 }
 
+const jumaTimes = (mosque: Mosque) =>
+  getJumaSessions(mosque.jumaTimings, '')
+    .map((session) => session.namaz)
+    .filter(Boolean)
+
+/** True when nobody has confirmed this mosque's times for a while. */
+export const timesDue = (mosque: Mosque) =>
+  mosque.timesWatchedFrom !== undefined &&
+  (hasTimes(mosque) || jumaTimes(mosque).length > 0) &&
+  (!mosque.timesCheckedAt || daysSince(mosque.timesCheckedAt) >= DUE_DAYS)
+
 /** For the mosque's own admins once its times are due: one tap says they are still right. */
 export function TimesCheckCard({
   mosque,
@@ -146,11 +157,8 @@ export function TimesCheckCard({
   const [answers, setAnswers] = useState<TimeAnswers | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const juma = getJumaSessions(mosque.jumaTimings, '')
-    .map((session) => session.namaz)
-    .filter(Boolean)
-  const known = mosque.timesWatchedFrom !== undefined
-  const due = known && (hasTimes(mosque) || juma.length > 0) && (!mosque.timesCheckedAt || daysSince(mosque.timesCheckedAt) >= DUE_DAYS)
+  const juma = jumaTimes(mosque)
+  const due = timesDue(mosque)
 
   useEffect(() => {
     if (!due) return

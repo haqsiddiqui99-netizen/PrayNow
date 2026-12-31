@@ -28,6 +28,10 @@ const EMPTY: RamadanBoard = {
   itikafLeft: 0,
 }
 
+/** From this many days before Ramadan until Eid. */
+export const ramadanSoon = (ramadan?: { date: string; eid: string } | null) =>
+  Boolean(ramadan) && daysUntil(dayOf(ramadan!.date)) <= OPENS_BEFORE && daysUntil(dayOf(ramadan!.eid)) >= 0
+
 /** Lets a mosque fill in its Ramadan card and answer itikaf requests, inside the box the page gives it. */
 export function RamadanBoardManager({ mosqueId, Box }: { mosqueId: string; Box: ComponentType<{ children: ReactNode }> }) {
   const styles = useStyles()
@@ -60,7 +64,7 @@ export function RamadanBoardManager({ mosqueId, Box }: { mosqueId: string; Box: 
   }, [savedText])
 
   const ramadan = data?.ramadan
-  if (!data || !ramadan || daysUntil(dayOf(ramadan.date)) > OPENS_BEFORE || daysUntil(dayOf(ramadan.eid)) < 0) return null
+  if (!data || !ramadan || !ramadanSoon(ramadan)) return null
 
   const set = (change: Partial<RamadanBoard>) => {
     setForm((old) => ({ ...old, ...change }))
