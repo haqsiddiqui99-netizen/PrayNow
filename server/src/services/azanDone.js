@@ -33,7 +33,7 @@ function stoppedAt(row) {
   return Math.min(ended, seen)
 }
 
-function isRealAzan(row) {
+export function isRealAzan(row) {
   return row.ended_at != null && stoppedAt(row) - new Date(row.started_at).getTime() >= REAL_AZAN_MS
 }
 

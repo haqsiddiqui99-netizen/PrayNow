@@ -16,6 +16,7 @@ import { RamadanBoardManager } from '@/src/components/RamadanBoardManager'
 import { MosqueAdminTimingsTable } from '@/src/components/MosqueAdminTimingsTable'
 import { AzanDoneNotice, GiveAgainButton, GiveAgainDialog } from '@/src/components/AzanDone'
 import { OnAirNotice } from '@/src/components/OnAirNotice'
+import { MosqueWeekCard, useMosqueWeek } from '@/src/components/MosqueReachParts'
 import { MosqueStatsCard } from '@/src/components/MosqueStatsCard'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -45,6 +46,7 @@ export default function MosqueHubScreen() {
   const { user } = useAuth()
   const [mosque, setMosque] = useState<Mosque | null>(null)
   const [loading, setLoading] = useState(true)
+  const { week } = useMosqueWeek(id ? String(id) : undefined)
   const broadcast = useAzanBroadcast(id ? String(id) : undefined)
   const [announceTitle, setAnnounceTitle] = useState('')
   const [announceBody, setAnnounceBody] = useState('')
@@ -157,6 +159,7 @@ export default function MosqueHubScreen() {
       {can(mosque, 'board') ? <ClassesManager key={`classes-${mosque.id}`} mosqueId={String(mosque.id)} Box={EidBox} /> : null}
       {can(mosque, 'board') ? <NikahManager key={`nikah-${mosque.id}`} mosqueId={String(mosque.id)} Box={EidBox} /> : null}
 
+      <MosqueWeekCard week={week} Box={EidBox} />
       <Text style={styles.sectionLabel}>{t('stats.title')}</Text>
       <MosqueStatsCard mosqueId={String(mosque.id)} />
 

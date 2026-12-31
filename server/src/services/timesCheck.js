@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { recordCheck } from './certificates.js'
 import { adminIdsWith, permissionsOf } from './mosquePermissions.js'
 import { notifyUsers } from './notifications.js'
 
@@ -12,8 +13,10 @@ const daysAgo = (days, now = Date.now()) => new Date(now - days * DAY_MS)
 const iso = (value) => (value ? new Date(value).toISOString() : null)
 
 /** Someone who may change the times has just looked at them, or changed them. */
-export async function markTimesChecked(client, mosqueDbId) {
+export async function markTimesChecked(client, mosqueDbId, userId = null) {
   await client.query(`UPDATE mosques SET times_checked_at = NOW(), times_reminded_at = NULL WHERE id = $1`, [mosqueDbId])
+  // The times are saved already; only the count towards a certificate could be lost.
+  if (userId) await recordCheck(client, userId, mosqueDbId).catch((err) => console.warn('Time check not counted:', err instanceof Error ? err.message : err))
 }
 
 /** Mosques that show a time somebody could check. Taraweeh places are left out: they have no daily times. */

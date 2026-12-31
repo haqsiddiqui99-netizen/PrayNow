@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { AppState, Platform } from 'react-native'
 import { router, usePathname } from 'expo-router'
+import { JazakAllahBar } from '@/src/components/JazakAllahBar'
 import { KeepAnnouncementBar } from '@/src/components/KeepAnnouncementBar'
 import { NotificationPopup } from '@/src/components/NotificationPopup'
 import { NotificationWindow } from '@/src/components/NotificationWindow'
@@ -27,7 +28,7 @@ import { setNotificationBarReady } from '@/src/services/notificationDisplay'
 import { showToast } from '@/src/components/AppToast'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { getAllLiveSessions, observeLiveSessions } from '@/src/store/liveAzanSessions'
-import { getAzanState, listenForHeardAnnouncements, toggleLiveAzan, type HeardAnnouncement } from '@/src/utils/azanAudio'
+import { getAzanState, listenForHeardAnnouncements, listenForHeardAzans, toggleLiveAzan, type HeardAnnouncement, type HeardAzan } from '@/src/utils/azanAudio'
 import { addToBar, barItemFromInbox, barItemFromJanaza, barItemFromPush, findInInbox, type BarItem } from '@/src/utils/notificationBar'
 import { notificationHref } from '@/src/utils/notificationRoute'
 
@@ -67,6 +68,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   /** Waiting for the bar at the bottom; the first one is on screen. */
   const [bar, setBar] = useState<BarItem[]>([])
   const [heard, setHeard] = useState<HeardAnnouncement | null>(null)
+  const [heardAzan, setHeardAzan] = useState<HeardAzan | null>(null)
   /** The notification whose details are open. */
   const [viewing, setViewing] = useState<BarItem | null>(null)
   const latest = useRef<AppNotification[]>([])
@@ -201,6 +203,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     if (!user) return
     return listenForHeardAnnouncements(setHeard)
   }, [user])
+  // Guests listen too, so this needs no account.
+  useEffect(() => listenForHeardAzans(setHeardAzan), [])
   const closeHeard = useCallback(() => {
     setHeard(null)
     void reload()
@@ -289,6 +293,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
         />
       ) : heard ? (
         <KeepAnnouncementBar key={heard.sessionId} heard={heard} onDone={closeHeard} />
+      ) : heardAzan ? (
+        <JazakAllahBar key={heardAzan.listenId} azan={heardAzan} onDone={() => setHeardAzan(null)} />
       ) : current ? (
         <NotificationPopup item={current} canOpen={!current.reminder || current.mosqueId !== null} onOpen={openBar} onListen={listenFromBar} onClose={closeBar} />
       ) : null}

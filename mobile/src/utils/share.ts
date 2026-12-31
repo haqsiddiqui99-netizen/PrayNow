@@ -98,6 +98,32 @@ export function mosqueMessage(lang: ShareLang, mosque: Mosque): string {
   return lines.join('\n')
 }
 
+/** Today at one mosque for its own WhatsApp group: jamaat times, then `extras` (classes and events). '' when there is nothing to send. */
+export function groupMessage(lang: ShareLang, mosque: Mosque, now: Date, extras: string[]): string {
+  const friday = now.getDay() === 5
+  const juma = friday && mosque.venueType !== 'taraweeh_only'
+    ? getJumaSessions(mosque.jumaTimings, mosque.timings?.Dhuhr?.azan || '').filter((s) => s.namaz).map((s) => lang.formatClock(s.namaz))
+    : []
+  const daily = mosque.venueType !== 'juma_only' && mosque.venueType !== 'taraweeh_only'
+  const times = !daily ? [] : PRAYERS.flatMap((p) => {
+    // Juma takes the place of Dhuhr.
+    if (p === 'Dhuhr' && juma.length) return [`${lang.prayerName('juma')}: ${juma.join(' · ')}`]
+    const time = (p === 'Maghrib' && mosque.maghribToday?.jamat) || mosque.timings?.[p]?.jamat
+    return time ? [`${lang.prayerName(p)}: ${lang.formatClock(time)}`] : []
+  })
+  if (!daily && juma.length) times.push(`${lang.prayerName('juma')}: ${juma.join(' · ')}`)
+  if (!times.length && !extras.length) return ''
+  const date = now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  return [
+    `*${lang.mosqueName(mosque)}*`,
+    lang.digits(date),
+    ...(times.length ? ['', `*${lang.t('share.jamaatToday')}*`, ...times] : []),
+    ...(extras.length ? ['', ...extras] : []),
+    '',
+    ...(ON_PLAY_STORE ? [lang.t('share.appFooter'), PLAY_STORE_URL] : [lang.t('share.footer')]),
+  ].join('\n')
+}
+
 /** Asks the imam of a mosque without an admin to look after its page. */
 export function inviteImamMessage(lang: ShareLang, mosque: Mosque): string {
   return [lang.t('manage.inviteText', { mosque: lang.mosqueName(mosque) }), '', lang.t('manage.inviteHow', { button: lang.t('manage.mine') }), PLAY_STORE_URL].join('\n')

@@ -732,7 +732,7 @@ router.put('/manager/mosques/:id', authMiddleware, requireRole('admin', 'mosque_
     await savePeople(client, dbId, b)
     if (b.timings) {
       await upsertMosqueTimings(client, dbId, b.timings)
-      await markTimesChecked(client, dbId)
+      await markTimesChecked(client, dbId, req.user.sub)
     }
     if (b.nightTimings) await upsertNightTimings(client, dbId, b.nightTimings)
     const mosque = await fetchMosqueById(client, dbId)
@@ -830,7 +830,7 @@ router.put('/manager/mosques/:id/timings', authMiddleware, requireRole('admin', 
         [dbId, sessions[0]?.khutba || null, sessions[0]?.namaz || null, JSON.stringify(sessions)],
       )
     }
-    await markTimesChecked(client, dbId)
+    await markTimesChecked(client, dbId, req.user.sub)
     const mosque = await fetchMosqueById(client, dbId)
     try {
       await notifyMosqueSubscribers(client, dbId, {

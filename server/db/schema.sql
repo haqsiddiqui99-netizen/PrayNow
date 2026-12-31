@@ -277,7 +277,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   mosque_id   UUID REFERENCES mosques(id) ON DELETE SET NULL,
-  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem', 'class_place', 'class_request', 'nikah', 'nikah_request')),
+  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem', 'class_place', 'class_request', 'nikah', 'nikah_request', 'azan_thanks', 'mosque_week', 'certificate')),
   title       VARCHAR(255) NOT NULL,
   body        TEXT NOT NULL DEFAULT '',
   voice_note_id UUID,
@@ -504,7 +504,7 @@ CREATE INDEX IF NOT EXISTS idx_mosque_needs_mosque ON mosque_needs(mosque_id, st
 -- Existing installs: widen the notification types for correction, janaza and mosque request alerts.
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
-  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem', 'class_place', 'class_request', 'nikah', 'nikah_request'));
+  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem', 'class_place', 'class_request', 'nikah', 'nikah_request', 'azan_thanks', 'mosque_week', 'certificate'));
 
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS facilities TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS timings TEXT NOT NULL DEFAULT '';
@@ -944,3 +944,41 @@ CREATE TABLE IF NOT EXISTS nikah_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_nikah_requests_mosque ON nikah_requests(mosque_id, status);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_nikah_requests_open ON nikah_requests(mosque_id, user_id) WHERE status <> 'declined';
+
+-- A listener said JazakAllah for the azan. The mosque sees only how many did.
+ALTER TABLE azan_listens ADD COLUMN IF NOT EXISTS thanked_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_azan_listens_session ON azan_listens(session_id);
+-- When the person who gave this azan was told how many heard it.
+ALTER TABLE mosque_live_azan_sessions ADD COLUMN IF NOT EXISTS reach_told_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_azan_sessions_started ON mosque_live_azan_sessions(started_at);
+-- This admin does not want those counts, after an azan or on Friday.
+ALTER TABLE mosque_assignments ADD COLUMN IF NOT EXISTS reach_quiet BOOLEAN NOT NULL DEFAULT FALSE;
+-- The last Friday summary for a mosque admin.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS week_told_at TIMESTAMPTZ;
+
+-- Each time an admin looked at the namaz times, or changed them. Counted towards their thank-you certificate.
+CREATE TABLE IF NOT EXISTS mosque_time_checks (
+  id          UUID PRIMARY KEY,
+  mosque_id   UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  checked_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_time_checks_person ON mosque_time_checks(user_id, mosque_id, checked_at);
+
+-- 'waiting' for the app owner's yes, then 'given'. The names are kept as they were on that day.
+CREATE TABLE IF NOT EXISTS mosque_certificates (
+  id           UUID PRIMARY KEY,
+  user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mosque_id    UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  status       VARCHAR(10) NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'given')),
+  token        VARCHAR(40) UNIQUE,
+  person_name  VARCHAR(80) NOT NULL DEFAULT '',
+  person_role  VARCHAR(60) NOT NULL DEFAULT '',
+  mosque_name  VARCHAR(255) NOT NULL DEFAULT '',
+  mosque_city  VARCHAR(128) NOT NULL DEFAULT '',
+  ready_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  later_until  TIMESTAMPTZ,
+  given_at     TIMESTAMPTZ,
+  given_by     UUID REFERENCES users(id) ON DELETE SET NULL,
+  UNIQUE (user_id, mosque_id)
+);

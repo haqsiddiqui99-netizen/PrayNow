@@ -17,6 +17,9 @@ import { announceStartedNeeds } from './services/mosqueNeeds.js'
 import { pruneProofs, pruneScreenshots } from './services/mosqueDonations.js'
 import passwordResetRoutes from './routes/passwordResets.js'
 import eidRoutes from './routes/eid.js'
+import certificateRoutes from './routes/certificates.js'
+import mosqueReachRoutes from './routes/mosqueReach.js'
+import { tellAzanReach, tellFridayWeek } from './services/mosqueReach.js'
 import nikahRoutes from './routes/nikah.js'
 import { pruneNikah, remindNikah } from './services/nikah.js'
 import classRoutes from './routes/classes.js'
@@ -200,6 +203,8 @@ app.use('/api', mosquePinRoutes)
 app.use('/api', appProblemRoutes)
 app.use('/api', classRoutes)
 app.use('/api', nikahRoutes)
+app.use('/api', mosqueReachRoutes)
+app.use('/api', certificateRoutes)
 
 app.use((err, _req, res, _next) => {
   console.error(err)
@@ -251,6 +256,21 @@ const server = app.listen(port, host, () => {
     withClient((client) => remindOldTimes(client)).catch((err) => console.warn('Times reminder failed:', err instanceof Error ? err.message : err))
   void remindTimes()
   setInterval(remindTimes, 60 * 60 * 1000).unref()
+  let counting = false
+  const tellReach = () => {
+    if (counting) return
+    counting = true
+    withClient(async (client) => {
+      await tellAzanReach(client)
+      await tellFridayWeek(client)
+    })
+      .catch((err) => console.warn('Mosque reach check failed:', err instanceof Error ? err.message : err))
+      .finally(() => {
+        counting = false
+      })
+  }
+  tellReach()
+  setInterval(tellReach, 2 * 60 * 1000).unref()
   const clearAnnouncements = () =>
     withClient(pruneAnnouncements).catch((err) => console.warn('Announcement clean-up failed:', err instanceof Error ? err.message : err))
   void clearAnnouncements()

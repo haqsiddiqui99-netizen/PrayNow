@@ -25,13 +25,24 @@ const HEARD_FROM_S = 15
 const ENDED_CHECK_MS = 1500
 
 export type HeardAnnouncement = { sessionId: string; mosqueId: string; mosqueName: string }
+/** A live azan that ended while it was heard. The listen id lets this phone say JazakAllah. */
+export type HeardAzan = { listenId: string; mosqueName: string; prayer: string | null; endedAt: number }
 
 /** The broadcast being heard now. */
-let onAir: (HeardAnnouncement & { announcement: boolean; startedAt: number; heard: boolean }) | null = null
+let onAir: (HeardAnnouncement & { announcement: boolean; prayer: string | null; startedAt: number; heard: boolean }) | null = null
 let follow: { mosqueId: string; until: number; triedSession: string | null } | null = null
 let stopWatching: (() => void) | null = null
 let endedTimer: ReturnType<typeof setTimeout> | null = null
 const heardListeners = new Set<(heard: HeardAnnouncement) => void>()
+const azanListeners = new Set<(azan: HeardAzan) => void>()
+
+/** Calls back when a live azan ends by itself while it was heard. Returns an unsubscribe fn. */
+export function listenForHeardAzans(cb: (azan: HeardAzan) => void): () => void {
+  azanListeners.add(cb)
+  return () => {
+    azanListeners.delete(cb)
+  }
+}
 
 /** Calls back when an announcement that was heard live ends. Returns an unsubscribe fn. */
 export function listenForHeardAnnouncements(cb: (heard: HeardAnnouncement) => void): () => void {
@@ -44,6 +55,10 @@ export function listenForHeardAnnouncements(cb: (heard: HeardAnnouncement) => vo
 function finishOnAir() {
   const ended = onAir
   onAir = null
+  if (ended && !ended.announcement && countedListenId && countedMosqueId === ended.mosqueId) {
+    const azan = { listenId: countedListenId, mosqueName: ended.mosqueName, prayer: ended.prayer, endedAt: Date.now() }
+    azanListeners.forEach((cb) => cb(azan))
+  }
   if (!ended?.announcement || !ended.heard) return
   const { sessionId, mosqueId, mosqueName } = ended
   heardListeners.forEach((cb) => cb({ sessionId, mosqueId, mosqueName }))
@@ -91,6 +106,7 @@ function onLiveList() {
         mosqueId,
         mosqueName: session.mosqueName,
         announcement: session.kind === 'announcement',
+        prayer: session.prayerName,
         startedAt: new Date(session.startedAt).getTime(),
         heard: true,
       }
@@ -287,6 +303,7 @@ async function connectLive(mosqueId: string): Promise<boolean> {
     mosqueId,
     mosqueName: getLiveSession(mosqueId)?.mosqueName ?? '',
     announcement: joined.kind === 'announcement',
+    prayer: getLiveSession(mosqueId)?.prayerName ?? null,
     startedAt: joined.startedAt ? new Date(joined.startedAt).getTime() : Date.now(),
     heard: (joined.startedSecondsAgo ?? Infinity) <= HEARD_FROM_S,
   }

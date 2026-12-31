@@ -12,12 +12,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AdminRoleCard } from '@/src/components/AdminRoleCard'
 import { showToast } from '@/src/components/AppToast'
 import { AzanDoneNotice, GiveAgainButton, GiveAgainDialog } from '@/src/components/AzanDone'
+import { GroupMessageCard, MosqueWeekCard, ReachNotesSwitch, useMosqueWeek } from '@/src/components/MosqueReachParts'
+import { CertificateCard, useMyCertificate } from '@/src/components/CertificateCard'
 import { GradientFill } from '@/src/components/GradientFill'
 import { MadhabSelect } from '@/src/components/MadhabSelect'
 import { MosqueAnnouncement } from '@/src/components/MosqueAnnouncement'
 import { MineMenu, MinePageHeader, type MineRow } from '@/src/components/MineMenu'
 import { ImamBox, SetupChecklist } from '@/src/components/SetupChecklist'
-import { TimesCheckCard, timesDue } from '@/src/components/TimesCheck'
+import { hasTimes, TimesCheckCard, timesDue } from '@/src/components/TimesCheck'
 import { EidTimesManager } from '@/src/components/EidTimesManager'
 import { NikahManager } from '@/src/components/NikahManager'
 import { ClassesManager } from '@/src/components/ClassesManager'
@@ -204,6 +206,8 @@ export default function MyMosqueTab() {
   const recordTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const recordStarted = useRef(0)
 
+  const { certificate, reload: reloadCertificate } = useMyCertificate(mosque ? String(mosque.id) : undefined, open)
+  const { week, setNotes } = useMosqueWeek(mosque ? String(mosque.id) : undefined)
   const broadcast = useAzanBroadcast(mosque?.id, can(mosque, 'azan'))
   const announcement = useMosqueAnnouncement(can(mosque, 'messages') ? mosque?.id : undefined, broadcast.live)
   const listeners = useLiveSession(mosque?.id || '')?.listeners ?? 0
@@ -476,6 +480,7 @@ export default function MyMosqueTab() {
       applyMosque({ ...saved, taraweeh: nextTaraweeh })
       setEditing(false)
       setTimesNote(t('admin.savedNote'))
+      void reloadCertificate()
     } catch (e) {
       setTimesNote(e instanceof Error ? e.message : t('admin.timesFail'))
     } finally {
@@ -554,7 +559,7 @@ export default function MyMosqueTab() {
 
   // Only what this person may do. The numbers come from the server; due times are known here.
   const rows: MineRow[] = [
-    { id: 'times' as const, label: 'mine.times' as const, icon: 'time-outline' as const, show: mayTimes, count: mosque && timesDue(mosque) ? 1 : 0 },
+    { id: 'times' as const, label: 'mine.times' as const, icon: 'time-outline' as const, show: mayTimes, count: mosque && (timesDue(mosque) || (certificate?.due && certificate.days > 0 && hasTimes(mosque))) ? 1 : 0 },
     {
       id: 'news' as const,
       label: !mayBoard ? ('admin.message' as const) : mayMessage ? ('mine.news' as const) : ('mine.notices' as const),
@@ -620,6 +625,7 @@ export default function MyMosqueTab() {
 
           {page === null ? (
             <>
+          <MosqueWeekCard week={week} Box={Panel} />
           {/* Azan */}
           {mayAzan || mayMessage ? (
           <Panel>
@@ -689,6 +695,8 @@ export default function MyMosqueTab() {
           </Panel>
           ) : null}
 
+              <GroupMessageCard key={`group-${mosque.id}`} mosque={mosque} Box={Panel} />
+
               {waiting.setup?.some((item) => !item.done) ? (
                 <Panel>
                   <SetupChecklist
@@ -705,6 +713,12 @@ export default function MyMosqueTab() {
                   <MineMenu rows={rows} onOpen={openPage} />
                 </Panel>
               ) : null}
+              {mayTimes && hasTimes(mosque) ? (
+                <CertificateCard certificate={certificate} mosqueName={mosqueName(mosque)} onCheck={() => openPage('times')} Box={Panel} />
+              ) : null}
+              {week && week.notes !== null ? (
+                <ReachNotesSwitch key={`notes-${mosque.id}`} mosqueId={String(mosque.id)} on={week.notes} onChanged={setNotes} Box={Panel} />
+              ) : null}
           {closed.length ? (
             <Text style={[styles.hint, styles.closed]}>
               {t('access.notShown', { list: closed.map((p) => t(permissionLabel(p))).join(', ') })}
@@ -720,7 +734,11 @@ export default function MyMosqueTab() {
             <TimesCheckCard
               key={`check-${mosque.id}`}
               mosque={mosque}
-              onChecked={(timesCheckedAt) => setMosque((prev) => (prev ? { ...prev, timesCheckedAt } : prev))}
+              ask={certificate?.due === true}
+              onChecked={(timesCheckedAt) => {
+                setMosque((prev) => (prev ? { ...prev, timesCheckedAt } : prev))
+                void reloadCertificate()
+              }}
               Box={Panel}
             />
           ) : null}

@@ -11,6 +11,7 @@ import { fetchProblems } from '@/src/services/problems'
 import { fetchPins } from '@/src/services/mosquePins'
 import { fetchAdminCorrections, fetchAdminMosqueRequests, fetchFeedback, fetchManagerMosques } from '@/src/services/api'
 import { fetchDonationOverview } from '@/src/services/donations'
+import { fetchCertificates } from '@/src/services/certificates'
 import { fetchPasswordResets } from '@/src/services/passwordReset'
 import type { Mosque } from '@/src/types'
 import { isPlainSunni, madhabIdOf, MOSQUE_MADHAB_OPTIONS, mosqueSchoolLabel } from '@/src/utils/mosqueSort'
@@ -25,6 +26,7 @@ type Href =
   | '/admin/password-resets'
   | '/admin/old-times'
   | '/admin/mosque-setup'
+  | '/admin/certificates'
   | '/admin/app-problems'
   | '/admin/donations'
   | '/admin/managers'
@@ -58,6 +60,7 @@ export default function AdminIndex() {
   const [problems, setProblems] = useState<number | null>(null)
   const [resets, setResets] = useState<number | null>(null)
   const [payDetails, setPayDetails] = useState<number | null>(null)
+  const [certificates, setCertificates] = useState<number | null>(null)
   const [mosques, setMosques] = useState<Mosque[] | null>(null)
 
   const isOwner = isAppAdmin(user)
@@ -90,6 +93,9 @@ export default function AdminIndex() {
         .catch(() => {})
       fetchProblems(false)
         .then((rows) => alive && setProblems(rows.length))
+        .catch(() => {})
+      fetchCertificates()
+        .then((result) => alive && setCertificates(result.waiting.length))
         .catch(() => {})
       fetchPasswordResets()
         .then((result) => alive && setResets(result.waiting))
@@ -165,6 +171,14 @@ export default function AdminIndex() {
       href: '/admin/mosque-setup',
       icon: 'list-outline',
       tone: 'warning',
+    },
+    {
+      title: 'Certificates',
+      desc: 'Thank admins who looked after their namaz times for 30 days',
+      href: '/admin/certificates',
+      icon: 'ribbon-outline',
+      tone: 'warning',
+      badge: certificates,
     },
     {
       title: 'Password resets',

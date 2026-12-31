@@ -25,7 +25,7 @@ const daysSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date
 /** Maghrib that follows sunset is worked out by the app, so there is nothing to check. */
 const jamatOf = (mosque: Mosque, prayer: PrayerName) =>
   prayer === 'Maghrib' && mosque.maghribOffsetMinutes != null ? '' : mosque.timings?.[prayer]?.jamat || ''
-const hasTimes = (mosque: Mosque) => PRAYERS.some((prayer) => jamatOf(mosque, prayer))
+export const hasTimes = (mosque: Mosque) => PRAYERS.some((prayer) => jamatOf(mosque, prayer))
 
 /** "Times checked 3 days ago" on a mosque's card, amber when that is long ago. */
 export function TimesCheckedTag({ mosque, oldOnly = false }: { mosque: Mosque; oldOnly?: boolean }) {
@@ -142,10 +142,13 @@ export const timesDue = (mosque: Mosque) =>
 /** For the mosque's own admins once its times are due: one tap says they are still right. */
 export function TimesCheckCard({
   mosque,
+  ask = false,
   onChecked,
   Box,
 }: {
   mosque: Mosque
+  /** Also asks before the times are due, for the weekly check towards a certificate. */
+  ask?: boolean
   onChecked: (at: string) => void
   Box: ComponentType<{ children: ReactNode }>
 }) {
@@ -158,7 +161,7 @@ export function TimesCheckCard({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const juma = jumaTimes(mosque)
-  const due = timesDue(mosque)
+  const due = timesDue(mosque) || (ask && (hasTimes(mosque) || juma.length > 0))
 
   useEffect(() => {
     if (!due) return
@@ -180,6 +183,7 @@ export function TimesCheckCard({
       const { timesCheckedAt } = await confirmTimes(mosque.id)
       showToast(t('checked.saved'), 'checkmark-circle')
       onChecked(timesCheckedAt)
+      setBusy(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('auth.failed'))
       setBusy(false)

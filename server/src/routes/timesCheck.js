@@ -34,7 +34,7 @@ router.get('/manager/mosques/:id/times-check', ...manager, handle('Times answers
 router.put('/manager/mosques/:id/times-check', ...manager, handle('Times check', async (client, req) => {
   const { dbId, ...no } = await timesMosque(client, req)
   if (!dbId) return no
-  await markTimesChecked(client, dbId)
+  await markTimesChecked(client, dbId, req.user.sub)
   return { timesCheckedAt: new Date().toISOString() }
 }))
 
