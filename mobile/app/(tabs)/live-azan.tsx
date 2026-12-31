@@ -3,6 +3,7 @@ import { View } from 'react-native'
 import { useBottomTabBarHeight } from 'expo-router/js-tabs'
 import { CityPickerSheet } from '@/src/components/CityPickerSheet'
 import { LiveAzanFeed } from '@/src/components/LiveAzanFeed'
+import { useLocationText } from '@/src/hooks/useLocationText'
 import { useLocation } from '@/src/hooks/useLocation'
 import { useMosques } from '@/src/hooks/useMosques'
 import { refreshLiveSessions } from '@/src/store/liveAzanSessions'
@@ -21,6 +22,7 @@ export default function LiveAzanScreen() {
     savedLocations,
   } = useLocation()
   const { mosques, allMosques, loading, failed, reload, citySupported, detectedCity } = useMosques(location)
+  const locationText = useLocationText(location, locLoading)
   const [cityPickerOpen, setCityPickerOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -49,6 +51,7 @@ export default function LiveAzanScreen() {
         nearby={citySupported ? mosques : []}
         catalog={allMosques}
         city={location.supportedCity?.name ?? location.city}
+        locationText={locationText}
         bottomInset={tabBarHeight}
         loading={loading || locLoading}
         onPressLocation={() => setCityPickerOpen(true)}

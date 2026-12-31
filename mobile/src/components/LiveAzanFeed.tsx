@@ -39,7 +39,6 @@ import { useHaramainAlertText } from '@/src/components/HaramainAlertSync'
 import { HARAMAIN_PLAYS_HERE, HaramainPlayer } from '@/src/components/HaramainPlayer'
 import { LoadFailed } from '@/src/components/LoadFailed'
 import { LocationPill } from '@/src/components/AppHeader'
-import { UserMenu } from '@/src/components/UserMenu'
 import { MosqueRadiusChips } from '@/src/components/MosqueRadiusChips'
 import { CITY_RADIUS_KM, DEFAULT_MOSQUE_RADIUS_KM, type MosqueRadiusKm } from '@/src/constants/mosqueRadius'
 import { paperColors } from '@/src/constants/theme'
@@ -378,6 +377,7 @@ export function LiveAzanFeed({
   nearby,
   catalog,
   city,
+  locationText,
   bottomInset,
   loading,
   onPressLocation,
@@ -390,6 +390,8 @@ export function LiveAzanFeed({
   nearby: Mosque[]
   catalog: Mosque[]
   city: string
+  /** Locality and city, for the button at the top. */
+  locationText: string
   bottomInset: number
   loading: boolean
   onPressLocation: () => void
@@ -587,10 +589,7 @@ export function LiveAzanFeed({
           <Text style={styles.brand}>PRAYNOW</Text>
           <Text style={[styles.title, titleScript]}>{t('feed.title')}</Text>
         </View>
-        <View style={styles.headSide}>
-          <LocationPill text={placeName(city)} onPress={onPressLocation} />
-          <UserMenu />
-        </View>
+        <LocationPill text={locationText} onPress={onPressLocation} />
       </View>
 
       <View style={[styles.search, searchFocused && styles.searchFocused]}>
@@ -1287,7 +1286,6 @@ const useStyles = makeStyles(({ mode }) => {
     },
     brand: { fontFamily: F.bold, fontSize: 11, letterSpacing: 1.6, color: muted },
     title: { fontFamily: F.display, fontSize: 26, lineHeight: 36, color: ink, letterSpacing: -0.3, marginTop: 1 },
-    headSide: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, justifyContent: 'flex-end' },
     search: {
       flexDirection: 'row',
       alignItems: 'center',

@@ -52,6 +52,7 @@ import { filterMosquesByFacilities, type FacilityFilterId } from '@/src/utils/fa
 import { localHijri } from '@/src/utils/ramadanDates'
 import { needsScriptRoom, scriptTextStyle } from '@/src/utils/scriptText'
 import { refreshEid, useRamadanStamp } from '@/src/hooks/useEid'
+import { useLocationText } from '@/src/hooks/useLocationText'
 import { useLocation } from '@/src/hooks/useLocation'
 import { useMosques } from '@/src/hooks/useMosques'
 import type { Mosque } from '@/src/types'
@@ -245,9 +246,7 @@ export default function HomeScreen() {
       Math.abs(item.lng - location.lng) < 0.02,
   )?.id ?? savedLocations[0]?.id ?? null
 
-  const headerLocationText = locLoading
-    ? t('common.updating')
-    : [location.locality, location.supportedCity?.name ?? location.city].filter(Boolean).map(placeName).join(', ')
+  const headerLocationText = useLocationText(location, locLoading)
 
   const radiusScope =
     radiusKm >= CITY_RADIUS_KM

@@ -27,6 +27,7 @@ import { HALAL_CATEGORIES, HALAL_GOLD, halalCategory, halalTag } from '@/src/con
 import { paperColors } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { useLocationText } from '@/src/hooks/useLocationText'
 import { useLocation } from '@/src/hooks/useLocation'
 import { fetchHalalListings, trackHalalListing, type HalalCategory, type HalalEventKind, type HalalListing } from '@/src/services/api'
 import { HalalEnquirySheet } from '@/src/components/halal/HalalEnquirySheet'
@@ -60,6 +61,7 @@ export default function HalalScreen() {
     searchAddress,
     savedLocations,
   } = useLocation()
+  const locationText = useLocationText(location, locLoading)
   const [cityPickerOpen, setCityPickerOpen] = useState(false)
   const selectedLocationId =
     savedLocations.find(
@@ -282,7 +284,7 @@ export default function HalalScreen() {
           icon="halal"
           title={t('halal.title')}
           subtitle={subtitle}
-          locationText={placeName(cityName)}
+          locationText={locationText}
           onPressLocation={() => setCityPickerOpen(true)}
           topInset={insets.top}
           showAccountMenu={false}
