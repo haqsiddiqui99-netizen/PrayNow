@@ -801,6 +801,16 @@ export async function removeNotification(id: string): Promise<void> {
   if (!res.ok) await parseError(res, 'Failed to remove')
 }
 
+/** Removes all of this user's notifications up to `until`, the time of the newest one in the list. */
+export async function clearNotifications(until: string): Promise<void> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/notifications/clear`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: JSON.stringify({ until }),
+  })
+  if (!res.ok) await parseError(res, 'Failed to clear')
+}
+
 export async function markAllNotificationsRead(): Promise<void> {
   const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/notifications/read-all`, {
     method: 'POST',

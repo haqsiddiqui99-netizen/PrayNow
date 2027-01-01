@@ -36,12 +36,13 @@ type Props = {
   hasPage: boolean
   onOpenPage: () => void
   onListen: () => void
+  onDelete: () => Promise<void>
   onChanged: () => Promise<void>
   onClose: () => void
 }
 
 /** One notification with everything known about it. Stays open until the user closes it. */
-export function NotificationWindow({ item, entry, hasPage, onOpenPage, onListen, onChanged, onClose }: Props) {
+export function NotificationWindow({ item, entry, hasPage, onOpenPage, onListen, onDelete, onChanged, onClose }: Props) {
   const styles = useStyles()
   const { mode } = useTheme()
   const dark = mode === 'dark'
@@ -140,6 +141,12 @@ export function NotificationWindow({ item, entry, hasPage, onOpenPage, onListen,
               ) : null}
               {entry ? <Text style={styles.sub}>{when(new Date(entry.createdAt))}</Text> : null}
             </View>
+            {/* A janaza and an announcement have "Remove" below. */}
+            {entry && entry.type !== 'janaza' && !entry.announcement ? (
+              <Pressable onPress={() => void onDelete()} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('ann.remove')} style={styles.close}>
+                <Ionicons name="trash-outline" size={17} color={paper.ink} />
+              </Pressable>
+            ) : null}
             <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('common.close')} style={styles.close}>
               <Ionicons name="close" size={19} color={paper.ink} />
             </Pressable>

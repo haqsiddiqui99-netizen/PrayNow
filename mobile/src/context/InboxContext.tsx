@@ -22,7 +22,9 @@ import { useOpening } from '@/src/hooks/useOpening'
 import { HARAMAIN_ALERTS } from '@/src/services/haramainAlerts'
 import {
   fetchMyNotifications,
+  clearNotifications,
   markAllNotificationsRead,
+  removeNotification,
   markNotificationRead,
   type AppNotification,
   type MosqueJanaza,
@@ -54,6 +56,9 @@ interface InboxContextValue {
   reload: () => Promise<void>
   markRead: (id: string) => Promise<void>
   markAllRead: () => Promise<void>
+  /** Both resolve to false when it did not work; the notifications are then back in the list. */
+  remove: (id: string) => Promise<boolean>
+  clearAll: () => Promise<boolean>
   /** Shows its details in a window and marks it as read. */
   openNotification: (item: AppNotification) => void
   /** The same window for a janaza on a mosque's card, also for someone with no notification about it. */
@@ -78,6 +83,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   const latest = useRef<AppNotification[]>([])
   /** Ids already loaded once, so only notifications that arrive later pop up. Null until the first load. */
   const seen = useRef<Set<string> | null>(null)
+  /** Deleted here, so a list that was already on its way does not bring them back. */
+  const gone = useRef(new Set<string>())
 
   const reload = useCallback(async () => {
     if (!user) {
@@ -92,15 +99,15 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     }
     setLoading(true)
     try {
-      const data = await fetchMyNotifications()
+      const list = (await fetchMyNotifications()).notifications.filter((n) => !gone.current.has(n.id))
       const known = seen.current
-      const fresh = known ? data.notifications.filter((n) => !n.read && !known.has(n.id)) : []
-      seen.current = new Set([...(known ?? []), ...data.notifications.map((n) => n.id)])
+      const fresh = known ? list.filter((n) => !n.read && !known.has(n.id)) : []
+      seen.current = new Set([...(known ?? []), ...list.map((n) => n.id)])
       // On a phone the push itself brings up the bar.
       if (fresh.length && Platform.OS === 'web') setBar((queue) => addToBar(queue, fresh.map(barItemFromInbox).filter((item) => !alreadyHearing(item))))
-      latest.current = data.notifications
-      setNotifications(data.notifications)
-      setUnreadCount(data.unreadCount)
+      latest.current = list
+      setNotifications(list)
+      setUnreadCount(list.filter((n) => !n.read).length)
     } catch {
       /* keep previous */
     } finally {
@@ -265,9 +272,37 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     }
   }, [reload])
 
+  const drop = useCallback(async (ids: string[], work: () => Promise<void>) => {
+    const before = latest.current
+    ids.forEach((id) => gone.current.add(id))
+    const show = (list: AppNotification[]) => {
+      latest.current = list
+      setNotifications(list)
+      setUnreadCount(list.filter((n) => !n.read).length)
+    }
+    show(before.filter((n) => !gone.current.has(n.id)))
+    setViewing((open) => (open?.inboxId && gone.current.has(open.inboxId) ? null : open))
+    try {
+      await work()
+      return true
+    } catch {
+      ids.forEach((id) => gone.current.delete(id))
+      const now = new Set(latest.current.map((n) => n.id))
+      const back = before.filter((n) => ids.includes(n.id) && !now.has(n.id))
+      show([...latest.current, ...back].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)))
+      return false
+    }
+  }, [])
+  const remove = useCallback((id: string) => drop([id], () => removeNotification(id)), [drop])
+  const clearAll = useCallback(async () => {
+    const all = latest.current
+    if (!all.length) return true
+    return drop(all.map((n) => n.id), () => clearNotifications(all[0].createdAt))
+  }, [drop])
+
   const value = useMemo(
-    () => ({ notifications, unreadCount, loading, reload, markRead, markAllRead, openNotification, openJanaza }),
-    [notifications, unreadCount, loading, reload, markRead, markAllRead, openNotification, openJanaza],
+    () => ({ notifications, unreadCount, loading, reload, markRead, markAllRead, remove, clearAll, openNotification, openJanaza }),
+    [notifications, unreadCount, loading, reload, markRead, markAllRead, remove, clearAll, openNotification, openJanaza],
   )
 
   const { here, ask, close: closeHere, markShown, hide: hideHere } = useAtMosque()
@@ -303,6 +338,11 @@ export function InboxProvider({ children }: { children: ReactNode }) {
           onListen={() => {
             setViewing(null)
             listenTo(shown)
+          }}
+          onDelete={async () => {
+            if (!entry) return
+            if (await remove(entry.id)) showToast(t('ann.removed'))
+            else showToast(t('ann.fail'), 'cloud-offline-outline')
           }}
           onChanged={reload}
           onClose={() => setViewing(null)}

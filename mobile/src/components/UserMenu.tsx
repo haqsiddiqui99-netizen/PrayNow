@@ -9,6 +9,7 @@ import { paperColors } from '@/src/constants/theme'
 import { useAuth } from '@/src/context/AuthContext'
 import { useInbox } from '@/src/context/InboxContext'
 import { useEventWhen } from '@/src/hooks/useMosqueEvents'
+import { confirmAction } from '@/src/utils/confirm'
 import { updateMyName, type AppNotification } from '@/src/services/api'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
@@ -32,7 +33,7 @@ export function UserMenu() {
   const router = useRouter()
   const { user, isGuest, logout, adoptSession } = useAuth()
   const { t, digits } = useLanguage()
-  const { unreadCount, notifications, loading, reload, markAllRead, openNotification } = useInbox()
+  const { unreadCount, notifications, loading, reload, markAllRead, remove, clearAll, openNotification } = useInbox()
   const when = useEventWhen()
   const insets = useSafeAreaInsets()
   const { height } = useWindowDimensions()
@@ -43,10 +44,12 @@ export function UserMenu() {
   const [busy, setBusy] = useState(false)
   const [nameDraft, setNameDraft] = useState<string | null>(null)
   const [nameError, setNameError] = useState('')
+  const [listError, setListError] = useState(false)
 
   const close = () => {
     setOpen(false)
     setListOpen(false)
+    setListError(false)
     setNameDraft(null)
     setNameError('')
   }
@@ -79,6 +82,11 @@ export function UserMenu() {
   const onNotifications = () => {
     if (!listOpen) void reload()
     setListOpen(!listOpen)
+  }
+
+  const onRemove = async (id: string) => setListError(!(await remove(id)))
+  const onClear = async () => {
+    if (await confirmAction(t('inbox.clearAll'), t('inbox.clearAsk'), t('inbox.clearAll'), t('admin.cancel'))) setListError(!(await clearAll()))
   }
 
   /** The message opens in its own window, as it does from a pop-up. */
@@ -201,34 +209,51 @@ export function UserMenu() {
 
             {listOpen ? (
               <View style={styles.listBox}>
-                {user && unread > 0 ? (
-                  <Pressable onPress={() => void markAllRead()} hitSlop={6} accessibilityRole="button" style={styles.markAll}>
-                    <Text style={styles.markAllText}>{t('inbox.markAll')}</Text>
-                  </Pressable>
+                {user && notifications.length ? (
+                  <View style={styles.listActions}>
+                    {unread > 0 ? (
+                      <Pressable onPress={() => void markAllRead()} accessibilityRole="button" style={({ pressed }) => [styles.listAction, pressed && styles.rowPressed]}>
+                        <Text style={styles.listActionText}>{t('inbox.markAll')}</Text>
+                      </Pressable>
+                    ) : null}
+                    <Pressable onPress={() => void onClear()} accessibilityRole="button" style={({ pressed }) => [styles.listAction, styles.listActionEnd, pressed && styles.rowPressed]}>
+                      <Ionicons name="trash-outline" size={14} color={paper.ink} />
+                      <Text style={styles.listActionText}>{t('inbox.clearAll')}</Text>
+                    </Pressable>
+                  </View>
                 ) : null}
+                {listError ? <Text style={styles.listError}>{t('ann.fail')}</Text> : null}
                 {user && notifications.length ? (
                   <ScrollView style={{ maxHeight: listHeight }} nestedScrollEnabled>
                     {notifications.map((item, index) => (
-                      <Pressable
-                        key={item.id}
-                        onPress={() => onMessage(item)}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [styles.message, index > 0 && styles.messageLine, pressed && styles.rowPressed]}>
-                        <View style={[styles.messageDot, item.read && styles.messageDotRead]} />
-                        <View style={styles.messageText}>
-                          <Text style={[styles.messageTitle, item.read && styles.messageTitleRead]} numberOfLines={2}>
-                            {item.announcement ? t(item.read || !item.voiceNotePath ? 'ann.title' : 'ann.missed') : item.title}
-                          </Text>
-                          {item.body && !item.announcement && !(item.voiceNotePath && item.body === 'Voice note') ? (
-                            <Text style={styles.messageSub} numberOfLines={1}>
-                              {item.body.replace(/\s*\n\s*/g, ' · ')}
+                      <View key={item.id} style={[styles.messageRow, index > 0 && styles.messageLine]}>
+                        <Pressable
+                          onPress={() => onMessage(item)}
+                          accessibilityRole="button"
+                          style={({ pressed }) => [styles.message, pressed && styles.rowPressed]}>
+                          <View style={[styles.messageDot, item.read && styles.messageDotRead]} />
+                          <View style={styles.messageText}>
+                            <Text style={[styles.messageTitle, item.read && styles.messageTitleRead]} numberOfLines={2}>
+                              {item.announcement ? t(item.read || !item.voiceNotePath ? 'ann.title' : 'ann.missed') : item.title}
                             </Text>
-                          ) : null}
-                          <Text style={styles.messageMeta} numberOfLines={1}>
-                            {[when(new Date(item.createdAt)), item.mosqueName].filter(Boolean).join(' · ')}
-                          </Text>
-                        </View>
-                      </Pressable>
+                            {item.body && !item.announcement && !(item.voiceNotePath && item.body === 'Voice note') ? (
+                              <Text style={styles.messageSub} numberOfLines={1}>
+                                {item.body.replace(/\s*\n\s*/g, ' · ')}
+                              </Text>
+                            ) : null}
+                            <Text style={styles.messageMeta} numberOfLines={1}>
+                              {[when(new Date(item.createdAt)), item.mosqueName].filter(Boolean).join(' · ')}
+                            </Text>
+                          </View>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => void onRemove(item.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${t('ann.remove')}, ${item.announcement ? t('ann.title') : item.title}`}
+                          style={({ pressed }) => [styles.messageDelete, pressed && styles.rowPressed]}>
+                          <Ionicons name="trash-outline" size={17} color={paper.muted} />
+                        </Pressable>
+                      </View>
                     ))}
                   </ScrollView>
                 ) : user && loading ? (
@@ -319,9 +344,14 @@ const useStyles = makeStyles(({ mode }) => {
   },
   panelWide: { width: 330 },
   listBox: { borderBottomWidth: 1, borderBottomColor: paper.line },
-  markAll: { alignSelf: 'flex-end', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4 },
-  markAllText: { fontFamily: 'Figtree_700Bold', fontSize: 12, color: paper.ink },
-  message: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 11, paddingHorizontal: 14 },
+  listActions: { flexDirection: 'row', flexWrap: 'wrap', borderBottomWidth: 1, borderBottomColor: paper.line },
+  listAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14 },
+  listActionEnd: { marginLeft: 'auto' },
+  listError: { paddingHorizontal: 14, paddingTop: 10, fontFamily: 'Figtree_600SemiBold', fontSize: 12.5, lineHeight: 17, color: mode === 'dark' ? '#FF9A8F' : '#8C1D18' },
+  listActionText: { fontFamily: 'Figtree_700Bold', fontSize: 12, color: paper.ink },
+  messageRow: { flexDirection: 'row' },
+  message: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 11, paddingLeft: 14, paddingRight: 4 },
+  messageDelete: { width: 46, alignItems: 'center', justifyContent: 'center' },
   messageLine: { borderTopWidth: 1, borderTopColor: paper.line },
   messageDot: { width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: '#D93A2B' },
   messageDotRead: { backgroundColor: 'transparent' },

@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback } from 'react'
 import {
@@ -8,6 +9,7 @@ import {
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { showToast } from '@/src/components/AppToast'
 import { AnnouncementNote } from '@/src/components/AnnouncementNote'
 import { JanazaNoticeFooter } from '@/src/components/JanazaNoticeFooter'
 import { PageHeader, pageBackground } from '@/src/components/PageHeader'
@@ -17,6 +19,7 @@ import { useInbox } from '@/src/context/InboxContext'
 import { radius } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { confirmAction } from '@/src/utils/confirm'
 import { TYPE_LABEL } from '@/src/utils/notificationRoute'
 
 function formatWhen(iso: string, locale: string) {
@@ -41,13 +44,22 @@ export default function NotificationsScreen() {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { user } = useAuth()
-  const { notifications, loading, reload, markAllRead, openNotification, unreadCount } = useInbox()
+  const { notifications, loading, reload, markAllRead, remove, clearAll, openNotification, unreadCount } = useInbox()
 
   useFocusEffect(
     useCallback(() => {
       void reload()
     }, [reload]),
   )
+
+  const failed = () => showToast(t('ann.fail'), 'cloud-offline-outline')
+  const onRemove = async (id: string) => {
+    if (!(await remove(id))) failed()
+  }
+  const onClear = async () => {
+    if (!(await confirmAction(t('inbox.clearAll'), t('inbox.clearAsk'), t('inbox.clearAll'), t('admin.cancel')))) return
+    if (!(await clearAll())) failed()
+  }
 
   if (!user) {
     return (
@@ -71,8 +83,13 @@ export default function NotificationsScreen() {
           {unreadCount ? t('inbox.unread', { count: unreadCount }) : t('inbox.caughtUp')}
         </Text>
         {unreadCount > 0 ? (
-          <Pressable onPress={() => void markAllRead()}>
+          <Pressable onPress={() => void markAllRead()} hitSlop={8} accessibilityRole="button">
             <Text style={styles.markAll}>{t('inbox.markAll')}</Text>
+          </Pressable>
+        ) : null}
+        {notifications.length ? (
+          <Pressable onPress={() => void onClear()} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.markAll}>{t('inbox.clearAll')}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -118,7 +135,22 @@ export default function NotificationsScreen() {
                 <VoiceNotePlayer source={item.voiceNotePath} />
               ) : null}
               {item.type === 'janaza' ? <JanazaNoticeFooter id={item.id} onChanged={reload} /> : null}
-              <Text style={styles.type}>{t(TYPE_LABEL[item.type] ?? 'inbox.typeTimings')}</Text>
+              <View style={styles.rowFoot}>
+                <Text style={styles.type}>{t(TYPE_LABEL[item.type] ?? 'inbox.typeTimings')}</Text>
+                {/* A janaza and an announcement have "Remove" above. */}
+                {item.type !== 'janaza' && !item.announcement ? (
+                  <Pressable
+                    onPress={(event) => {
+                      event.stopPropagation?.()
+                      void onRemove(item.id)
+                    }}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('ann.remove')}, ${item.title}`}>
+                    <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+                  </Pressable>
+                ) : null}
+              </View>
             </Pressable>
           )}
         />
@@ -132,12 +164,12 @@ const useStyles = makeStyles(({ colors, mode }) => ({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   toolbar: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 18,
     paddingHorizontal: 16,
     paddingVertical: 6,
   },
-  hint: { fontSize: 13, color: colors.textSecondary, fontWeight: '600' },
+  hint: { flex: 1, fontSize: 13, color: colors.textSecondary, fontWeight: '600' },
   markAll: { color: colors.primary, fontWeight: '800', fontSize: 13 },
   list: { padding: 12 },
   empty: { textAlign: 'center', color: colors.textMuted, marginTop: 40, lineHeight: 20, paddingHorizontal: 16 },
@@ -166,8 +198,8 @@ const useStyles = makeStyles(({ colors, mode }) => ({
   time: { fontSize: 11, color: colors.textMuted },
   title: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 },
   body: { fontSize: 13, color: colors.textSecondary, lineHeight: 18 },
+  rowFoot: { marginTop: 8, minHeight: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   type: {
-    marginTop: 8,
     fontSize: 10,
     fontWeight: '800',
     color: colors.textMuted,

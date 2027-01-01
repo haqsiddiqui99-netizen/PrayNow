@@ -305,6 +305,22 @@ router.delete('/me/notifications/:id', authMiddleware, async (req, res) => {
   }
 })
 
+// "Clear all": everything up to the newest one the user saw, so one that has just arrived stays.
+router.post('/me/notifications/clear', authMiddleware, async (req, res) => {
+  const until = Date.parse(typeof req.body?.until === 'string' ? req.body.until : '')
+  if (Number.isNaN(until)) return res.status(400).json({ error: 'Say up to when to clear' })
+  try {
+    await withClient((client) =>
+      // The app knows the time without its microseconds.
+      client.query('DELETE FROM notifications WHERE user_id = $1 AND created_at < $2', [req.user.sub, new Date(until + 1)]),
+    )
+    res.json({ ok: true })
+  } catch (err) {
+    console.error('notifications clear failed', err)
+    res.status(500).json({ error: err.message || 'Failed' })
+  }
+})
+
 router.post('/me/notifications/read-all', authMiddleware, async (req, res) => {
   try {
     await withClient(async (client) => {
