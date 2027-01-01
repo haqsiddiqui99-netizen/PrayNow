@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 
 const KEY = 'praynow.opening.v1'
-/** Coming back sooner than this, e.g. from a chat, is not opening the app again. */
+/** Back after less than this, e.g. from a payment or choosing a photo, only the main pages show it again. */
 const AWAY_MS = 15 * 60_000
 /** Another message goes first. One that is still waiting after this is no longer about opening the app. */
 const GIVE_UP_MS = 60_000
@@ -41,7 +41,7 @@ export function useOpeningSwitch() {
 }
 
 /** Which opening of the app still has its namaz window to show; null when there is none. `up` once it is on screen. */
-export function useOpening() {
+export function useOpening(onMainPage: boolean) {
   const [turn, setTurn] = useState<number | null>(null)
   const [up, setUp] = useState(false)
   const close = useCallback(() => {
@@ -49,6 +49,8 @@ export function useOpening() {
     setUp(false)
   }, [])
   const markUp = useCallback(() => setUp(true), [])
+  const now = useRef({ up, onMainPage })
+  now.current = { up, onMainPage }
 
   useEffect(() => {
     let stopped = false
@@ -58,7 +60,9 @@ export function useOpening() {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') leftAt = Date.now()
       if (state !== 'active') return
-      if (leftAt !== null && Date.now() - leftAt >= AWAY_MS) {
+      const long = leftAt !== null && Date.now() - leftAt >= AWAY_MS
+      // Still open from before, e.g. after looking at the way: it just stays.
+      if (long || (leftAt !== null && now.current.onMainPage && !now.current.up)) {
         setUp(false)
         begin()
       }

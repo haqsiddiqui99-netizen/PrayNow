@@ -144,6 +144,13 @@ export function weekSummary(store: TrackerStore, qaza: QazaStore, today = new Da
   return { offered, previous, fullDays, qazaMade, perPrayer, weakest }
 }
 
+export const isPrayed = (store: TrackerStore, name: PrayerName, day: Date) => Boolean(store[dateKey(day)]?.[name])
+
+/** Ticks a prayer; one that is ticked already stays so. */
+export async function markPrayed(name: PrayerName, day: Date): Promise<void> {
+  if (!isPrayed(await loadTracker(), name, day)) await toggleTrackedPrayer(name, day)
+}
+
 export async function toggleTrackedPrayer(name: PrayerName, day = new Date()): Promise<TrackerStore> {
   const store = await loadTracker()
   const key = dateKey(day)

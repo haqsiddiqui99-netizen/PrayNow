@@ -65,9 +65,9 @@ function clocksOf(mosque: Mosque, prayer: PrayerName, friday: boolean) {
 
 const reachMinutes = (mosque: Mosque, mode: ReachMode) => travelMinutes((mode === 'walking' ? mosque.walkKm : mosque.driveKm) ?? mosque.distance, mode)
 
-function jamaatAt(mosque: Mosque, prayer: PrayerName, mode: ReachMode, minute: number, friday: boolean): Jamaat | null {
+function jamaatAt(mosque: Mosque, prayer: PrayerName, mode: ReachMode, minute: number, friday: boolean, limit = NEAR_MIN): Jamaat | null {
   const travel = reachMinutes(mosque, mode)
-  if (travel > NEAR_MIN) return null
+  if (travel > limit) return null
   const clocks = clocksOf(mosque, prayer, friday)
   if (!clocks.length) return null
   // The next sitting that can still be reached, else the last one.
@@ -137,26 +137,29 @@ function holds({ venueType }: Mosque, prayer: PrayerName, friday: boolean) {
  * Every mosque nearby for the window when the app opens, nearest first; `jamaat` is null when its time is not known.
  * For the prayer of now while one can still be reached, else for the next one. `over` tells why the prayer of now is
  * left out: every jamaat nearby has begun, or the others are too far to reach in time.
+ * For Juma people go farther, so the mosques `forJuma` picks are listed however far they are.
  */
 export function openingJamaats(
   mosques: Mosque[],
   mode: ReachMode,
   now: Date,
   { current, next, inTuluAftab }: LivePrayerInfo,
+  forJuma: (mosque: Mosque) => boolean = () => false,
 ): { now: { prayer: PrayerName; juma: boolean } | null; over: 'passed' | 'far' | null; shown: OpeningList | null } {
   const clock = now.getHours() * 60 + now.getMinutes()
   /** `minute` is counted from the midnight before that prayer's day, so it can be below 0 or above a day. */
   const nearest = (prayer: PrayerName, minute: number): OpeningList => {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + Math.round((clock - minute) / DAY_MIN))
     const friday = day.getDay() === 5
+    const juma = friday && prayer === 'Dhuhr'
     const rows = mosques
-      .filter((mosque) => holds(mosque, prayer, friday) && reachMinutes(mosque, mode) <= NEAR_MIN)
+      .filter((mosque) => holds(mosque, prayer, friday) && (reachMinutes(mosque, mode) <= NEAR_MIN || (juma && forJuma(mosque))))
       .map((mosque): OpeningRow => {
-        const row = jamaatAt(mosque, prayer, mode, minute, friday)
+        const row = jamaatAt(mosque, prayer, mode, minute, friday, Infinity)
         return { mosque, jamaat: row && { ...row, gone: row.at <= minute ? minute - row.at : null } }
       })
       .sort((a, b) => a.mosque.distance - b.mosque.distance)
-    return { prayer, juma: friday && prayer === 'Dhuhr', rows }
+    return { prayer, juma, rows }
   }
 
   let over: 'passed' | 'far' | null = null
@@ -173,6 +176,17 @@ export function openingJamaats(
   }
   const list = nearest(next.name, parseTime(next.start) < clock ? clock - DAY_MIN : clock)
   return { now: prayerNow, over, shown: list.rows.length ? list : null }
+}
+
+/** The namaz whose time began last, and its day: the one to mark as prayed, also just after its time is over. */
+export function lastNamaz(now: Date, { current, next, inTuluAftab }: LivePrayerInfo): { prayer: PrayerName; day: Date; juma: boolean } {
+  const clock = now.getHours() * 60 + now.getMinutes()
+  const on = current && !inTuluAftab ? current : null
+  const prayer = on ? on.name : PRAYERS[(PRAYERS.indexOf(next.name) + PRAYERS.length - 1) % PRAYERS.length]
+  // After midnight, Isha belongs to the evening before.
+  const before = on ? clock < parseTime(on.start) : next.name === 'Fajr' && clock < parseTime(next.start)
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (before ? 1 : 0))
+  return { prayer, day, juma: prayer === 'Dhuhr' && day.getDay() === 5 }
 }
 
 /** Today at this many minutes from midnight. */

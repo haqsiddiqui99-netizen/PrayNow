@@ -274,7 +274,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   // Not over the owner's pages or a sign-in, nor on the page it would open.
   const showHere = here.length > 0 && !/^\/(admin|login)/.test(pathname) && !here.some(({ id }) => pathname === `/mosque/${id}`)
 
-  const { turn: opening, up: openingUp, markUp: markOpeningUp, close: closeOpening } = useOpening()
+  const { turn: opening, up: openingUp, markUp: markOpeningUp, close: closeOpening } = useOpening(/^\/(mosques|live-azan|halal|more)?$/.test(pathname))
   // The mosque's own message already tells the namaz there.
   useEffect(() => {
     if (viewing || (showHere && !openingUp)) closeOpening()

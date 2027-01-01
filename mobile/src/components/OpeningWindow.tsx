@@ -3,6 +3,8 @@ import { router, usePathname } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Keyboard, Modal, Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { showToast } from '@/src/components/AppToast'
+import { mosqueBelongsToCity } from '@/src/constants/cities'
 import { paperColors } from '@/src/constants/theme'
 import { useCityPrayer } from '@/src/context/CityPrayerContext'
 import { useLanguage } from '@/src/context/LanguageContext'
@@ -12,10 +14,12 @@ import { useLocation } from '@/src/hooks/useLocation'
 import { readCachedMosques } from '@/src/hooks/useMosques'
 import { useRoadDistances } from '@/src/hooks/useRoadDistances'
 import { useSharedNow } from '@/src/hooks/useSharedNow'
+import { isPrayed, loadTracker, markPrayed } from '@/src/services/prayerTracker'
 import { openedByNotification } from '@/src/services/pushNotifications'
 import type { Mosque } from '@/src/types'
 import { applyUserDistances } from '@/src/utils/geo'
-import { openingJamaats, type OpeningRow } from '@/src/utils/jamaats'
+import { lastNamaz, openingJamaats, type OpeningRow } from '@/src/utils/jamaats'
+import { getJumaSessions } from '@/src/utils/jumaTimings'
 import { openGoogleMaps } from '@/src/utils/maps'
 import { getLivePrayerInfo } from '@/src/utils/prayerSchedule'
 
@@ -28,7 +32,7 @@ const READ_AT_MS = [0, 2500, 5000, 8000]
 /** "Leave in 5 hours" helps nobody. */
 const LEAVE_SOON_MIN = 90
 
-/** When the app opens: which prayer it is, and every mosque nearby with its jamaat and the way there. */
+/** When the app opens: which prayer it is, and every mosque nearby with its jamaat and the way there. Not once the prayer is marked as prayed. */
 export function OpeningWindow({ onUp, onClose }: { onUp: () => void; onClose: () => void }) {
   const styles = useStyles()
   const { mode: theme } = useTheme()
@@ -68,7 +72,22 @@ export function OpeningWindow({ onUp, onClose }: { onUp: () => void; onClose: ()
     [saved, location.isLive, location.lat, location.lng, roads],
   )
   const info = getLivePrayerInfo(now, config)
-  const found = useMemo(() => openingJamaats(mosques, mode, now, getLivePrayerInfo(now, config)), [mosques, mode, now, config])
+  const city = location.supportedCity
+  const found = useMemo(
+    () => openingJamaats(mosques, mode, now, getLivePrayerInfo(now, config), (mosque) => city !== null && mosqueBelongsToCity(mosque.city, city)),
+    [mosques, mode, now, config, city],
+  )
+  const last = lastNamaz(now, info)
+  const lastDay = last.day.getTime()
+  /** Null until the tracker was read. */
+  const [prayed, setPrayed] = useState<boolean | null>(null)
+  useEffect(() => {
+    let stopped = false
+    void loadTracker().then((store) => !stopped && setPrayed(isPrayed(store, last.prayer, new Date(lastDay))))
+    return () => {
+      stopped = true
+    }
+  }, [last.prayer, lastDay])
 
   const pathname = usePathname()
   const startedOn = useRef(pathname)
@@ -76,13 +95,13 @@ export function OpeningWindow({ onUp, onClose }: { onUp: () => void; onClose: ()
   useEffect(() => {
     if (up) return
     // Never in the way of someone who is already doing something.
-    if (pathname !== startedOn.current) act.current.onClose()
-    else if (ready) {
+    if (pathname !== startedOn.current || prayed) act.current.onClose()
+    else if (ready && prayed === false) {
       if (Keyboard.isVisible()) return act.current.onClose()
       setUp(true)
       act.current.onUp()
     }
-  }, [up, ready, pathname])
+  }, [up, ready, prayed, pathname])
   if (!up) return null
 
   const name = (item: { prayer: Parameters<typeof prayerName>[0]; juma: boolean }) => prayerName(item.juma ? 'Juma' : item.prayer)
@@ -99,6 +118,11 @@ export function OpeningWindow({ onUp, onClose }: { onUp: () => void; onClose: ()
         t('open.canPray', { prayer: prayerName(current.prayer), time: formatClock(info.current.end) })
       : t('open.until', { time: formatClock(info.current.end) })
   const shown = found.shown
+  const ofNow = current !== null && shown?.prayer === current.prayer
+  const done = () => {
+    onClose()
+    void markPrayed(last.prayer, last.day).then(() => showToast(t('track.marked', { name: name(last) }), 'checkmark-circle'))
+  }
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
@@ -121,17 +145,18 @@ export function OpeningWindow({ onUp, onClose }: { onUp: () => void; onClose: ()
           </View>
           {shown ? (
             <>
-              <Text style={styles.near}>{t(current && shown.prayer !== current.prayer ? 'open.next' : 'open.near', { prayer: name(shown) })}</Text>
+              <Text style={styles.near}>{t(current && !ofNow ? 'open.next' : 'open.near', { prayer: name(shown) })}</Text>
               <FlatList
                 data={shown.rows}
                 keyExtractor={(row) => String(row.mosque.id)}
                 style={styles.list}
-                contentContainerStyle={styles.rows}
                 initialNumToRender={10}
                 renderItem={({ item }) => (
                   <MosqueLine
                     row={item}
+                    juma={shown.juma}
                     azan={shown.juma ? '' : item.mosque.timings?.[shown.prayer]?.azan ?? ''}
+                    ofNow={ofNow}
                     onOpen={() => {
                       onClose()
                       router.push(`/mosque/${item.mosque.id}`)
@@ -144,16 +169,41 @@ export function OpeningWindow({ onUp, onClose }: { onUp: () => void; onClose: ()
           ) : (
             <Text style={styles.empty}>{t(location.isLive ? 'open.none' : 'reach.needLocation')}</Text>
           )}
+          {prayed === false ? (
+            <View style={styles.foot}>
+              <Pressable onPress={done} accessibilityRole="button" style={({ pressed }) => [styles.done, pressed && styles.pressed]}>
+                <Ionicons name="checkmark" size={18} color={paper.onAccent} />
+                <Text style={styles.doneText}>{t('open.done', { prayer: name(last) })}</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
       </View>
     </Modal>
   )
 }
 
-function MosqueLine({ row: { mosque, jamaat }, azan, onOpen, onDirections }: { row: OpeningRow; azan: string; onOpen: () => void; onDirections: () => void }) {
+function MosqueLine({
+  row: { mosque, jamaat },
+  juma,
+  azan,
+  ofNow,
+  onOpen,
+  onDirections,
+}: {
+  row: OpeningRow
+  juma: boolean
+  azan: string
+  /** A jamaat of the prayer that is on now, not of the next one. */
+  ofNow: boolean
+  onOpen: () => void
+  onDirections: () => void
+}) {
   const styles = useStyles()
   const { t, mosqueName, placeName, formatClock, formatDistance, formatDuration } = useLanguage()
   const passed = jamaat !== null && jamaat.gone !== null
+  const active = jamaat !== null && jamaat.state !== 'missed' && (ofNow || jamaat.left <= LEAVE_SOON_MIN)
+  const khutba = juma && jamaat ? getJumaSessions(mosque.jumaTimings).find(({ namaz }) => namaz === jamaat.time)?.khutba : ''
   const word = !jamaat
     ? t('open.noTime')
     : passed
@@ -168,7 +218,7 @@ function MosqueLine({ row: { mosque, jamaat }, azan, onOpen, onDirections }: { r
             ? t('reach.leaveIn', { duration: formatDuration(jamaat.left) })
             : ''
   return (
-    <View style={styles.line}>
+    <View style={[styles.line, active && styles.lineActive, passed && styles.linePassed]}>
       <Pressable onPress={onOpen} accessibilityRole="button" style={({ pressed }) => [styles.lineMain, pressed && styles.pressed]}>
         <View style={styles.copy}>
           <Text style={[styles.name, passed && styles.dim]} numberOfLines={2}>
@@ -177,10 +227,11 @@ function MosqueLine({ row: { mosque, jamaat }, azan, onOpen, onDirections }: { r
           <Text style={styles.detail} numberOfLines={1}>
             {[formatDistance(mosque.distance), mosque.area && placeName(mosque.area)].filter(Boolean).join(' · ')}
           </Text>
-          {word ? <Text style={[styles.detail, jamaat && (jamaat.state === 'missed' ? styles.bad : styles.good)]}>{word}</Text> : null}
+          {word ? <Text style={[styles.detail, jamaat && (passed ? styles.gone : jamaat.state === 'missed' ? styles.bad : styles.good)]}>{word}</Text> : null}
         </View>
         <View style={styles.times}>
           <Text style={[styles.time, passed && styles.struck]}>{jamaat ? formatClock(jamaat.time) : '–'}</Text>
+          {khutba ? <Text style={styles.azan}>{t('open.khutba', { time: formatClock(khutba) })}</Text> : null}
           {azan ? <Text style={styles.azan}>{t('open.azan', { time: formatClock(azan) })}</Text> : null}
         </View>
       </Pressable>
@@ -189,7 +240,7 @@ function MosqueLine({ row: { mosque, jamaat }, azan, onOpen, onDirections }: { r
         accessibilityRole="button"
         accessibilityLabel={`${t('mosque.directionsBtn')}, ${mosqueName(mosque)}`}
         style={({ pressed }) => [styles.way, pressed && styles.pressed]}>
-        <Ionicons name="navigate-outline" size={18} color={styles.good.color} />
+        <Ionicons name="navigate-outline" size={18} color={passed ? styles.dim.color : styles.good.color} />
       </Pressable>
     </View>
   )
@@ -212,9 +263,10 @@ const useStyles = makeStyles(({ mode }) => {
     close: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: paper.chip },
     near: { ...bold, fontSize: 13, lineHeight: 18, color: paper.muted, paddingHorizontal: 18, paddingBottom: 8 },
     list: { flexGrow: 0, flexShrink: 1, borderTopWidth: 1, borderTopColor: paper.line },
-    rows: { paddingHorizontal: 18, paddingBottom: 8 },
     empty: { ...med, fontSize: 14, lineHeight: 20, color: paper.muted, paddingHorizontal: 18, paddingBottom: 20 },
-    line: { flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: paper.line },
+    line: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: paper.line },
+    lineActive: { backgroundColor: dark ? '#17302B' : '#EDF7F2' },
+    linePassed: { backgroundColor: dark ? '#1B2238' : '#EFEFEF' },
     lineMain: { flex: 1, minWidth: 0, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
     pressed: { opacity: 0.75 },
     name: { ...bold, fontSize: 15, lineHeight: 20, color: paper.ink },
@@ -224,7 +276,11 @@ const useStyles = makeStyles(({ mode }) => {
     dim: { color: paper.muted },
     struck: { color: paper.muted, textDecorationLine: 'line-through' },
     good: { ...bold, color: dark ? '#9FE0CB' : '#155E4D' },
+    gone: { ...bold, color: paper.muted },
     bad: { ...bold, color: dark ? '#FF9A8F' : '#8C1D18' },
-    way: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: paper.chip },
+    way: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: paper.card, borderWidth: 1, borderColor: paper.line },
+    foot: { paddingHorizontal: 18, paddingVertical: 14, borderTopWidth: 1, borderTopColor: paper.line },
+    done: { minHeight: 48, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 16, backgroundColor: paper.accent },
+    doneText: { ...bold, fontSize: 15, color: paper.onAccent, flexShrink: 1, textAlign: 'center' },
   }
 })
