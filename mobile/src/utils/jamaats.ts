@@ -63,8 +63,10 @@ function clocksOf(mosque: Mosque, prayer: PrayerName, friday: boolean) {
   return found.sort((a, b) => a.at - b.at)
 }
 
+const reachMinutes = (mosque: Mosque, mode: ReachMode) => travelMinutes((mode === 'walking' ? mosque.walkKm : mosque.driveKm) ?? mosque.distance, mode)
+
 function jamaatAt(mosque: Mosque, prayer: PrayerName, mode: ReachMode, minute: number, friday: boolean): Jamaat | null {
-  const travel = travelMinutes((mode === 'walking' ? mosque.walkKm : mosque.driveKm) ?? mosque.distance, mode)
+  const travel = reachMinutes(mosque, mode)
   if (travel > NEAR_MIN) return null
   const clocks = clocksOf(mosque, prayer, friday)
   if (!clocks.length) return null
@@ -120,18 +122,21 @@ export function nextJamaat(mosque: Mosque, now: Date) {
   return first ? { ...first, left: first.at + 1440 - minute, tomorrow: true } : null
 }
 
-/** How many mosques the message at opening has room for. */
-const OPENING_ROWS = 3
 const DAY_MIN = 1440
 
 /** `gone` is how many minutes ago the jamaat began; null when it has not. */
-export type OpeningRow = Jamaat & { gone: number | null }
+export type OpeningRow = { mosque: Mosque; jamaat: (Jamaat & { gone: number | null }) | null }
 export type OpeningList = { prayer: PrayerName; juma: boolean; rows: OpeningRow[] }
 
+/** Whether this prayer is held here at all, also when its time is not known. */
+function holds({ venueType }: Mosque, prayer: PrayerName, friday: boolean) {
+  return venueType !== 'taraweeh_only' && (venueType !== 'juma_only' || (friday && prayer === 'Dhuhr'))
+}
+
 /**
- * The nearest mosques for the message when the app opens: for the prayer of now while one can still be reached,
- * else for the next one. `over` tells why the prayer of now is left out: every jamaat nearby has begun, or the
- * others are too far to reach in time.
+ * Every mosque nearby for the window when the app opens, nearest first; `jamaat` is null when its time is not known.
+ * For the prayer of now while one can still be reached, else for the next one. `over` tells why the prayer of now is
+ * left out: every jamaat nearby has begun, or the others are too far to reach in time.
  */
 export function openingJamaats(
   mosques: Mosque[],
@@ -144,14 +149,13 @@ export function openingJamaats(
   const nearest = (prayer: PrayerName, minute: number): OpeningList => {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + Math.round((clock - minute) / DAY_MIN))
     const friday = day.getDay() === 5
-    const all = mosques
-      .flatMap((mosque) => jamaatAt(mosque, prayer, mode, minute, friday) ?? [])
-      .map((row): OpeningRow => ({ ...row, gone: row.at <= minute ? minute - row.at : null }))
-      .sort((a, b) => a.mosque.distance - b.mosque.distance || a.at - b.at)
-    const rows = all.slice(0, OPENING_ROWS)
-    // One that can still be reached is worth more than the third nearest.
-    const open = all.find((row) => row.state !== 'missed')
-    if (open && !rows.includes(open)) rows.splice(-1, 1, open)
+    const rows = mosques
+      .filter((mosque) => holds(mosque, prayer, friday) && reachMinutes(mosque, mode) <= NEAR_MIN)
+      .map((mosque): OpeningRow => {
+        const row = jamaatAt(mosque, prayer, mode, minute, friday)
+        return { mosque, jamaat: row && { ...row, gone: row.at <= minute ? minute - row.at : null } }
+      })
+      .sort((a, b) => a.mosque.distance - b.mosque.distance)
     return { prayer, juma: friday && prayer === 'Dhuhr', rows }
   }
 
@@ -162,8 +166,10 @@ export function openingJamaats(
     // After midnight, Isha belongs to the evening before.
     const list = nearest(current.name, clock < parseTime(current.start) ? clock + DAY_MIN : clock)
     prayerNow = { prayer: list.prayer, juma: list.juma }
-    if (list.rows.some((row) => row.state !== 'missed')) return { now: prayerNow, over, shown: list }
-    if (list.rows.length) over = list.rows.every((row) => row.gone !== null) ? 'passed' : 'far'
+    const known = list.rows.flatMap(({ jamaat }) => jamaat ?? [])
+    // With no time known at all, nobody can say that the jamaats are over.
+    if (list.rows.length && (!known.length || known.some((row) => row.state !== 'missed'))) return { now: prayerNow, over, shown: list }
+    if (known.length) over = known.every((row) => row.gone !== null) ? 'passed' : 'far'
   }
   const list = nearest(next.name, parseTime(next.start) < clock ? clock - DAY_MIN : clock)
   return { now: prayerNow, over, shown: list.rows.length ? list : null }

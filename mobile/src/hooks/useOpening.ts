@@ -40,10 +40,15 @@ export function useOpeningSwitch() {
   return [useSyncExternalStore(subscribe, snapshot, snapshot), setOn] as const
 }
 
-/** Which opening of the app still has its namaz message to show; null when there is none. */
+/** Which opening of the app still has its namaz window to show; null when there is none. `up` once it is on screen. */
 export function useOpening() {
   const [turn, setTurn] = useState<number | null>(null)
-  const close = useCallback(() => setTurn(null), [])
+  const [up, setUp] = useState(false)
+  const close = useCallback(() => {
+    setTurn(null)
+    setUp(false)
+  }, [])
+  const markUp = useCallback(() => setUp(true), [])
 
   useEffect(() => {
     let stopped = false
@@ -53,7 +58,10 @@ export function useOpening() {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') leftAt = Date.now()
       if (state !== 'active') return
-      if (leftAt !== null && Date.now() - leftAt >= AWAY_MS) begin()
+      if (leftAt !== null && Date.now() - leftAt >= AWAY_MS) {
+        setUp(false)
+        begin()
+      }
       leftAt = null
     })
     return () => {
@@ -63,10 +71,11 @@ export function useOpening() {
   }, [])
 
   useEffect(() => {
-    if (turn === null) return
+    // Once it is there, only the person closes it.
+    if (turn === null || up) return
     const timer = setTimeout(close, GIVE_UP_MS)
     return () => clearTimeout(timer)
-  }, [turn, close])
+  }, [turn, up, close])
 
-  return { turn, close }
+  return { turn, up, markUp, close }
 }

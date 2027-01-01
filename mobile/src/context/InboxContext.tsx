@@ -13,7 +13,7 @@ import { router, usePathname } from 'expo-router'
 import { AtMosqueBar } from '@/src/components/AtMosqueBar'
 import { JazakAllahBar } from '@/src/components/JazakAllahBar'
 import { KeepAnnouncementBar } from '@/src/components/KeepAnnouncementBar'
-import { OpeningBar } from '@/src/components/OpeningBar'
+import { OpeningWindow } from '@/src/components/OpeningWindow'
 import { NotificationPopup } from '@/src/components/NotificationPopup'
 import { NotificationWindow } from '@/src/components/NotificationWindow'
 import { useAuth } from '@/src/context/AuthContext'
@@ -274,12 +274,13 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   // Not over the owner's pages or a sign-in, nor on the page it would open.
   const showHere = here.length > 0 && !/^\/(admin|login)/.test(pathname) && !here.some(({ id }) => pathname === `/mosque/${id}`)
 
-  const { turn: opening, close: closeOpening } = useOpening()
+  const { turn: opening, up: openingUp, markUp: markOpeningUp, close: closeOpening } = useOpening()
   // The mosque's own message already tells the namaz there.
   useEffect(() => {
-    if (showHere) closeOpening()
-  }, [showHere, closeOpening])
-  const showOpening = opening !== null && !/^\/(admin|login|jamaats)/.test(pathname)
+    if (viewing || (showHere && !openingUp)) closeOpening()
+  }, [viewing, showHere, openingUp, closeOpening])
+  const openingWindow =
+    opening !== null && !/^\/(admin|login|jamaats)/.test(pathname) ? <OpeningWindow key={opening} onUp={markOpeningUp} onClose={closeOpening} /> : null
 
   const entry = viewing?.inboxId ? notifications.find((n) => n.id === viewing.inboxId) ?? null : null
   // Removing the notification from its own window also closes the window.
@@ -306,6 +307,9 @@ export function InboxProvider({ children }: { children: ReactNode }) {
           onChanged={reload}
           onClose={() => setViewing(null)}
         />
+      ) : openingUp && openingWindow ? (
+        // The bars wait below it until it is closed.
+        openingWindow
       ) : heard ? (
         <KeepAnnouncementBar key={heard.sessionId} heard={heard} onDone={closeHeard} />
       ) : heardAzan ? (
@@ -332,9 +336,9 @@ export function InboxProvider({ children }: { children: ReactNode }) {
           }}
           onClose={closeHere}
         />
-      ) : showOpening ? (
-        <OpeningBar key={opening} onClose={closeOpening} />
-      ) : null}
+      ) : (
+        openingWindow
+      )}
     </InboxContext.Provider>
   )
 }
