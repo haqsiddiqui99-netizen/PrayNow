@@ -4,6 +4,7 @@ import { useGoBack } from '@/src/hooks/useGoBack'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { QazaPlanCard } from '@/src/components/QazaPlanCard'
 import { NamazPause } from '@/src/components/NamazPause'
 import { MyFasts } from '@/src/components/RamadanParts'
 import { showToast } from '@/src/components/AppToast'
@@ -11,11 +12,15 @@ import { useCityPrayer } from '@/src/context/CityPrayerContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import {
+  QAZA_NAMES,
+  saveQaza,
   TRACKED_PRAYERS,
   adjustQaza,
   countDone,
   loadQaza,
   qazaBalance,
+  type QazaName,
+  type QazaPlan,
   type QazaStore,
   dateKey,
   isComplete,
@@ -28,6 +33,7 @@ import {
 } from '@/src/services/prayerTracker'
 import { useLastCall } from '@/src/services/lastCall'
 import { excusedOn, NO_PAUSE } from '@/src/utils/lastCall'
+import { withPlan } from '@/src/utils/qazaPlan'
 import { loadQuran, pagesInLastDays } from '@/src/services/quranTracker'
 import type { PrayerName } from '@/src/types'
 
@@ -57,7 +63,7 @@ export default function TrackerScreen() {
 
   const [qaza, setQaza] = useState<QazaStore>({ added: {}, madeUp: {} })
   const balance = useMemo(() => qazaBalance(store, qaza, today, (key) => excusedOn(pause, key)), [store, qaza, today, pause])
-  const qazaTotal = TRACKED_PRAYERS.reduce((sum, name) => sum + balance[name], 0)
+  const qazaTotal = QAZA_NAMES.reduce((sum, name) => sum + balance[name], 0)
   const summary = useMemo(() => weekSummary(store, qaza, today), [store, qaza, today])
   const [quranWeek, setQuranWeek] = useState(0)
   const delta = summary.offered - summary.previous
@@ -74,9 +80,22 @@ export default function TrackerScreen() {
   )
 
   // Also ticked from a reminder or the night check, while this page is open.
-  useEffect(() => listenForTracker(() => void loadTracker().then(setStore)), [])
+  useEffect(
+    () =>
+      listenForTracker(() => {
+        void loadTracker().then(setStore)
+        void loadQaza().then(setQaza)
+      }),
+    [],
+  )
 
-  const onQaza = async (name: PrayerName, action: 'made' | 'add') => {
+  const onPlan = async (plan: QazaPlan | null) => {
+    const next = withPlan(await loadQaza(), plan)
+    setQaza(next)
+    await saveQaza(next)
+  }
+
+  const onQaza = async (name: QazaName, action: 'made' | 'add') => {
     setQaza(await adjustQaza(name, action))
     showToast(
       t(action === 'made' ? 'qaza.madeToast' : 'qaza.addedToast', { name: prayerName(name) }),
@@ -243,8 +262,9 @@ export default function TrackerScreen() {
         <Text style={styles.qazaTitle}>{t('qaza.title')}</Text>
         <Text style={styles.qazaTotal}>{t('qaza.total', { n: qazaTotal })}</Text>
       </View>
+      <QazaPlanCard qaza={qaza} balance={balance} excused={(key) => excusedOn(pause, key)} onPlan={(plan) => void onPlan(plan)} />
       <View style={styles.list}>
-        {TRACKED_PRAYERS.map((name, index) => {
+        {QAZA_NAMES.filter((name) => name !== 'Witr' || qaza.plan?.witr || balance.Witr > 0).map((name, index) => {
           const owed = balance[name]
           return (
             <View key={name} style={[styles.row, index > 0 && styles.rowLine]}>

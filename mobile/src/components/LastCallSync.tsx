@@ -7,6 +7,7 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import { LAST_CALL, PLAN_DAYS, loadLastCall, saveLastCall, syncLastCalls, useLastCall } from '@/src/services/lastCall'
 import { dismissAlert } from '@/src/services/localAlerts'
 import { isPrayed, listenForTracker, loadTracker, markPrayed } from '@/src/services/prayerTracker'
+import { askForQaza } from '@/src/services/qazaAsk'
 import { listenForPushOpens, type ArrivedNotification } from '@/src/services/pushNotifications'
 import { AGAIN_MIN, askAgainAt, planLastCalls, readId } from '@/src/utils/lastCall'
 import { formatMinutesAsTime } from '@/src/utils/prayerSchedule'
@@ -64,7 +65,7 @@ export function LastCallSync() {
     void dismissAlert(opened.id)
     if (opened.action === 'done') {
       await markPrayed(asked.prayer, asked.day)
-      showToast(t('track.marked', { name: prayerName(asked.prayer) }), 'checkmark-circle')
+      if (!(await askForQaza())) showToast(t('track.marked', { name: prayerName(asked.prayer) }), 'checkmark-circle')
     } else if (opened.action === 'again') {
       await loadLastCall()
       const at = askAgainAt(id, new Date(), config)

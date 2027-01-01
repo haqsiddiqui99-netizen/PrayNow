@@ -14,12 +14,14 @@ import { AtMosqueBar } from '@/src/components/AtMosqueBar'
 import { JazakAllahBar } from '@/src/components/JazakAllahBar'
 import { KeepAnnouncementBar } from '@/src/components/KeepAnnouncementBar'
 import { DayCheck } from '@/src/components/DayCheck'
+import { QazaAsk } from '@/src/components/QazaAsk'
 import { OpeningWindow } from '@/src/components/OpeningWindow'
 import { NotificationPopup } from '@/src/components/NotificationPopup'
 import { NotificationWindow } from '@/src/components/NotificationWindow'
 import { useAuth } from '@/src/context/AuthContext'
 import { useAtMosque } from '@/src/hooks/useAtMosque'
 import { useOpening } from '@/src/hooks/useOpening'
+import { closeQazaAsk, useQazaAsk } from '@/src/services/qazaAsk'
 import { LAST_CALL } from '@/src/services/lastCall'
 import { HARAMAIN_ALERTS } from '@/src/services/haramainAlerts'
 import {
@@ -325,6 +327,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   const openingWindow =
     opening !== null && !/^\/(admin|login|jamaats)/.test(pathname) ? <OpeningWindow key={opening} onUp={markOpeningUp} onClose={closeOpening} /> : null
 
+  const asking = useQazaAsk()
   const [checkUp, setCheckUp] = useState(false)
   // After the namaz window, never over another page.
   const dayCheck = checkUp || (onMainPage && opening === null) ? <DayCheck onUp={() => setCheckUp(true)} onClose={() => setCheckUp(false)} /> : null
@@ -362,6 +365,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       ) : openingUp && openingWindow ? (
         // The bars wait below it until it is closed.
         openingWindow
+      ) : asking !== null && !/^\/(admin|login)/.test(pathname) ? (
+        <QazaAsk key={asking} onClose={closeQazaAsk} />
       ) : checkUp ? (
         dayCheck
       ) : heard ? (

@@ -16,6 +16,7 @@ import { useRoadDistances } from '@/src/hooks/useRoadDistances'
 import { useSharedNow } from '@/src/hooks/useSharedNow'
 import { loadLastCall, shouldOfferLastCall, turnOnLastCall } from '@/src/services/lastCall'
 import { dateKey, isPrayed, loadTracker, markPrayed } from '@/src/services/prayerTracker'
+import { askForQaza } from '@/src/services/qazaAsk'
 import { openedByNotification } from '@/src/services/pushNotifications'
 import type { Mosque } from '@/src/types'
 import { applyUserDistances } from '@/src/utils/geo'
@@ -126,13 +127,12 @@ export function OpeningWindow({ onUp, onClose }: { onUp: () => void; onClose: ()
   const ofNow = current !== null && shown?.prayer === current.prayer
   const done = () => {
     onClose()
-    void markPrayed(last.prayer, last.day)
-      .then(shouldOfferLastCall)
-      .then((offer) =>
-        offer
-          ? showToast(t('last.offer', { name: name(last) }), 'checkmark-circle', { label: t('last.offerYes'), onPress: () => void turnOnLastCall(t) })
-          : showToast(t('track.marked', { name: name(last) }), 'checkmark-circle'),
-      )
+    void markPrayed(last.prayer, last.day).then(async () => {
+      if (await askForQaza()) return
+      if (await shouldOfferLastCall())
+        showToast(t('last.offer', { name: name(last) }), 'checkmark-circle', { label: t('last.offerYes'), onPress: () => void turnOnLastCall(t) })
+      else showToast(t('track.marked', { name: name(last) }), 'checkmark-circle')
+    })
   }
 
   return (
