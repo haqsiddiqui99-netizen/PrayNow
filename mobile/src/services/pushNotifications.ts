@@ -39,10 +39,12 @@ export function listenForPushOpens(
       if (removed) return
       const sub = Notifications.addNotificationResponseReceivedListener((response) => {
         const opened = fromRequest(response.notification.request)
+        openedAt = Date.now()
         if (only(opened)) onOpen(opened)
       })
       remove = () => sub.remove()
       const launch = await Notifications.getLastNotificationResponseAsync()
+      if (launch) openedAt = Date.now()
       if (launch && !removed && only(fromRequest(launch.notification.request))) {
         onOpen(fromRequest(launch.notification.request))
         await Notifications.clearLastNotificationResponseAsync?.()
@@ -55,6 +57,10 @@ export function listenForPushOpens(
     remove?.()
   }
 }
+
+let openedAt = 0
+/** True just after the app was opened or brought back by tapping a notification. */
+export const openedByNotification = () => Date.now() - openedAt < 15_000
 
 /** Calls `onArrive` when a push or a reminder arrives while the app is open. Returns a cleanup function. */
 export function listenForPushArrivals(onArrive: (arrived: ArrivedNotification) => void): () => void {

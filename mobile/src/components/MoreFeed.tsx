@@ -25,6 +25,7 @@ import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { loadTracker, streakOf } from '@/src/services/prayerTracker'
 import { loadTasbih } from '@/src/services/tasbih'
+import { useOpeningSwitch } from '@/src/hooks/useOpening'
 import { juzOf, loadQuran } from '@/src/services/quranTracker'
 import { calendarAlertText, loadCalendarAlerts, syncCalendarAlerts } from '@/src/services/calendarAlerts'
 import { daysUntil, eventKeys, upcomingEvents } from '@/src/utils/hijriCalendar'
@@ -171,6 +172,7 @@ export function MoreFeed({
   const dark = mode === 'dark'
   const paper = paperColors(mode)
   const [alerts, setAlerts] = useState(true)
+  const [opening, setOpening] = useOpeningSwitch()
   const [langOpen, setLangOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [manageHidden, setManageHidden] = useManagePromptHidden()
@@ -344,6 +346,11 @@ export function MoreFeed({
                 say(value ? t('more.azanOn') : t('more.azanOff'))
               }}
             />
+          </View>
+          <View style={[styles.settingRow, styles.rowBorder]}>
+            <IconChip icon="mosque" size={36} bg={paper.chip} fg={paper.ink} />
+            <Text style={styles.settingTitle}>{t('open.setting')}</Text>
+            <Toggle on={opening} label={t('open.setting')} onChange={setOpening} />
           </View>
           <View style={[styles.settingRow, styles.rowBorder]}>
             <IconChip icon="weather-night" size={36} bg={paper.chip} fg={paper.ink} />

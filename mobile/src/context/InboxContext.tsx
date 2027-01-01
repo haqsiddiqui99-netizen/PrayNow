@@ -13,10 +13,12 @@ import { router, usePathname } from 'expo-router'
 import { AtMosqueBar } from '@/src/components/AtMosqueBar'
 import { JazakAllahBar } from '@/src/components/JazakAllahBar'
 import { KeepAnnouncementBar } from '@/src/components/KeepAnnouncementBar'
+import { OpeningBar } from '@/src/components/OpeningBar'
 import { NotificationPopup } from '@/src/components/NotificationPopup'
 import { NotificationWindow } from '@/src/components/NotificationWindow'
 import { useAuth } from '@/src/context/AuthContext'
 import { useAtMosque } from '@/src/hooks/useAtMosque'
+import { useOpening } from '@/src/hooks/useOpening'
 import { HARAMAIN_ALERTS } from '@/src/services/haramainAlerts'
 import {
   fetchMyNotifications,
@@ -272,6 +274,13 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   // Not over the owner's pages or a sign-in, nor on the page it would open.
   const showHere = here.length > 0 && !/^\/(admin|login)/.test(pathname) && !here.some(({ id }) => pathname === `/mosque/${id}`)
 
+  const { turn: opening, close: closeOpening } = useOpening()
+  // The mosque's own message already tells the namaz there.
+  useEffect(() => {
+    if (showHere) closeOpening()
+  }, [showHere, closeOpening])
+  const showOpening = opening !== null && !/^\/(admin|login|jamaats)/.test(pathname)
+
   const entry = viewing?.inboxId ? notifications.find((n) => n.id === viewing.inboxId) ?? null : null
   // Removing the notification from its own window also closes the window.
   const shown = viewing && (entry || !viewing.inboxId) ? viewing : null
@@ -323,6 +332,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
           }}
           onClose={closeHere}
         />
+      ) : showOpening ? (
+        <OpeningBar key={opening} onClose={closeOpening} />
       ) : null}
     </InboxContext.Provider>
   )

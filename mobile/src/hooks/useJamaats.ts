@@ -45,6 +45,9 @@ const subscribe = (fn: () => void) => {
 }
 const snapshot = () => store
 
+/** How the person travels, for places that only show it. */
+export const useReachMode = () => useSyncExternalStore(subscribe, snapshot, snapshot).mode
+
 const setMode = (mode: ReachMode) => save({ mode })
 
 /** The jamaats people can go to now, how they travel, and the one reminder to leave. */
