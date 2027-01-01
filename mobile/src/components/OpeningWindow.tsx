@@ -14,10 +14,12 @@ import { useLocation } from '@/src/hooks/useLocation'
 import { readCachedMosques } from '@/src/hooks/useMosques'
 import { useRoadDistances } from '@/src/hooks/useRoadDistances'
 import { useSharedNow } from '@/src/hooks/useSharedNow'
-import { isPrayed, loadTracker, markPrayed } from '@/src/services/prayerTracker'
+import { loadLastCall, shouldOfferLastCall, turnOnLastCall } from '@/src/services/lastCall'
+import { dateKey, isPrayed, loadTracker, markPrayed } from '@/src/services/prayerTracker'
 import { openedByNotification } from '@/src/services/pushNotifications'
 import type { Mosque } from '@/src/types'
 import { applyUserDistances } from '@/src/utils/geo'
+import { pausedOn } from '@/src/utils/lastCall'
 import { lastNamaz, openingJamaats, type OpeningRow } from '@/src/utils/jamaats'
 import { getJumaSessions } from '@/src/utils/jumaTimings'
 import { openGoogleMaps } from '@/src/utils/maps'
@@ -79,11 +81,14 @@ export function OpeningWindow({ onUp, onClose }: { onUp: () => void; onClose: ()
   )
   const last = lastNamaz(now, info)
   const lastDay = last.day.getTime()
-  /** Null until the tracker was read. */
+  /** Null until the tracker was read. Also true on days without namaz. */
   const [prayed, setPrayed] = useState<boolean | null>(null)
   useEffect(() => {
     let stopped = false
-    void loadTracker().then((store) => !stopped && setPrayed(isPrayed(store, last.prayer, new Date(lastDay))))
+    void Promise.all([loadTracker(), loadLastCall()]).then(([store, { pause }]) => {
+      const day = new Date(lastDay)
+      if (!stopped) setPrayed(isPrayed(store, last.prayer, day) || pausedOn(pause, dateKey(day)))
+    })
     return () => {
       stopped = true
     }
@@ -121,7 +126,13 @@ export function OpeningWindow({ onUp, onClose }: { onUp: () => void; onClose: ()
   const ofNow = current !== null && shown?.prayer === current.prayer
   const done = () => {
     onClose()
-    void markPrayed(last.prayer, last.day).then(() => showToast(t('track.marked', { name: name(last) }), 'checkmark-circle'))
+    void markPrayed(last.prayer, last.day)
+      .then(shouldOfferLastCall)
+      .then((offer) =>
+        offer
+          ? showToast(t('last.offer', { name: name(last) }), 'checkmark-circle', { label: t('last.offerYes'), onPress: () => void turnOnLastCall(t) })
+          : showToast(t('track.marked', { name: name(last) }), 'checkmark-circle'),
+      )
   }
 
   return (

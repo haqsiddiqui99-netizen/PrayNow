@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons'
 import Constants from 'expo-constants'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import Animated, {
   Easing,
   FadeInDown,
@@ -23,6 +23,8 @@ import { paperColors } from '@/src/constants/theme'
 import { LANGUAGES, type LanguageCode } from '@/src/i18n/translations'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { loadLastCall, saveLastCall, turnOnLastCall, useLastCall } from '@/src/services/lastCall'
+import { excusedOn, LEADS } from '@/src/utils/lastCall'
 import { loadTracker, streakOf } from '@/src/services/prayerTracker'
 import { loadTasbih } from '@/src/services/tasbih'
 import { useOpeningSwitch } from '@/src/hooks/useOpening'
@@ -173,6 +175,7 @@ export function MoreFeed({
   const paper = paperColors(mode)
   const [alerts, setAlerts] = useState(true)
   const [opening, setOpening] = useOpeningSwitch()
+  const lastCall = useLastCall()
   const [langOpen, setLangOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [manageHidden, setManageHidden] = useManagePromptHidden()
@@ -183,7 +186,7 @@ export function MoreFeed({
   const [quranPage, setQuranPage] = useState(0)
   useFocusEffect(
     useCallback(() => {
-      void loadTracker().then((store) => setStreak(streakOf(store)))
+      void Promise.all([loadTracker(), loadLastCall()]).then(([store, { pause }]) => setStreak(streakOf(store, new Date(), (key) => excusedOn(pause, key))))
       void loadTasbih().then((store) => setDhikrToday(store.today))
       void loadQuran().then((store) => setQuranPage(store.page))
       void loadCalendarAlerts().then((keys) => {
@@ -352,6 +355,40 @@ export function MoreFeed({
             <Text style={styles.settingTitle}>{t('open.setting')}</Text>
             <Toggle on={opening} label={t('open.setting')} onChange={setOpening} />
           </View>
+          {lastCall && Platform.OS !== 'web' ? (
+            <View style={[styles.settingRow, styles.rowBorder]}>
+              <IconChip icon="alarm" size={36} bg={paper.chip} fg={paper.ink} />
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>{t('last.setting')}</Text>
+                <Text style={styles.rowSub}>{t('last.settingSub')}</Text>
+              </View>
+              <Toggle on={lastCall.on} label={t('last.setting')} onChange={(value) => void (value ? turnOnLastCall(t) : saveLastCall({ on: false, again: null }))} />
+            </View>
+          ) : null}
+          {lastCall?.on && Platform.OS !== 'web' ? (
+            <View style={styles.leads} accessibilityRole="radiogroup" accessibilityLabel={t('last.setting')}>
+              {LEADS.map((n) => (
+                <Pressable
+                  key={n}
+                  onPress={() => void saveLastCall({ lead: n })}
+                  accessibilityRole="radio"
+                  aria-checked={lastCall.lead === n}
+                  style={({ pressed }) => [styles.lead, lastCall.lead === n && styles.leadOn, pressed && styles.langPressed]}>
+                  <Text style={[styles.leadText, lastCall.lead === n && styles.leadTextOn]}>{t('last.min', { n })}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          {lastCall ? (
+            <View style={[styles.settingRow, styles.rowBorder]}>
+              <IconChip icon="calendar-check-outline" size={36} bg={paper.chip} fg={paper.ink} />
+              <View style={styles.flex}>
+                <Text style={styles.rowTitle}>{t('check.setting')}</Text>
+                <Text style={styles.rowSub}>{t('check.settingSub')}</Text>
+              </View>
+              <Toggle on={lastCall.check} label={t('check.setting')} onChange={(value) => void saveLastCall({ check: value })} />
+            </View>
+          ) : null}
           <View style={[styles.settingRow, styles.rowBorder]}>
             <IconChip icon="weather-night" size={36} bg={paper.chip} fg={paper.ink} />
             <Text style={styles.settingTitle}>{t('theme.dark')}</Text>
@@ -497,6 +534,11 @@ const useStyles = makeStyles(({ mode }) => {
     exploreSub: { fontFamily: F.medium, fontSize: 11.5, lineHeight: 15, color: muted },
     section: { marginTop: 8, marginBottom: 8, marginHorizontal: 6, fontFamily: F.bold, fontSize: 12, letterSpacing: 0.4, color: muted },
     settingRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
+    leads: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingBottom: 14 },
+    lead: { flex: 1, minHeight: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, backgroundColor: paper.chip },
+    leadOn: { backgroundColor: paper.accent },
+    leadText: { fontFamily: F.semi, fontSize: 13, color: ink, textAlign: 'center' },
+    leadTextOn: { color: paper.onAccent },
     settingTitle: { flex: 1, fontFamily: F.semi, fontSize: 15, color: ink },
     settingValue: { fontFamily: F.semi, fontSize: 13, color: muted },
     sw: { width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: tile },

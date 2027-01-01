@@ -10,6 +10,7 @@ import { KeyboardLift } from '@/src/components/KeyboardLift'
 import { AuthProvider } from '@/src/context/AuthContext'
 import { CityPrayerProvider } from '@/src/context/CityPrayerContext'
 import { HaramainAlertSync } from '@/src/components/HaramainAlertSync'
+import { LastCallSync } from '@/src/components/LastCallSync'
 import { LocationProvider } from '@/src/context/LocationContext'
 import { MosqueNotifyProvider } from '@/src/context/MosqueNotifyContext'
 import { InboxProvider } from '@/src/context/InboxContext'
@@ -100,6 +101,7 @@ export default function RootLayout() {
                     <RootStack />
                     <AppToastHost />
                     <HaramainAlertSync />
+                    <LastCallSync />
                   </InboxProvider>
                 </MosqueNotifyProvider>
               </LocationProvider>

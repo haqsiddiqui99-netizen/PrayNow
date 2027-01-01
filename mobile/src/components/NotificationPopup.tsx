@@ -48,6 +48,7 @@ export const LOOKS: Record<string, Look> = {
   password_reset: { icon: 'key-outline', ...INK },
   mosque_reminder: { icon: 'alarm-outline', ...GOLD },
   prayer_reminder: { icon: 'alarm-outline', ...GOLD },
+  last_call: { icon: 'alarm-outline', ...GOLD },
   event_reminder: { icon: 'calendar-outline', ...GOLD },
 }
 export const OTHER: Look = { icon: 'notifications-outline', ...INK }

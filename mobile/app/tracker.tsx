@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect } from 'expo-router'
 import { useGoBack } from '@/src/hooks/useGoBack'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { NamazPause } from '@/src/components/NamazPause'
 import { MyFasts } from '@/src/components/RamadanParts'
 import { showToast } from '@/src/components/AppToast'
 import { useCityPrayer } from '@/src/context/CityPrayerContext'
@@ -18,12 +19,15 @@ import {
   type QazaStore,
   dateKey,
   isComplete,
+  listenForTracker,
   loadTracker,
   streakOf,
   toggleTrackedPrayer,
   type TrackerStore,
   weekSummary,
 } from '@/src/services/prayerTracker'
+import { useLastCall } from '@/src/services/lastCall'
+import { excusedOn, NO_PAUSE } from '@/src/utils/lastCall'
 import { loadQuran, pagesInLastDays } from '@/src/services/quranTracker'
 import type { PrayerName } from '@/src/types'
 
@@ -47,11 +51,12 @@ export default function TrackerScreen() {
   const today = useMemo(() => new Date(), [])
   const todayLog = store[dateKey(today)]
   const done = countDone(todayLog)
-  const streak = streakOf(store, today)
+  const pause = useLastCall()?.pause ?? NO_PAUSE
+  const streak = streakOf(store, today, (key) => excusedOn(pause, key))
   const week = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(today, index - 6)), [today])
 
   const [qaza, setQaza] = useState<QazaStore>({ added: {}, madeUp: {} })
-  const balance = useMemo(() => qazaBalance(store, qaza, today), [store, qaza, today])
+  const balance = useMemo(() => qazaBalance(store, qaza, today, (key) => excusedOn(pause, key)), [store, qaza, today, pause])
   const qazaTotal = TRACKED_PRAYERS.reduce((sum, name) => sum + balance[name], 0)
   const summary = useMemo(() => weekSummary(store, qaza, today), [store, qaza, today])
   const [quranWeek, setQuranWeek] = useState(0)
@@ -67,6 +72,9 @@ export default function TrackerScreen() {
       void loadQuran().then((quran) => setQuranWeek(pagesInLastDays(quran, 7)))
     }, []),
   )
+
+  // Also ticked from a reminder or the night check, while this page is open.
+  useEffect(() => listenForTracker(() => void loadTracker().then(setStore)), [])
 
   const onQaza = async (name: PrayerName, action: 'made' | 'add') => {
     setQaza(await adjustQaza(name, action))
@@ -264,6 +272,7 @@ export default function TrackerScreen() {
         })}
       </View>
       <Text style={styles.footnote}>{t('qaza.footnote')}</Text>
+      <NamazPause />
 
       <View style={styles.fasts}>
         <MyFasts />

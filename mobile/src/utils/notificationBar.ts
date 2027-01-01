@@ -21,7 +21,7 @@ export type BarItem = {
   janaza?: MosqueJanaza
 }
 
-const REMINDERS = new Set(['prayer_reminder', 'mosque_reminder', 'event_reminder'])
+const REMINDERS = new Set(['prayer_reminder', 'mosque_reminder', 'event_reminder', 'last_call'])
 /** Over soon, so these go first. */
 const LIVE = new Set(['azan_alert', 'live_announcement'])
 /** More than this at once would keep the bar up for too long; the rest wait in the inbox. */

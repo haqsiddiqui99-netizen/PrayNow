@@ -3,7 +3,7 @@ import { notificationBehavior } from '@/src/services/notificationDisplay'
 
 const CHANNEL_ID = 'event-reminders'
 
-export type OneShotAlert = { id: string; at: Date; title: string; body: string; /** Adds a button to this mosque's page. */ mosqueId?: string }
+export type OneShotAlert = { id: string; at: Date; title: string; body: string; /** Adds a button to this mosque's page. */ mosqueId?: string; type?: string; /** The name given to `setAlertButtons`. */ buttons?: string }
 
 export type AlertSyncResult = 'scheduled' | 'off' | 'denied' | 'unsupported'
 
@@ -24,6 +24,38 @@ async function notifications() {
     return Notifications
   } catch {
     return null
+  }
+}
+
+/** Asks for permission to show alerts when needed. False when it was refused, or there is no way to show them. */
+export async function askForAlerts(): Promise<boolean> {
+  const Notifications = await notifications()
+  if (!Notifications) return false
+  const current = await Notifications.getPermissionsAsync().catch(() => null)
+  return current?.granted || ((await Notifications.requestPermissionsAsync().catch(() => null))?.granted ?? false)
+}
+
+/** Buttons under an alert; `name` may not have - or : in it. Tapping one opens the app. */
+export async function setAlertButtons(name: string, buttons: { id: string; title: string }[]) {
+  const Notifications = await notifications()
+  await Notifications?.setNotificationCategoryAsync(
+    name,
+    buttons.map(({ id, title }) => ({ identifier: id, buttonTitle: title, options: { opensAppToForeground: true } })),
+  ).catch(() => null)
+}
+
+export async function dismissAlert(identifier: string) {
+  const Notifications = await notifications()
+  await Notifications?.dismissNotificationAsync(identifier).catch(() => {})
+}
+
+/** Takes the alerts of `group` whose id passes `which` out of the phone's list. */
+export async function dismissAlerts(group: string, which: (id: string) => boolean) {
+  const Notifications = await notifications()
+  const shown = (await Notifications?.getPresentedNotificationsAsync().catch(() => [])) ?? []
+  for (const { request } of shown) {
+    const { data } = request.content
+    if (data?.group === group && which(String(data.id))) await dismissAlert(request.identifier)
   }
 }
 
@@ -77,7 +109,8 @@ async function runSync(group: string, alerts: OneShotAlert[], askPermission: boo
         sound: 'default',
         interruptionLevel: 'timeSensitive',
         priority: Notifications.AndroidNotificationPriority.HIGH,
-        data: { type: 'event_reminder', group, id: alert.id, refId: group, ...(alert.mosqueId ? { mosqueId: alert.mosqueId } : {}) },
+        ...(alert.buttons ? { categoryIdentifier: alert.buttons } : {}),
+        data: { type: alert.type ?? 'event_reminder', group, id: alert.id, refId: group, ...(alert.mosqueId ? { mosqueId: alert.mosqueId } : {}) },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,

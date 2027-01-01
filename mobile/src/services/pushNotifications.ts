@@ -4,7 +4,7 @@ import * as Device from 'expo-device'
 import { registerPushToken } from '@/src/services/api'
 import { notificationBehavior } from '@/src/services/notificationDisplay'
 
-export type ArrivedNotification = { id: string; title: string; body: string; data: Record<string, unknown> }
+export type ArrivedNotification = { id: string; title: string; body: string; data: Record<string, unknown>; /** The button that was tapped, if not the notification itself. */ action?: string }
 
 type PushRequest = { identifier: string; content: { title: string | null; body: string | null; data?: Record<string, unknown> | null } }
 
@@ -38,7 +38,7 @@ export function listenForPushOpens(
     .then(async (Notifications) => {
       if (removed) return
       const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-        const opened = fromRequest(response.notification.request)
+        const opened = { ...fromRequest(response.notification.request), action: response.actionIdentifier }
         openedAt = Date.now()
         if (only(opened)) onOpen(opened)
       })
@@ -46,7 +46,7 @@ export function listenForPushOpens(
       const launch = await Notifications.getLastNotificationResponseAsync()
       if (launch) openedAt = Date.now()
       if (launch && !removed && only(fromRequest(launch.notification.request))) {
-        onOpen(fromRequest(launch.notification.request))
+        onOpen({ ...fromRequest(launch.notification.request), action: launch.actionIdentifier })
         await Notifications.clearLastNotificationResponseAsync?.()
       }
     })

@@ -22,15 +22,20 @@ export function isComplete(log: DayLog | undefined): boolean {
   return countDone(log) === TRACKED_PRAYERS.length
 }
 
+/** Days that neither count as missed nor break the streak. */
+type Excused = (key: string) => boolean
+const never: Excused = () => false
+
 /** Consecutive complete days, keeping today open so an unfinished morning does not break it. */
-export function streakOf(store: TrackerStore, today = new Date()): number {
+export function streakOf(store: TrackerStore, today = new Date(), excused = never): number {
   const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate())
   if (!isComplete(store[dateKey(cursor)])) cursor.setDate(cursor.getDate() - 1)
   let streak = 0
-  while (isComplete(store[dateKey(cursor)])) {
-    streak += 1
+  for (let days = 0; days < 4000; days += 1) {
+    const key = dateKey(cursor)
+    if (isComplete(store[key])) streak += 1
+    else if (!excused(key)) break
     cursor.setDate(cursor.getDate() - 1)
-    if (streak > 4000) break
   }
   return streak
 }
@@ -59,18 +64,18 @@ const zeroCounts = (): PrayerCounts => ({ Fajr: 0, Dhuhr: 0, Asr: 0, Maghrib: 0,
  * Prayers left unticked on past days the user did track. Days with nothing logged
  * are skipped, since an unused app is not the same as a missed prayer.
  */
-export function missedFromTracker(store: TrackerStore, today = new Date()): PrayerCounts {
+export function missedFromTracker(store: TrackerStore, today = new Date(), excused = never): PrayerCounts {
   const counts = zeroCounts()
   const todayKey = dateKey(today)
   for (const [key, log] of Object.entries(store)) {
-    if (key >= todayKey || countDone(log) === 0) continue
+    if (key >= todayKey || countDone(log) === 0 || excused(key)) continue
     for (const name of TRACKED_PRAYERS) if (!log[name]) counts[name] += 1
   }
   return counts
 }
 
-export function qazaBalance(store: TrackerStore, qaza: QazaStore, today = new Date()): PrayerCounts {
-  const missed = missedFromTracker(store, today)
+export function qazaBalance(store: TrackerStore, qaza: QazaStore, today = new Date(), excused = never): PrayerCounts {
+  const missed = missedFromTracker(store, today, excused)
   const balance = zeroCounts()
   for (const name of TRACKED_PRAYERS) {
     balance[name] = Math.max(0, missed[name] + (qaza.added[name] ?? 0) - (qaza.madeUp[name] ?? 0))
@@ -144,6 +149,13 @@ export function weekSummary(store: TrackerStore, qaza: QazaStore, today = new Da
   return { offered, previous, fullDays, qazaMade, perPrayer, weakest }
 }
 
+const listeners = new Set<() => void>()
+/** Calls `fn` after a prayer was ticked or cleared anywhere in the app. Returns a cleanup function. */
+export function listenForTracker(fn: () => void) {
+  listeners.add(fn)
+  return () => void listeners.delete(fn)
+}
+
 export const isPrayed = (store: TrackerStore, name: PrayerName, day: Date) => Boolean(store[dateKey(day)]?.[name])
 
 /** Ticks a prayer; one that is ticked already stays so. */
@@ -158,5 +170,6 @@ export async function toggleTrackedPrayer(name: PrayerName, day = new Date()): P
   log[name] = !log[name]
   store[key] = log
   await AsyncStorage.setItem(KEY, JSON.stringify(store)).catch(() => {})
+  listeners.forEach((fn) => fn())
   return store
 }

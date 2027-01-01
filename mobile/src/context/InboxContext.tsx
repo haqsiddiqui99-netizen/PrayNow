@@ -13,12 +13,14 @@ import { router, usePathname } from 'expo-router'
 import { AtMosqueBar } from '@/src/components/AtMosqueBar'
 import { JazakAllahBar } from '@/src/components/JazakAllahBar'
 import { KeepAnnouncementBar } from '@/src/components/KeepAnnouncementBar'
+import { DayCheck } from '@/src/components/DayCheck'
 import { OpeningWindow } from '@/src/components/OpeningWindow'
 import { NotificationPopup } from '@/src/components/NotificationPopup'
 import { NotificationWindow } from '@/src/components/NotificationWindow'
 import { useAuth } from '@/src/context/AuthContext'
 import { useAtMosque } from '@/src/hooks/useAtMosque'
 import { useOpening } from '@/src/hooks/useOpening'
+import { LAST_CALL } from '@/src/services/lastCall'
 import { HARAMAIN_ALERTS } from '@/src/services/haramainAlerts'
 import {
   fetchMyNotifications,
@@ -126,6 +128,11 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       router.navigate('/(tabs)/live-azan')
       return
     }
+    // There it can be ticked.
+    if (item.type === LAST_CALL) {
+      router.navigate('/tracker')
+      return
+    }
     setViewing(item)
     if (item.reminder) return
     if (item.inboxId) {
@@ -155,8 +162,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
         if (item) openWindow(item)
         else router.push('/notifications')
       },
-      // HaramainAlertSync opens these, signed in or not.
-      (opened) => opened.data.group !== HARAMAIN_ALERTS,
+      // HaramainAlertSync and LastCallSync open these, signed in or not.
+      (opened) => opened.data.group !== HARAMAIN_ALERTS && opened.data.group !== LAST_CALL,
     )
   }, [user, openWindow])
 
@@ -309,13 +316,18 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   // Not over the owner's pages or a sign-in, nor on the page it would open.
   const showHere = here.length > 0 && !/^\/(admin|login)/.test(pathname) && !here.some(({ id }) => pathname === `/mosque/${id}`)
 
-  const { turn: opening, up: openingUp, markUp: markOpeningUp, close: closeOpening } = useOpening(/^\/(mosques|live-azan|halal|more)?$/.test(pathname))
+  const onMainPage = /^\/(mosques|live-azan|halal|more)?$/.test(pathname)
+  const { turn: opening, up: openingUp, markUp: markOpeningUp, close: closeOpening } = useOpening(onMainPage)
   // The mosque's own message already tells the namaz there.
   useEffect(() => {
     if (viewing || (showHere && !openingUp)) closeOpening()
   }, [viewing, showHere, openingUp, closeOpening])
   const openingWindow =
     opening !== null && !/^\/(admin|login|jamaats)/.test(pathname) ? <OpeningWindow key={opening} onUp={markOpeningUp} onClose={closeOpening} /> : null
+
+  const [checkUp, setCheckUp] = useState(false)
+  // After the namaz window, never over another page.
+  const dayCheck = checkUp || (onMainPage && opening === null) ? <DayCheck onUp={() => setCheckUp(true)} onClose={() => setCheckUp(false)} /> : null
 
   const entry = viewing?.inboxId ? notifications.find((n) => n.id === viewing.inboxId) ?? null : null
   // Removing the notification from its own window also closes the window.
@@ -350,12 +362,14 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       ) : openingUp && openingWindow ? (
         // The bars wait below it until it is closed.
         openingWindow
+      ) : checkUp ? (
+        dayCheck
       ) : heard ? (
         <KeepAnnouncementBar key={heard.sessionId} heard={heard} onDone={closeHeard} />
       ) : heardAzan ? (
         <JazakAllahBar key={heardAzan.listenId} azan={heardAzan} onDone={() => setHeardAzan(null)} />
       ) : current ? (
-        <NotificationPopup item={current} canOpen={!current.reminder || current.mosqueId !== null} onOpen={openBar} onListen={listenFromBar} onClose={closeBar} />
+        <NotificationPopup item={current} canOpen={!current.reminder || current.mosqueId !== null || current.type === LAST_CALL} onOpen={openBar} onListen={listenFromBar} onClose={closeBar} />
       ) : showHere ? (
         <AtMosqueBar
           key={here.map(({ id }) => id).join()}
@@ -377,7 +391,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
           onClose={closeHere}
         />
       ) : (
-        openingWindow
+        openingWindow ?? dayCheck
       )}
     </InboxContext.Provider>
   )
