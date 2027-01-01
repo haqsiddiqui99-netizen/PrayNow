@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
-import * as Location from 'expo-location'
 import { useRouter } from 'expo-router'
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -13,10 +12,11 @@ import {
   type KeyboardTypeOptions,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { showToast } from '@/src/components/AppToast'
+import { farFrom, MosquePlaceField } from '@/src/components/MosquePlaceField'
 import { PageHeader, pageBackground } from '@/src/components/PageHeader'
 import { CompactTime, JumaTimeFields } from '@/src/components/PrayerTimeFields'
 import { CONTACT_SELF, RequestPeople, contactPerson, type RequestPerson } from '@/src/components/RequestPeople'
+import { resolveSupportedCity } from '@/src/constants/cities'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { renderFacilityIcon } from '@/src/utils/facilities'
@@ -30,6 +30,7 @@ import {
   resendMosqueRequest,
   type InfoTopic,
 } from '@/src/services/api'
+import { typedPlace } from '@/src/utils/mapPin'
 import { TOPIC_LABEL } from '@/src/utils/requestTopics'
 import {
   MAX_REQUEST_PHOTOS,
@@ -172,7 +173,7 @@ export default function SubmitMosqueScreen() {
   const styles = useStyles()
   const { mode } = useTheme()
   const ink = inkColor(mode)
-  const { t, facilityName, prayerName } = useLanguage()
+  const { t, facilityName, prayerName, digits } = useLanguage()
   const { user } = useAuth()
   const router = useRouter()
   const insets = useSafeAreaInsets()
@@ -186,7 +187,8 @@ export default function SubmitMosqueScreen() {
   const [pinCode, setPinCode] = useState('')
   const [latText, setLatText] = useState('')
   const [lngText, setLngText] = useState('')
-  const [locating, setLocating] = useState(false)
+  /** The pin far from its city that the person was asked to look at once. */
+  const farChecked = useRef('')
   const [people, setPeople] = useState<RequestPerson[]>([])
   const [contact, setContact] = useState(CONTACT_SELF)
   // Null until edited, so the account's own details fill in once they have loaded.
@@ -230,6 +232,7 @@ export default function SubmitMosqueScreen() {
   const senderMobile = myMobile ?? user?.mobile ?? ''
   const listed = people.filter((p) => p.name.trim())
   const chosen = contactPerson(people, contact)
+  const listedCity = useMemo(() => resolveSupportedCity(city), [city])
 
   const addPhotos = async (source: 'gallery' | 'camera') => {
     setBusyPhotos(true)
@@ -249,24 +252,6 @@ export default function SubmitMosqueScreen() {
     }
   }
 
-  const fillMyLocation = async () => {
-    setLocating(true)
-    try {
-      const permission = await Location.requestForegroundPermissionsAsync()
-      if (permission.status !== 'granted') {
-        showToast(t('owner.locationDenied'))
-        return
-      }
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
-      setLatText(position.coords.latitude.toFixed(6))
-      setLngText(position.coords.longitude.toFixed(6))
-    } catch {
-      showToast(t('owner.locationFailed'))
-    } finally {
-      setLocating(false)
-    }
-  }
-
   /** Shows the message and opens the section it is about. */
   const fail = (section: SectionKey, message: string) => {
     setOpen((prev) => ({ ...prev, [section]: true }))
@@ -283,6 +268,12 @@ export default function SubmitMosqueScreen() {
       (latNum === null) !== (lngNum === null)
     ) {
       return fail('mosque', t('addMosque.coordsInvalid'))
+    }
+    const far = farFrom(typedPlace(latText, lngText), listedCity)
+    const farPin = `${latText},${lngText},${listedCity?.name}`
+    if (far !== null && listedCity && farChecked.current !== farPin) {
+      farChecked.current = farPin
+      return fail('mosque', digits(t('place.farAsk', { km: far, city: listedCity.name })))
     }
     if (pinCode && pinCode.length !== 6) return fail('mosque', t('addMosque.pinInvalid'))
 
@@ -533,19 +524,15 @@ export default function SubmitMosqueScreen() {
                 keyboardType="number-pad"
                 placeholder="110001"
               />
-              <Pressable style={styles.locationBtn} onPress={() => void fillMyLocation()} disabled={locating} accessibilityRole="button">
-                {locating ? <ActivityIndicator size="small" color={ink} /> : <Ionicons name="locate" size={16} color={ink} />}
-                <Text style={styles.locationBtnText}>{t('addMosque.useCurrentLocation')}</Text>
-              </Pressable>
-              <Text style={[styles.hint, styles.hintGap]}>{t('addMosque.coordsNone')}</Text>
-              <View style={styles.row}>
-                <View style={styles.half}>
-                  <Field label={t('owner.lat')} value={latText} onChange={setLatText} keyboardType="numbers-and-punctuation" placeholder="28.61390" />
-                </View>
-                <View style={styles.half}>
-                  <Field label={t('owner.lng')} value={lngText} onChange={setLngText} keyboardType="numbers-and-punctuation" placeholder="77.20900" />
-                </View>
-              </View>
+              <MosquePlaceField
+                lat={latText}
+                lng={lngText}
+                city={listedCity}
+                onChange={(nextLat, nextLng) => {
+                  setLatText(nextLat)
+                  setLngText(nextLng)
+                }}
+              />
             </Section>
 
             <Section
@@ -939,18 +926,6 @@ const useStyles = makeStyles(({ mode }) => {
     row: { flexDirection: 'row', gap: 8 },
     half: { flex: 1 },
     hint: { fontFamily: 'Figtree_500Medium', fontSize: 12, color: muted, lineHeight: 17, marginHorizontal: 4 },
-    locationBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      gap: 6,
-      paddingHorizontal: 14,
-      paddingVertical: 9,
-      borderRadius: 999,
-      backgroundColor: chip,
-      marginBottom: 6,
-    },
-    locationBtnText: { fontFamily: 'Figtree_700Bold', fontSize: 13, color: ink },
     photoActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
     photoBtn: {
       flexDirection: 'row',

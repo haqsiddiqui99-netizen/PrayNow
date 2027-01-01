@@ -29,6 +29,7 @@ import appProblemRoutes from './routes/appProblems.js'
 import { pruneProblems } from './services/appProblems.js'
 import mosquePinRoutes from './routes/mosquePins.js'
 import boardTimesRoutes from './routes/boardTimes.js'
+import mapLinkRoutes from './routes/mapLink.js'
 import roadRoutes from './routes/roads.js'
 import mosqueSetupRoutes from './routes/mosqueSetup.js'
 import timesCheckRoutes from './routes/timesCheck.js'
@@ -59,6 +60,8 @@ if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1)
 app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginResourcePolicy: { policy: 'cross-origin' },
+  // OpenStreetMap refuses map pictures to sites that hide who is asking. Only the site's address is sent.
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
 }))
 
 const limitJson = { standardHeaders: true, legacyHeaders: false }
@@ -126,6 +129,13 @@ const roadLimiter = rateLimit({
   message: { error: 'Too many requests. Please wait a moment.' },
 })
 
+const mapLinkLimiter = rateLimit({
+  ...limitJson,
+  windowMs: 15 * 60 * 1000,
+  limit: 40,
+  message: { error: 'Too many requests. Please try again in a few minutes.' },
+})
+
 const problemLimiter = rateLimit({
   ...limitJson,
   windowMs: 60 * 60 * 1000,
@@ -171,6 +181,7 @@ app.use('/api/itikaf', itikafLimiter)
 app.use('/api/feedback', feedbackLimiter)
 app.use('/api/app-problems', problemLimiter)
 app.use('/api/road-distances', roadLimiter)
+app.use('/api/map-link', mapLinkLimiter)
 app.use('/api/me/admin-request', adminRequestLimiter)
 app.use('/api/me/admin-changes', adminChangeLimiter)
 
@@ -201,6 +212,7 @@ app.use('/api', ramadanBoardRoutes)
 app.use('/api', mosqueSetupRoutes)
 app.use('/api', timesCheckRoutes)
 app.use('/api', roadRoutes)
+app.use('/api', mapLinkRoutes)
 app.use('/api', mosquePinRoutes)
 app.use('/api', boardTimesRoutes)
 app.use('/api', appProblemRoutes)
