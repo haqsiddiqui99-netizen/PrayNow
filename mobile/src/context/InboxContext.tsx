@@ -14,6 +14,7 @@ import { AtMosqueBar } from '@/src/components/AtMosqueBar'
 import { JazakAllahBar } from '@/src/components/JazakAllahBar'
 import { KeepAnnouncementBar } from '@/src/components/KeepAnnouncementBar'
 import { DayCheck } from '@/src/components/DayCheck'
+import { BackupAsk } from '@/src/components/BackupAsk'
 import { QazaAsk } from '@/src/components/QazaAsk'
 import { OpeningWindow } from '@/src/components/OpeningWindow'
 import { NotificationPopup } from '@/src/components/NotificationPopup'
@@ -21,6 +22,7 @@ import { NotificationWindow } from '@/src/components/NotificationWindow'
 import { useAuth } from '@/src/context/AuthContext'
 import { useAtMosque } from '@/src/hooks/useAtMosque'
 import { useOpening } from '@/src/hooks/useOpening'
+import { useBackupAsk } from '@/src/hooks/useBackupAsk'
 import { closeQazaAsk, useQazaAsk } from '@/src/services/qazaAsk'
 import { LAST_CALL } from '@/src/services/lastCall'
 import { HARAMAIN_ALERTS } from '@/src/services/haramainAlerts'
@@ -328,6 +330,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     opening !== null && !/^\/(admin|login|jamaats)/.test(pathname) ? <OpeningWindow key={opening} onUp={markOpeningUp} onClose={closeOpening} /> : null
 
   const asking = useQazaAsk()
+  const backup = useBackupAsk()
+  const backupAsk = backup.ask ? <BackupAsk key={backup.ask.kind} ask={backup.ask} onShown={backup.shown} onClose={backup.close} /> : null
   const [checkUp, setCheckUp] = useState(false)
   // After the namaz window, never over another page.
   const dayCheck = checkUp || (onMainPage && opening === null) ? <DayCheck onUp={() => setCheckUp(true)} onClose={() => setCheckUp(false)} /> : null
@@ -365,6 +369,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       ) : openingUp && openingWindow ? (
         // The bars wait below it until it is closed.
         openingWindow
+      ) : backup.ask?.kind === 'restore' && !/^\/(admin|login)/.test(pathname) ? (
+        backupAsk
       ) : asking !== null && !/^\/(admin|login)/.test(pathname) ? (
         <QazaAsk key={asking} onClose={closeQazaAsk} />
       ) : checkUp ? (
@@ -396,7 +402,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
           onClose={closeHere}
         />
       ) : (
-        openingWindow ?? dayCheck
+        openingWindow ?? (onMainPage && opening === null ? backupAsk : null) ?? dayCheck
       )}
     </InboxContext.Provider>
   )

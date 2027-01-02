@@ -34,7 +34,7 @@ export async function loadQuran(): Promise<QuranStore> {
   }
 }
 
-async function saveQuran(store: QuranStore) {
+export async function saveQuran(store: QuranStore) {
   await AsyncStorage.setItem(KEY, JSON.stringify(store)).catch(() => {})
 }
 

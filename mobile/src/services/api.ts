@@ -47,6 +47,21 @@ export async function apiRequest<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | '
   return (await res.json()) as T
 }
 
+/** What is saved of someone's own records; `version` is '' when nothing is. */
+export type SavedRecords<T> = { version: string; savedAt: string | null; records: T | null }
+
+/** Saves over the version `base`. When another one is saved by now, that one comes back as `other`. */
+export async function putRecords<T>(base: string, records: T): Promise<{ saved: { version: string; savedAt: string } } | { other: SavedRecords<T> }> {
+  const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/me/records`, {
+    method: 'PUT',
+    headers: await authHeaders(),
+    body: JSON.stringify({ base, records }),
+  })
+  if (res.status === 409) return { other: (await res.json()) as SavedRecords<T> }
+  if (!res.ok) await parseError(res, 'Could not save your records')
+  return { saved: (await res.json()) as { version: string; savedAt: string } }
+}
+
 const sessionExpiredListeners = new Set<() => void>()
 
 /** Lets the auth layer sign the user out when the server stops accepting the saved token. */

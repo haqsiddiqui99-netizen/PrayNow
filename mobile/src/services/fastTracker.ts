@@ -4,7 +4,7 @@ import { dateKey } from '@/src/services/prayerTracker'
 const KEY = 'praynow.fasts.v1'
 
 export type FastMark = 'kept' | 'missed'
-/** `days` by date key. `madeUp` counts missed fasts kept later. Stays on the phone. */
+/** `days` by date key. `madeUp` counts missed fasts kept later. */
 export type FastStore = { days: Record<string, FastMark>; madeUp: number }
 
 const EMPTY: FastStore = { days: {}, madeUp: 0 }
@@ -30,6 +30,8 @@ function change(edit: (store: FastStore) => FastStore): Promise<FastStore> {
   queue = run.catch(() => {})
   return run
 }
+
+export const saveFasts = (store: FastStore) => change(() => store)
 
 /** `null` clears the day. */
 export const markFast = (date: Date, mark: FastMark | null) =>

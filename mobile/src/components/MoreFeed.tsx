@@ -15,6 +15,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { LocationPill } from '@/src/components/AppHeader'
+import { BackupRows } from '@/src/components/BackupRows'
 import { AccountRows } from '@/src/components/AccountRows'
 import { ManageMosqueCard, useManagePromptHidden } from '@/src/components/ManageMosqueCard'
 import { UserMenu } from '@/src/components/UserMenu'
@@ -431,6 +432,7 @@ export function MoreFeed({
               })}
             </View>
           ) : null}
+          <BackupRows Toggle={Toggle} />
           <AccountRows />
         </Animated.View>
 

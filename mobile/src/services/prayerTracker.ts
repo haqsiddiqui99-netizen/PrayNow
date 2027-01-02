@@ -179,6 +179,11 @@ export function listenForTracker(fn: () => void) {
   return () => void listeners.delete(fn)
 }
 
+export async function saveTracker(store: TrackerStore) {
+  await AsyncStorage.setItem(KEY, JSON.stringify(store)).catch(() => {})
+  listeners.forEach((fn) => fn())
+}
+
 export const isPrayed = (store: TrackerStore, name: PrayerName, day: Date) => Boolean(store[dateKey(day)]?.[name])
 
 /** Ticks a prayer; one that is ticked already stays so. */
@@ -192,7 +197,6 @@ export async function toggleTrackedPrayer(name: PrayerName, day = new Date()): P
   const log = { ...(store[key] || {}) }
   log[name] = !log[name]
   store[key] = log
-  await AsyncStorage.setItem(KEY, JSON.stringify(store)).catch(() => {})
-  listeners.forEach((fn) => fn())
+  await saveTracker(store)
   return store
 }

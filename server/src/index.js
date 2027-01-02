@@ -143,6 +143,13 @@ const problemLimiter = rateLimit({
   message: { error: 'Too many reports. Please try again in an hour.' },
 })
 
+const recordsLimiter = rateLimit({
+  ...limitJson,
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  message: { error: 'Too many requests. Please try again in a few minutes.' },
+})
+
 const feedbackLimiter = rateLimit({
   ...limitJson,
   windowMs: 60 * 60 * 1000,
@@ -174,6 +181,7 @@ app.use('/api/register', authLimiter)
 app.use('/api/chat', chatLimiter)
 app.use('/api/me', deleteLimiter)
 app.use('/api/me/password', passwordLimiter)
+app.use('/api/me/records', recordsLimiter)
 app.use('/api/password-reset/request', resetRequestLimiter)
 app.use('/api/password-reset/complete', passwordLimiter)
 app.use('/api/halal', halalLimiter)

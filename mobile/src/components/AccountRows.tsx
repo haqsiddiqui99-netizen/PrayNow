@@ -8,6 +8,7 @@ import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { deleteAccount } from '@/src/services/api'
+import { forgetBackup } from '@/src/services/backup'
 
 /**
  * "Change password" and "Delete account" rows for the Settings card on the More page.
@@ -37,6 +38,7 @@ export function AccountRows() {
     setError('')
     try {
       await deleteAccount(password)
+      await forgetBackup()
       closeDelete()
       await logout()
       router.replace('/login')

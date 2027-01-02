@@ -1008,3 +1008,12 @@ CREATE TABLE IF NOT EXISTS daily_card_reviews (
   reviewed_by  UUID REFERENCES users(id) ON DELETE SET NULL,
   reviewed_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- A user's own worship records (prayer tracker, qaza, fasts, Quran, tasbih), saved only when they turn the backup on.
+-- Nobody else is shown these: no admin route may read this table.
+CREATE TABLE IF NOT EXISTS user_records (
+  user_id     UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  version     VARCHAR(36) NOT NULL,
+  records     TEXT NOT NULL,
+  saved_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

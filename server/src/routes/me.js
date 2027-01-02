@@ -1,3 +1,4 @@
+import { deleteRecords, readRecords, recordsText, saveRecords } from '../services/userRecords.js'
 import { recordDeletion } from '../services/appUsers.js'
 import { Router } from 'express'
 import bcrypt from 'bcryptjs'
@@ -336,6 +337,44 @@ router.post('/me/notifications/read-all', authMiddleware, async (req, res) => {
   }
 })
 
+// --- The user's own worship records, kept safe for a new phone. Only ever for the signed-in user. ---
+
+router.get('/me/records', authMiddleware, async (req, res) => {
+  try {
+    res.json(await withClient((client) => readRecords(client, req.user.sub)))
+  } catch (err) {
+    console.error('records read failed', err.message)
+    res.status(500).json({ error: 'Could not load your records' })
+  }
+})
+
+router.put('/me/records', authMiddleware, async (req, res) => {
+  const text = recordsText(req.body?.records)
+  if (!text) return res.status(400).json({ error: 'These records cannot be saved' })
+  const base = typeof req.body.base === 'string' ? req.body.base : ''
+  try {
+    const result = await withClient(async (client) => {
+      const saved = await saveRecords(client, req.user.sub, base, text)
+      return saved ? { saved } : { other: await readRecords(client, req.user.sub) }
+    })
+    if (result.saved) return res.json(result.saved)
+    res.status(409).json(result.other)
+  } catch (err) {
+    console.error('records save failed', err.message)
+    res.status(500).json({ error: 'Could not save your records' })
+  }
+})
+
+router.delete('/me/records', authMiddleware, async (req, res) => {
+  try {
+    await withClient((client) => deleteRecords(client, req.user.sub))
+    res.json({ ok: true })
+  } catch (err) {
+    console.error('records delete failed', err.message)
+    res.status(500).json({ error: 'Could not delete your backup' })
+  }
+})
+
 // --- User-submitted "please add this mosque" requests ---
 
 router.get('/me/mosque-requests', authMiddleware, async (req, res) => {
@@ -519,6 +558,7 @@ router.delete('/me', authMiddleware, async (req, res) => {
         }
         await recordDeletion(client, user.id)
         await forgetDonor(client, user.id)
+        await deleteRecords(client, user.id)
         await client.query(`DELETE FROM users WHERE id = $1`, [user.id])
         await client.query('COMMIT')
         return { status: 200 }
