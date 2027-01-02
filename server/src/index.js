@@ -21,6 +21,8 @@ import certificateRoutes from './routes/certificates.js'
 import dailyCardRoutes from './routes/dailyCards.js'
 import mosqueReachRoutes from './routes/mosqueReach.js'
 import { tellAzanReach, tellFridayWeek } from './services/mosqueReach.js'
+import imamQuestionRoutes from './routes/imamQuestions.js'
+import { pruneQuestions } from './services/imamQuestions.js'
 import nikahRoutes from './routes/nikah.js'
 import { pruneNikah, remindNikah } from './services/nikah.js'
 import classRoutes from './routes/classes.js'
@@ -122,6 +124,13 @@ const iftarLimiter = rateLimit({
   skip: (req) => req.method !== 'POST',
   message: { error: 'Too many requests. Please try again in an hour.' },
 })
+const questionLimiter = rateLimit({
+  ...limitJson,
+  windowMs: 60 * 60 * 1000,
+  limit: 20,
+  skip: (req) => req.method !== 'POST',
+  message: { error: 'Too many requests. Please try again in an hour.' },
+})
 const halalLimiter = rateLimit({
   ...limitJson,
   windowMs: 60 * 1000,
@@ -195,6 +204,7 @@ app.use('/api/password-reset/complete', passwordLimiter)
 app.use('/api/halal', halalLimiter)
 app.use('/api/itikaf', itikafLimiter)
 app.use('/api/iftar', iftarLimiter)
+app.use('/api/me/questions', questionLimiter)
 app.use('/api/feedback', feedbackLimiter)
 app.use('/api/app-problems', problemLimiter)
 app.use('/api/road-distances', roadLimiter)
@@ -235,6 +245,7 @@ app.use('/api', boardTimesRoutes)
 app.use('/api', appProblemRoutes)
 app.use('/api', classRoutes)
 app.use('/api', nikahRoutes)
+app.use('/api', imamQuestionRoutes)
 app.use('/api', mosqueReachRoutes)
 app.use('/api', certificateRoutes)
 app.use('/api', dailyCardRoutes)
@@ -273,6 +284,10 @@ const server = app.listen(port, host, () => {
     withClient((client) => remindIftar(client)).catch((err) => console.warn('Iftar reminder failed:', err instanceof Error ? err.message : err))
   void iftarReminders()
   setInterval(iftarReminders, 60 * 60 * 1000).unref()
+  const clearQuestions = () =>
+    withClient((client) => pruneQuestions(client)).catch((err) => console.warn('Question clean-up failed:', err instanceof Error ? err.message : err))
+  void clearQuestions()
+  setInterval(clearQuestions, 24 * 60 * 60 * 1000).unref()
   const clearProblems = () =>
     withClient(pruneProblems).catch((err) => console.warn('Problem clean-up failed:', err instanceof Error ? err.message : err))
   void clearProblems()

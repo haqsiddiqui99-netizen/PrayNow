@@ -277,7 +277,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   mosque_id   UUID REFERENCES mosques(id) ON DELETE SET NULL,
-  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem', 'class_place', 'class_request', 'nikah', 'nikah_request', 'azan_thanks', 'mosque_week', 'certificate', 'iftar', 'iftar_request')),
+  type        VARCHAR(32) NOT NULL CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem', 'class_place', 'class_request', 'nikah', 'nikah_request', 'azan_thanks', 'mosque_week', 'certificate', 'iftar', 'iftar_request', 'imam_answer', 'imam_request')),
   title       VARCHAR(255) NOT NULL,
   body        TEXT NOT NULL DEFAULT '',
   voice_note_id UUID,
@@ -504,7 +504,7 @@ CREATE INDEX IF NOT EXISTS idx_mosque_needs_mosque ON mosque_needs(mosque_id, st
 -- Existing installs: widen the notification types for correction, janaza and mosque request alerts.
 ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
-  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem', 'class_place', 'class_request', 'nikah', 'nikah_request', 'azan_thanks', 'mosque_week', 'certificate', 'iftar', 'iftar_request'));
+  CHECK (type IN ('timings', 'announcement', 'azan_alert', 'facilities', 'correction', 'janaza', 'request', 'donation', 'receipt', 'pay_details', 'need', 'live_announcement', 'password_reset', 'itikaf', 'itikaf_request', 'times_check', 'app_problem', 'class_place', 'class_request', 'nikah', 'nikah_request', 'azan_thanks', 'mosque_week', 'certificate', 'iftar', 'iftar_request', 'imam_answer', 'imam_request'));
 
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS facilities TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE mosque_requests ADD COLUMN IF NOT EXISTS timings TEXT NOT NULL DEFAULT '';
@@ -1039,3 +1039,37 @@ CREATE TABLE IF NOT EXISTS user_records (
   records     TEXT NOT NULL,
   saved_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Questions to a mosque's imam. Only the person who asked and the people who are imam there are shown them,
+-- unless the person agreed to share and the imam put the answer on the mosque's page.
+CREATE TABLE IF NOT EXISTS mosque_ask (
+  mosque_id     UUID PRIMARY KEY REFERENCES mosques(id) ON DELETE CASCADE,
+  is_on         BOOLEAN NOT NULL DEFAULT FALSE,
+  per_week      INTEGER NOT NULL DEFAULT 10,
+  note          VARCHAR(200) NOT NULL DEFAULT '',
+  updated_by    UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS imam_questions (
+  id              UUID PRIMARY KEY,
+  mosque_id       UUID NOT NULL REFERENCES mosques(id) ON DELETE CASCADE,
+  user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  question        VARCHAR(600) NOT NULL,
+  show_name       BOOLEAN NOT NULL DEFAULT FALSE,
+  may_share       BOOLEAN NOT NULL DEFAULT FALSE,
+  status          VARCHAR(12) NOT NULL DEFAULT 'waiting',
+  answer          VARCHAR(1500) NOT NULL DEFAULT '',
+  audio_key       UUID,
+  audio_mime      VARCHAR(64) NOT NULL DEFAULT '',
+  audio           TEXT,
+  see_me          BOOLEAN NOT NULL DEFAULT FALSE,
+  is_public       BOOLEAN NOT NULL DEFAULT FALSE,
+  public_question VARCHAR(600) NOT NULL DEFAULT '',
+  answered_by     UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  answered_at     TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_imam_questions_mosque ON imam_questions(mosque_id, status);
+CREATE INDEX IF NOT EXISTS idx_imam_questions_user ON imam_questions(user_id);
+CREATE INDEX IF NOT EXISTS idx_imam_questions_audio ON imam_questions(audio_key);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_imam_questions_one ON imam_questions(user_id, mosque_id) WHERE status = 'waiting';

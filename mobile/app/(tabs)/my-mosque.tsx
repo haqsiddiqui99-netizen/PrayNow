@@ -21,6 +21,7 @@ import { MineMenu, MinePageHeader, type MineRow } from '@/src/components/MineMen
 import { ImamBox, SetupChecklist } from '@/src/components/SetupChecklist'
 import { hasTimes, TimesCheckCard, timesDue } from '@/src/components/TimesCheck'
 import { EidTimesManager } from '@/src/components/EidTimesManager'
+import { ImamQuestionsManager } from '@/src/components/ImamQuestionsManager'
 import { NikahManager } from '@/src/components/NikahManager'
 import { ClassesManager } from '@/src/components/ClassesManager'
 import { RamadanBoardManager, ramadanSoon } from '@/src/components/RamadanBoardManager'
@@ -57,7 +58,7 @@ import { recordingToBase64 } from '@/src/services/islamicChat'
 import { refreshLiveSessions } from '@/src/store/liveAzanSessions'
 import type { BroadcastPrayer, JumaSession, Mosque, MosqueTimings, PrayerName, TaraweehSettings } from '@/src/types'
 import { PERMISSIONS, can, permissionLabel } from '@/src/utils/adminAccess'
-import { adminRoleLabel } from '@/src/utils/adminRoles'
+import { adminRoleLabel, splitRoles } from '@/src/utils/adminRoles'
 import { isRetiredFacility, renderFacilityIcon } from '@/src/utils/facilities'
 import { getMosqueImams } from '@/src/utils/mosqueStaff'
 import { getJumaSessions, toJumaTimingsPayload } from '@/src/utils/jumaTimings'
@@ -556,6 +557,8 @@ export default function MyMosqueTab() {
   const mayDonations = can(mosque, 'donations')
   const isMain = Boolean(mosque?.myAccess?.isMain)
   const myRole = adminRoleLabel(mosque?.myAccess?.role, t)
+  // Questions to the imam are for the imam alone, not for the mosque's other admins.
+  const isImam = splitRoles(mosque?.myAccess?.role).includes('imam')
   const closed = PERMISSIONS.filter((p) => !can(mosque, p))
 
   // Only what this person may do. The numbers come from the server; due times are known here.
@@ -569,6 +572,7 @@ export default function MyMosqueTab() {
       count: 0,
     },
     { id: 'classes' as const, label: 'class.manage' as const, icon: 'school-outline' as const, show: mayBoard, count: waiting.classes ?? 0 },
+    { id: 'ask' as const, label: 'imam.questions' as const, icon: 'chatbubble-ellipses-outline' as const, show: isImam, count: waiting.ask ?? 0 },
     { id: 'nikah' as const, label: 'nikah.word' as const, icon: 'heart-outline' as const, show: mayBoard, count: waiting.nikah ?? 0 },
     { id: 'ramadan' as const, label: 'board.title' as const, icon: 'moon-outline' as const, show: mayBoard && ramadanSoon(moon?.ramadan), count: waiting.ramadan ?? 0 },
     {
@@ -1008,6 +1012,12 @@ export default function MyMosqueTab() {
           {page === 'nikah' ? (
             <Fragment key={visit}>
           {mayBoard ? <NikahManager key={`nikah-${mosque.id}`} mosqueId={mosque.id} Box={Panel} /> : null}
+            </Fragment>
+          ) : null}
+
+          {page === 'ask' ? (
+            <Fragment key={visit}>
+          {isImam ? <ImamQuestionsManager key={`imam-${mosque.id}`} mosqueId={String(mosque.id)} Box={Panel} /> : null}
             </Fragment>
           ) : null}
 

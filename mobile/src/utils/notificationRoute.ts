@@ -20,6 +20,8 @@ export const TYPE_LABEL: Record<AppNotification['type'], TranslationKey> = {
   password_reset: 'inbox.typePasswordReset',
   itikaf: 'inbox.typeItikaf',
   itikaf_request: 'inbox.typeItikaf',
+  imam_answer: 'imam.title',
+  imam_request: 'imam.title',
   iftar: 'timings.eftari',
   iftar_request: 'timings.eftari',
   times_check: 'inbox.typeTimings',
@@ -38,6 +40,7 @@ const MINE_PAGE: Record<string, MinePage> = {
   correction: 'details',
   itikaf_request: 'ramadan',
   iftar_request: 'ramadan',
+  imam_request: 'ask',
   class_request: 'classes',
   nikah_request: 'nikah',
   donation: 'donations',
@@ -53,7 +56,7 @@ export function notificationHref(item: { type: string; mosqueId: string | null }
   if (item.type === 'correction' && isAppAdmin(user)) return '/admin/corrections'
   if (item.type === 'correction' && isMosqueAdmin(user)) return mine
   if (item.type === 'password_reset') return isAppAdmin(user) ? '/admin/password-resets' : null
-  const asksMosque = item.type === 'itikaf_request' || item.type === 'iftar_request' || item.type === 'class_request' || item.type === 'nikah_request'
+  const asksMosque = item.type === 'itikaf_request' || item.type === 'iftar_request' || item.type === 'imam_request' || item.type === 'class_request' || item.type === 'nikah_request'
   if (asksMosque && isMosqueAdmin(user) && !isAppAdmin(user)) return mine
   if (asksMosque && isAppAdmin(user) && item.mosqueId) return `/admin/mosque/${item.mosqueId}`
   if (item.type === 'times_check' && isMosqueAdmin(user)) return item.mosqueId ? `/admin/mosque/${item.mosqueId}` : '/admin/my-mosques'

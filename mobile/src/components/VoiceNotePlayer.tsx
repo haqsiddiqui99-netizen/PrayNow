@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons'
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio'
-import { useEffect, useRef } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Platform, Pressable, Text, View } from 'react-native'
 import { getApiBaseUrl } from '@/src/config/api'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
+import { getStoredToken } from '@/src/services/authStorage'
 
 function formatSeconds(value: number) {
   const total = Math.max(0, Math.round(value || 0))
@@ -11,11 +12,11 @@ function formatSeconds(value: number) {
 }
 
 /** Plays a mosque voice note. `source` is an API path or a local recording uri. */
-export function VoiceNotePlayer({ source, tone = 'light' }: { source: string; tone?: 'light' | 'dark' }) {
+export function VoiceNotePlayer({ source, tone = 'light', headers }: { source: string; tone?: 'light' | 'dark'; headers?: Record<string, string> }) {
   const styles = useStyles()
   const { mode } = useTheme()
   const uri = source.startsWith('/') ? `${getApiBaseUrl()}${source}` : source
-  const player = useAudioPlayer({ uri })
+  const player = useAudioPlayer(headers ? { uri, headers } : { uri })
   const status = useAudioPlayerStatus(player)
   const playing = status.playing
   const duration = Number.isFinite(status.duration) ? status.duration : 0
@@ -54,6 +55,33 @@ export function VoiceNotePlayer({ source, tone = 'light' }: { source: string; to
       <Text style={styles.time}>{formatSeconds(playing ? status.currentTime : duration)}</Text>
     </Pressable>
   )
+}
+
+/** A voice note that only some people may hear: it is asked for with the person's sign-in. */
+export function PrivateVoicePlayer({ source }: { source: string }) {
+  const [ready, setReady] = useState<{ source: string; headers?: Record<string, string> } | null>(null)
+  useEffect(() => {
+    let alive = true
+    let local = ''
+    const open = async () => {
+      const token = await getStoredToken().catch(() => null)
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
+      if (Platform.OS !== 'web') return alive ? setReady({ source, headers }) : undefined
+      // A browser's player cannot send the sign-in, so the recording is fetched first.
+      const res = await fetch(`${getApiBaseUrl()}${source}`, { headers })
+      if (!res.ok) return
+      const blob = await res.blob()
+      if (!alive) return
+      local = URL.createObjectURL(blob)
+      setReady({ source: local })
+    }
+    void open().catch(() => {})
+    return () => {
+      alive = false
+      if (local) URL.revokeObjectURL(local)
+    }
+  }, [source])
+  return ready ? <VoiceNotePlayer source={ready.source} headers={ready.headers} /> : null
 }
 
 const useStyles = makeStyles(({ mode }) => ({

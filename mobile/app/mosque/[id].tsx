@@ -7,6 +7,7 @@ import { MosqueCard } from '@/src/components/MosqueCard'
 import { MosqueEidCard } from '@/src/components/EidParts'
 import { MosqueNikahCard } from '@/src/components/MosqueNikahCard'
 import { MosqueClassesCard } from '@/src/components/ClassParts'
+import { AskImamCard } from '@/src/components/AskImamCard'
 import { MosqueRamadanCard } from '@/src/components/RamadanBoardParts'
 import { TimeQuestion } from '@/src/components/TimesCheck'
 import { NoAdminCard } from '@/src/components/NoAdminCard'
@@ -98,6 +99,7 @@ export default function MosqueDetailScreen() {
         <MosqueRamadanCard key={mosque.id} mosqueId={mosque.id} />
 
         <MosqueClassesCard key={`classes-${mosque.id}`} mosque={mosque} />
+        <AskImamCard key={`imam-${mosque.id}`} mosqueId={String(mosque.id)} />
         <MosqueNikahCard key={`nikah-${mosque.id}`} mosque={mosque} />
 
         <MosqueStaffSection mosque={mosque} />

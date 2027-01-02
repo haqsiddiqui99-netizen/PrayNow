@@ -1,5 +1,6 @@
 import { listCorrectionsForMosque, correctionPermission } from './mosqueCorrections.js'
 import { setupFor } from './mosqueSetup.js'
+import { isImam } from './imamQuestions.js'
 import { managerNikah } from './nikah.js'
 import { managerBoard } from './ramadanBoard.js'
 
@@ -30,6 +31,7 @@ export async function managerWaiting(client, dbId, userId, permissions) {
         )
       : 0,
     nikah: board ? waitingIn(await managerNikah(client, dbId)) : 0,
+    ask: (await isImam(client, dbId, userId)) ? await count(`SELECT id FROM imam_questions WHERE mosque_id = $1 AND status = 'waiting'`, [dbId]) : 0,
     ramadan: board ? waitingIn(await managerBoard(client, dbId)) : 0,
     setup: await setupFor(client, dbId, permissions),
   }
