@@ -3,7 +3,7 @@ import { setupFor } from './mosqueSetup.js'
 import { managerNikah } from './nikah.js'
 import { managerBoard } from './ramadanBoard.js'
 
-const waitingIn = ({ requests }) => requests.filter((r) => r.status === 'waiting').length
+const waitingIn = ({ requests, iftar }) => [...requests, ...(iftar?.offers ?? [])].filter((r) => r.status === 'waiting').length
 
 /** How many things wait for this person's answer, one number for each page of My mosque, and which details are missing. */
 export async function managerWaiting(client, dbId, userId, permissions) {

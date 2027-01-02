@@ -2,35 +2,45 @@ import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
+import { GiveIftar } from '@/src/components/GiveIftar'
 import { paperColors } from '@/src/constants/theme'
 import { useAuth } from '@/src/context/AuthContext'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
 import { refreshEid } from '@/src/hooks/useEid'
+import { useRamadan } from '@/src/hooks/useRamadan'
 import { STAY, useIftarText, useRamadanBoards } from '@/src/hooks/useRamadanBoards'
 import { askItikaf, cancelItikaf, fetchMyItikaf, type ItikafStay, type MosqueBoard, type MyItikaf } from '@/src/services/ramadanBoard'
 import type { Mosque } from '@/src/types'
+import { freeDays } from '@/src/utils/iftarDays'
+import { openGoogleMaps } from '@/src/utils/maps'
 import { confirmAction } from '@/src/utils/confirm'
 
 const IFTAR_SHOWN = 5
+
+/** Who gives this day's iftar, when they chose to show their names. */
+const givenBy = (board: MosqueBoard, day: number) => (board.give?.names ?? []).filter((row) => row.day === day).map((row) => row.name).join(', ')
 
 /** Fitrah, iftar, itikaf and khatam on a mosque's own page. Nothing when the mosque added none, or outside Ramadan. */
 export function MosqueRamadanCard({ mosqueId }: { mosqueId: string }) {
   const styles = useStyles()
   const { t } = useLanguage()
   const iftarText = useIftarText()
+  const { day } = useRamadan()
   const board = useRamadanBoards().find((row) => row.mosqueId === String(mosqueId))
   if (!board) return null
   const iftar = board.iftar === 'none' ? null : iftarText(board)
+  const from = givenBy(board, day)
   return (
     <View style={styles.card}>
       <Text style={styles.title}>{t('board.title')}</Text>
       <View style={styles.rows}>
-        {iftar ? <Row icon="restaurant-outline" label={t('board.iftar')} value={iftar.when} note={[iftar.who, board.iftarNote].filter(Boolean).join(' · ')} /> : null}
+        {iftar ? <Row icon="restaurant-outline" label={t('board.iftar')} value={iftar.when} note={[iftar.who, board.iftarNote, from ? t('give.from', { name: from }) : ''].filter(Boolean).join(' · ')} /> : null}
         {board.khatamNight ? <Row icon="book-outline" label={t('board.khatam')} value={t('board.night', { night: board.khatamNight })} /> : null}
         {board.itikaf === 'ask' ? <Row icon="moon-outline" label={t('itikaf.title')} value={t('itikaf.askMosque')} note={board.itikafNote} /> : null}
         {board.fitrah ? <Fitrah amount={board.fitrah} /> : null}
       </View>
+      {board.give ? <GiveIftar mosqueId={board.mosqueId} give={board.give} /> : null}
       {board.itikaf === 'places' ? <Itikaf board={board} /> : null}
     </View>
   )
@@ -198,10 +208,13 @@ function Itikaf({ board }: { board: MosqueBoard }) {
 }
 
 /** Mosques serving iftar, today's first and then the nearest. On the Ramadan page. */
-export function IftarNear({ mosques, today }: { mosques: Mosque[]; today: Date }) {
+/** `time` is today's iftar, in Ramadan. */
+export function IftarNear({ mosques, today, time }: { mosques: Mosque[]; today: Date; time: string }) {
   const styles = useStyles()
+  const paper = paperColors(useTheme().mode)
+  const { day } = useRamadan()
   const router = useRouter()
-  const { t, mosqueName, formatDistance } = useLanguage()
+  const { t, digits, mosqueName, formatDistance } = useLanguage()
   const iftarText = useIftarText()
   const boards = useRamadanBoards()
   const [all, setAll] = useState(false)
@@ -216,20 +229,31 @@ export function IftarNear({ mosques, today }: { mosques: Mosque[]; today: Date }
   return (
     <View style={styles.card}>
       <Text style={styles.title}>{t('board.iftarNear')}</Text>
-      {rows.length === 0 ? <Text style={styles.sub}>{t('board.noIftar')}</Text> : null}
-      {(all ? rows : rows.slice(0, IFTAR_SHOWN)).map(({ mosque, board }) => {
+      {rows.length === 0 ? <Text style={styles.sub}>{t('board.noIftar')}</Text> : time ? <Text style={styles.sub}>{t('ramadan.iftarAt', { time })}</Text> : null}
+      {(all ? rows : rows.slice(0, IFTAR_SHOWN)).map(({ mosque, board, now }) => {
         const { when, who } = iftarText(board)
+        const from = now ? givenBy(board, day) : ''
+        const free = board.give ? freeDays(board.give, day) : 0
         return (
-          <Pressable key={mosque.id} onPress={() => router.push(`/mosque/${mosque.id}`)} accessibilityRole="button" style={styles.row}>
-            <View style={styles.grow}>
+          <View key={mosque.id} style={styles.row}>
+            <Pressable onPress={() => router.push(`/mosque/${mosque.id}`)} accessibilityRole="button" style={styles.grow}>
               <Text style={styles.name} numberOfLines={2}>
                 {mosqueName(mosque)}
               </Text>
-              <Text style={styles.sub}>{`${formatDistance(mosque.distance)} · ${when}`}</Text>
+              <Text style={styles.sub}>{`${formatDistance(mosque.distance)} · ${when} · ${who}`}</Text>
               {board.iftarNote ? <Text style={styles.sub}>{board.iftarNote}</Text> : null}
-            </View>
-            <Text style={styles.who}>{who}</Text>
-          </Pressable>
+              {from ? <Text style={styles.sub}>{t('give.from', { name: from })}</Text> : null}
+              {free ? <Text style={styles.free}>{t('give.freeLine', { count: digits(free) })}</Text> : null}
+            </Pressable>
+            <Pressable
+              onPress={() => void openGoogleMaps(mosque).catch(() => {})}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('halal.directions')}, ${mosqueName(mosque)}`}
+              style={({ pressed }) => [styles.way, pressed && styles.dim]}>
+              <Ionicons name="navigate-outline" size={18} color={paper.ink} />
+            </Pressable>
+          </View>
         )
       })}
       {rows.length > IFTAR_SHOWN && !all ? (
@@ -256,7 +280,8 @@ const useStyles = makeStyles(({ mode }) => {
     rowText: { ...med, fontSize: 14.5, color: paper.ink, flexShrink: 0 },
     value: { ...bold, fontSize: 14.5, color: paper.ink, flexShrink: 1, textAlign: 'right' },
     name: { ...bold, fontSize: 14.5, color: paper.ink },
-    who: { ...bold, fontSize: 12.5, color: paper.muted, maxWidth: '38%', textAlign: 'right' },
+    free: { ...bold, fontSize: 13, lineHeight: 18, color: dark ? '#9FE0C8' : '#1B5E52', marginTop: 2 },
+    way: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: paper.chip },
     sub: { ...med, fontSize: 13, lineHeight: 18, color: paper.muted, marginTop: 2 },
     family: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 12, borderRadius: 14, backgroundColor: paper.chip },
     step: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: paper.card },

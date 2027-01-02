@@ -35,6 +35,7 @@ import mosqueSetupRoutes from './routes/mosqueSetup.js'
 import timesCheckRoutes from './routes/timesCheck.js'
 import { remindOldTimes } from './services/timesCheck.js'
 import ramadanBoardRoutes from './routes/ramadanBoard.js'
+import { pruneOffers, remindIftar } from './services/iftarOffers.js'
 import { pruneItikaf } from './services/ramadanBoard.js'
 import mosqueSheetRoutes from './routes/mosqueSheet.js'
 import { ensureDatabaseReady } from './db/ensureReady.js'
@@ -114,6 +115,13 @@ const itikafLimiter = rateLimit({
   skip: (req) => req.method !== 'POST',
   message: { error: 'Too many requests. Please try again in an hour.' },
 })
+const iftarLimiter = rateLimit({
+  ...limitJson,
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  skip: (req) => req.method !== 'POST',
+  message: { error: 'Too many requests. Please try again in an hour.' },
+})
 const halalLimiter = rateLimit({
   ...limitJson,
   windowMs: 60 * 1000,
@@ -186,6 +194,7 @@ app.use('/api/password-reset/request', resetRequestLimiter)
 app.use('/api/password-reset/complete', passwordLimiter)
 app.use('/api/halal', halalLimiter)
 app.use('/api/itikaf', itikafLimiter)
+app.use('/api/iftar', iftarLimiter)
 app.use('/api/feedback', feedbackLimiter)
 app.use('/api/app-problems', problemLimiter)
 app.use('/api/road-distances', roadLimiter)
@@ -256,6 +265,14 @@ const server = app.listen(port, host, () => {
     withClient(pruneItikaf).catch((err) => console.warn('Itikaf clean-up failed:', err instanceof Error ? err.message : err))
   void clearItikaf()
   setInterval(clearItikaf, 24 * 60 * 60 * 1000).unref()
+  const clearOffers = () =>
+    withClient(pruneOffers).catch((err) => console.warn('Iftar offer clean-up failed:', err instanceof Error ? err.message : err))
+  void clearOffers()
+  setInterval(clearOffers, 24 * 60 * 60 * 1000).unref()
+  const iftarReminders = () =>
+    withClient((client) => remindIftar(client)).catch((err) => console.warn('Iftar reminder failed:', err instanceof Error ? err.message : err))
+  void iftarReminders()
+  setInterval(iftarReminders, 60 * 60 * 1000).unref()
   const clearProblems = () =>
     withClient(pruneProblems).catch((err) => console.warn('Problem clean-up failed:', err instanceof Error ? err.message : err))
   void clearProblems()

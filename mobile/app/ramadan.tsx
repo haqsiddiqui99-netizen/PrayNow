@@ -141,7 +141,7 @@ export default function RamadanScreen() {
 
         <MyFasts />
 
-        <IftarNear mosques={mosques} today={today} />
+        <IftarNear mosques={mosques} today={today} time={day && table[day - 1] ? time(table[day - 1].iftar) : ''} />
 
         <View style={styles.card}>
           <Text style={styles.title}>{t('ramadan.taraweehNear')}</Text>

@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { withClient } from '../db/pool.js'
 import { authMiddleware, requireRole } from '../middleware/auth.js'
 import { eidNow } from '../services/eid.js'
+import { answerOffer, cancelOffer, iftarOffer, myOffers, offerIftar, setIftarDay } from '../services/iftarOffers.js'
 import { moonDates } from '../services/moonDates.js'
 import { denied } from '../services/mosquePermissions.js'
 import { resolveMosqueDbId } from '../services/mosques.js'
@@ -65,6 +66,41 @@ router.put('/manager/itikaf/:id', ...manager, handle('Itikaf answer', async (cli
   const done = await answerItikaf(client, request, req.body.status)
   if (done.error) return done
   return { ...(await managerBoard(client, request.mosque_id)), now: await eidNow(client) }
+}))
+
+router.put('/manager/mosques/:id/iftar-days', ...manager, handle('Iftar day', async (client, req) => {
+  const { dbId, ...no } = await boardMosque(client, req)
+  if (!dbId) return no
+  const { ramadan } = await moonDates(client)
+  if (!ramadan || ramadan.key !== req.body?.key) return { status: 409, error: 'That Ramadan is over. Open this page again.' }
+  const done = await setIftarDay(client, dbId, ramadan, req.body.day, req.body.taken === true)
+  if (done.error) return done
+  return { ...(await managerBoard(client, dbId)), now: await eidNow(client) }
+}))
+
+router.put('/manager/iftar/:id', ...manager, handle('Iftar answer', async (client, req) => {
+  const offer = UUID.test(req.params.id) ? await iftarOffer(client, req.params.id) : null
+  if (!offer) return { status: 404, error: 'This offer was cancelled.' }
+  const refused = await denied(client, req.user, offer.mosque_id, 'board')
+  if (refused) return { status: 403, error: refused }
+  if (!['accepted', 'declined'].includes(req.body?.status)) return { status: 400, error: 'Accept or decline the offer.' }
+  const done = await answerOffer(client, offer, req.body.status)
+  if (done.error) return done
+  return { ...(await managerBoard(client, offer.mosque_id)), now: await eidNow(client) }
+}))
+
+router.get('/iftar', authMiddleware, handle('My iftar offers', async (client, req) => ({ offers: await myOffers(client, req.user.sub) })))
+
+router.post('/iftar', authMiddleware, handle('Iftar offer', async (client, req) => {
+  const dbId = await resolveMosqueDbId(client, String(req.body?.mosqueId ?? ''))
+  if (!dbId) return { status: 404, error: 'Mosque not found' }
+  const offered = await offerIftar(client, req.user.sub, dbId, req.body)
+  return offered.error ? offered : { offers: await myOffers(client, req.user.sub) }
+}))
+
+router.delete('/iftar/:id', authMiddleware, handle('Iftar cancel', async (client, req) => {
+  if (UUID.test(req.params.id)) await cancelOffer(client, req.user.sub, req.params.id)
+  return { offers: await myOffers(client, req.user.sub) }
 }))
 
 router.get('/itikaf', authMiddleware, handle('My itikaf', async (client, req) => ({ requests: await myItikaf(client, req.user.sub) })))

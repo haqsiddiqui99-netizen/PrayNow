@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native'
+import { IftarOffersManager } from '@/src/components/IftarOffersManager'
 import { paperColors } from '@/src/constants/theme'
 import { useLanguage } from '@/src/context/LanguageContext'
 import { makeStyles, useTheme } from '@/src/context/ThemeContext'
@@ -22,6 +23,8 @@ const EMPTY: RamadanBoard = {
   iftarDays: [5],
   iftarFor: 'all',
   iftarNote: '',
+  iftarGive: false,
+  iftarPeople: 0,
   itikaf: 'none',
   itikafPlaces: 0,
   itikafNote: '',
@@ -42,7 +45,7 @@ export function RamadanBoardManager({ mosqueId, Box }: { mosqueId: string; Box: 
   const [data, setData] = useState<ManagerBoard | null>(null)
   const [form, setForm] = useState(EMPTY)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ text: string; bad: boolean; at: 'form' | 'requests' } | null>(null)
+  const [message, setMessage] = useState<{ text: string; bad: boolean; at: 'form' | 'requests' | 'offers' } | null>(null)
 
   useFocusEffect(
     useCallback(() => {
@@ -70,7 +73,7 @@ export function RamadanBoardManager({ mosqueId, Box }: { mosqueId: string; Box: 
     setForm((old) => ({ ...old, ...change }))
     setMessage(null)
   }
-  const run = async (at: 'form' | 'requests', work: () => Promise<ManagerBoard & { now: EidNow }>) => {
+  const run = async (at: 'form' | 'requests' | 'offers', work: () => Promise<ManagerBoard & { now: EidNow }>) => {
     setBusy(true)
     setMessage(null)
     try {
@@ -81,7 +84,7 @@ export function RamadanBoardManager({ mosqueId, Box }: { mosqueId: string; Box: 
     } catch (e) {
       setMessage({ text: e instanceof Error ? e.message : t('auth.failed'), bad: true, at })
       // Someone may have cancelled, or another admin answered.
-      if (at === 'requests') void fetchManagerBoard(mosqueId).then(setData).catch(() => {})
+      if (at !== 'form') void fetchManagerBoard(mosqueId).then(setData).catch(() => {})
     } finally {
       setBusy(false)
     }
@@ -98,7 +101,7 @@ export function RamadanBoardManager({ mosqueId, Box }: { mosqueId: string; Box: 
       ))}
     </View>
   )
-  const number = (field: 'fitrah' | 'khatamNight' | 'itikafPlaces', label: string, max: number) => (
+  const number = (field: 'fitrah' | 'khatamNight' | 'itikafPlaces' | 'iftarPeople', label: string, max: number) => (
     <View style={styles.row}>
       <Text style={styles.rowText}>{label}</Text>
       <TextInput
@@ -124,7 +127,7 @@ export function RamadanBoardManager({ mosqueId, Box }: { mosqueId: string; Box: 
     />
   )
 
-  const { requests, board } = data
+  const { requests, board, iftar } = data
   const waiting = requests.filter((row) => row.status === 'waiting').length
   const order = { waiting: 0, accepted: 1, declined: 2 }
   return (
@@ -174,6 +177,19 @@ export function RamadanBoardManager({ mosqueId, Box }: { mosqueId: string; Box: 
         </Box>
       ) : null}
 
+      {iftar && (board?.iftarGive || iftar.offers.length) ? (
+        <Box>
+          <IftarOffersManager
+            mosqueId={mosqueId}
+            ramadan={ramadan}
+            iftar={iftar}
+            busy={busy}
+            error={message?.at === 'offers' ? message.text : ''}
+            run={(work) => void run('offers', work)}
+          />
+        </Box>
+      ) : null}
+
       <Box>
         <Text style={styles.title}>{t('board.title')}</Text>
         <Text style={styles.sub}>{t('board.manageHint')}</Text>
@@ -216,6 +232,17 @@ export function RamadanBoardManager({ mosqueId, Box }: { mosqueId: string; Box: 
               (iftarFor) => set({ iftarFor }),
             )}
             {words('iftarNote', t('board.iftarNotePh'))}
+            <Text style={styles.label}>{t('give.allow')}</Text>
+            <Text style={styles.sub}>{t('give.allowHint')}</Text>
+            {chips(
+              [
+                ['no', t('board.no')],
+                ['yes', t('give.yes')],
+              ],
+              form.iftarGive ? 'yes' : 'no',
+              (value) => set({ iftarGive: value === 'yes' }),
+            )}
+            {form.iftarGive ? number('iftarPeople', t('give.howMany'), 4) : null}
           </>
         ) : null}
 

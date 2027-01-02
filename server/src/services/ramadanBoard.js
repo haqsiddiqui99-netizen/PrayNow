@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { upiInText } from './bankAccount.js'
+import { giveOpen, givesFor, managerOffers } from './iftarOffers.js'
 import { DAYS_AHEAD, daysBetween, moonDates } from './moonDates.js'
 import { adminIdsWith } from './mosquePermissions.js'
 import { notifyUsers } from './notifications.js'
@@ -32,6 +33,8 @@ export function boardFromBody(body) {
   if (itikafPlaces === null || (body.itikaf === 'places' && !itikafPlaces)) return { error: 'Enter how many people can sit itikaf.' }
   const iftarNote = body.iftar === 'none' ? '' : text(body.iftarNote, 200)
   const itikafNote = body.itikaf === 'none' ? '' : text(body.itikafNote, 200)
+  const iftarPeople = wholeNumber(body.iftarPeople, 5000)
+  if (iftarPeople === null) return { error: 'Enter about how many people come, up to 5000.' }
   const upi = upiInText(iftarNote, itikafNote)
   if (upi) return upi
   return {
@@ -41,6 +44,9 @@ export function boardFromBody(body) {
     iftarDays,
     iftarFor: IFTAR_FOR.includes(body.iftarFor) ? body.iftarFor : 'all',
     iftarNote,
+    // Older apps do not send it, and must not turn it off.
+    iftarGive: body.iftar === 'none' ? false : typeof body.iftarGive === 'boolean' ? body.iftarGive : null,
+    iftarPeople,
     itikaf: body.itikaf,
     itikafPlaces,
     itikafNote,
@@ -54,15 +60,20 @@ const boardFromRow = (row, accepted = 0) => ({
   iftarDays: String(row.iftar_days).split('').map(Number),
   iftarFor: row.iftar_for,
   iftarNote: row.iftar_note,
+  iftarGive: row.iftar_give,
+  iftarPeople: row.iftar_people,
   itikaf: row.itikaf,
   itikafPlaces: row.itikaf_places,
   itikafNote: row.itikaf_note,
   itikafLeft: Math.max(0, row.itikaf_places - accepted),
 })
 
-/** Every board to show now, by mosque. Empty outside the days around Ramadan. */
+const NOT_SHOWN = { fitrah: 0, khatamNight: 0, itikaf: 'none', itikafPlaces: 0, itikafNote: '', itikafLeft: 0 }
+
+/** Every board to show now, by mosque. Empty outside the days around Ramadan. Before the boards open, only iftar days families can give. */
 export async function listBoards(client, moon) {
-  if (!boardsOpen(moon)) return []
+  const open = boardsOpen(moon)
+  if (!open && !giveOpen(moon)) return []
   const { rows } = await client.query(
     `SELECT b.*, COALESCE(m.legacy_id::text, m.id::text) AS public_id
      FROM mosque_ramadan b INNER JOIN mosques m ON m.id = b.mosque_id
@@ -74,10 +85,16 @@ export async function listBoards(client, moon) {
     `SELECT mosque_id, COUNT(*)::int AS n FROM itikaf_requests WHERE ramadan_key = $1 AND status = 'accepted' GROUP BY mosque_id`,
     [moon.ramadan.key],
   )
+  const gives = giveOpen(moon) ? await givesFor(client, rows, moon.ramadan) : new Map()
   const accepted = new Map(counts.map((c) => [String(c.mosque_id), Number(c.n)]))
   return rows
-    .filter((r) => r.fitrah || r.khatam_night || r.iftar !== 'none' || r.itikaf !== 'none')
-    .map((r) => ({ mosqueId: String(r.public_id), ...boardFromRow(r, accepted.get(String(r.mosque_id))) }))
+    .filter((r) => (open ? r.fitrah || r.khatam_night || r.iftar !== 'none' || r.itikaf !== 'none' : gives.has(String(r.mosque_id))))
+    .map((r) => ({
+      mosqueId: String(r.public_id),
+      ...boardFromRow(r, accepted.get(String(r.mosque_id))),
+      ...(open ? {} : NOT_SHOWN),
+      give: gives.get(String(r.mosque_id)) ?? null,
+    }))
 }
 
 const acceptedAt = async (client, dbId, key) => {
@@ -88,13 +105,13 @@ const acceptedAt = async (client, dbId, key) => {
   return Number(rows[0].n)
 }
 
-const boardRow = async (client, dbId, key) =>
+export const boardRow = async (client, dbId, key) =>
   (await client.query(`SELECT * FROM mosque_ramadan WHERE mosque_id = $1 AND ramadan_key = $2`, [dbId, key])).rows[0]
 
 /** What the mosque's own admins see: the board, and who asked for itikaf. */
 export async function managerBoard(client, dbId) {
   const { ramadan } = await moonDates(client)
-  if (!ramadan) return { ramadan: null, board: null, requests: [] }
+  if (!ramadan) return { ramadan: null, board: null, requests: [], iftar: null }
   const row = await boardRow(client, dbId, ramadan.key)
   const { rows } = await client.query(
     `SELECT r.id, r.stay, r.note, r.status, r.created_at, u.full_name, u.mobile
@@ -106,6 +123,7 @@ export async function managerBoard(client, dbId) {
     ramadan,
     board: row ? boardFromRow(row, rows.filter((r) => r.status === 'accepted').length) : null,
     requests: rows.map((r) => ({ id: r.id, name: r.full_name || '', mobile: r.mobile || '', stay: r.stay, note: r.note, status: r.status })),
+    iftar: await managerOffers(client, dbId, row, ramadan),
   }
 }
 
@@ -114,36 +132,37 @@ export async function saveBoard(client, dbId, key, b, userId) {
     const taken = await acceptedAt(client, dbId, key)
     if (b.itikafPlaces < taken) return { status: 400, error: `You already accepted ${taken} people for itikaf. Enter ${taken} or more places.` }
   }
-  const values = [dbId, key, b.fitrah, b.khatamNight, b.iftar, b.iftarDays.join(''), b.iftarFor, b.iftarNote, b.itikaf, b.itikafPlaces, b.itikafNote, userId]
+  const old = await boardRow(client, dbId, key)
+  const values = [dbId, key, b.fitrah, b.khatamNight, b.iftar, b.iftarDays.join(''), b.iftarFor, b.iftarNote, b.itikaf, b.itikafPlaces, b.itikafNote, userId, b.iftarGive ?? old?.iftar_give ?? false, b.iftarGive === null ? old?.iftar_people ?? 0 : b.iftarPeople]
   await client.query(
-    (await boardRow(client, dbId, key))
+    old
       ? `UPDATE mosque_ramadan SET fitrah = $3, khatam_night = $4, iftar = $5, iftar_days = $6, iftar_for = $7, iftar_note = $8,
-           itikaf = $9, itikaf_places = $10, itikaf_note = $11, updated_by = $12, updated_at = NOW()
+           itikaf = $9, itikaf_places = $10, itikaf_note = $11, updated_by = $12, updated_at = NOW(), iftar_give = $13, iftar_people = $14
          WHERE mosque_id = $1 AND ramadan_key = $2`
-      : `INSERT INTO mosque_ramadan (mosque_id, ramadan_key, fitrah, khatam_night, iftar, iftar_days, iftar_for, iftar_note, itikaf, itikaf_places, itikaf_note, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      : `INSERT INTO mosque_ramadan (mosque_id, ramadan_key, fitrah, khatam_night, iftar, iftar_days, iftar_for, iftar_note, itikaf, itikaf_places, itikaf_note, updated_by, iftar_give, iftar_people)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
     values,
   )
   return {}
 }
 
-const tell = async (client, userIds, dbId, payload) => {
+export const tell = async (client, userIds, dbId, payload) => {
   try {
     await notifyUsers(client, userIds, dbId, payload)
   } catch (err) {
-    console.warn('[notify] itikaf alert failed', err instanceof Error ? err.message : err)
+    console.warn('[notify] Ramadan alert failed', err instanceof Error ? err.message : err)
   }
 }
 
 /** The mosque's admins who look after the board, or the app owner when it has none. */
-async function boardAdmins(client, dbId) {
+export async function boardAdmins(client, dbId) {
   const ids = await adminIdsWith(client, dbId, 'board')
   if (ids.length) return ids
   return (await client.query(`SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE`)).rows.map((r) => r.id)
 }
 
-const mosqueName = async (client, dbId) => (await client.query(`SELECT name FROM mosques WHERE id = $1`, [dbId])).rows[0]?.name || 'the mosque'
-const personName = async (client, userId) => (await client.query(`SELECT full_name FROM users WHERE id = $1`, [userId])).rows[0]?.full_name || 'Someone'
+export const mosqueName = async (client, dbId) => (await client.query(`SELECT name FROM mosques WHERE id = $1`, [dbId])).rows[0]?.name || 'the mosque'
+export const personName = async (client, userId) => (await client.query(`SELECT full_name FROM users WHERE id = $1`, [userId])).rows[0]?.full_name || 'Someone'
 
 export async function myItikaf(client, userId) {
   const { ramadan } = await moonDates(client)
